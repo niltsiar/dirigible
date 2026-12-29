@@ -148,6 +148,26 @@ extension ConsentTests {
         await other.close()
     }
 
+    /// The first Studio start finds no microphone access, and then the prompt shows. A Quit that the user
+    /// cancels in that start keeps the Record.
+    @Test func aCancelledQuitKeepsARecordThatStarts() async throws {
+        let (model, studio) = try await window()
+        model.armed = ["t1"]
+        let (gate, reached) = holdStart(.lookup, model, studio)
+        defer { gate.open() }
+        let started = Task { await model.record() }
+        await until("the start does not hold") { reached() }
+        app.confirmQuit = { _, _, _ in false }
+
+        #expect(app.applicationShouldTerminate(NSApp) == .terminateCancel)
+        gate.open()
+        await started.value
+
+        #expect(studio.transport == .recording(take: 1), "the Record that the user kept gives no take")
+        await model.stop()
+        await model.close()
+    }
+
     enum Stage: CaseIterable { case check, sheet, click, grant }
 
     /// Types an episode number that its field refuses.

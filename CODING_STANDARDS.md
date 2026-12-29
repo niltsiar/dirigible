@@ -20,7 +20,7 @@ A review applies these rules and the decisions that the **Read first** section o
 
 - **Isolation.** UI state is `@MainActor`. File I/O and DSP run off the main actor. Each capture device has its own writer.
 - **Actors.** Each `await` lets another call run. Make the whole state change before the first `await`, or check the guard again after each `await`. The test of a recheck queues a competing actor call first, so that call runs inside the `await`.
-- **Orders.** Three or more independent sources of events, and a wrong order loses audio or edits: search the orders with a model before the code ([0089](docs/decisions/0089-quint-models.md)).
+- **Orders.** A plan changes the order of events, and a wrong order can lose audio or edits: write a step list before the code ([0089](docs/decisions/0089-quint-models.md)).
 - **Skill.** `.claude/skills/swift-concurrency/SKILL.md` has the Swift Concurrency patterns. The rules here win over it.
 
 ## Files

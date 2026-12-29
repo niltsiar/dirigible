@@ -36,7 +36,7 @@ The same method then covered each place of the app and of the build scripts wher
 - Give the model one rule in words of the user, for example "each frame before the stop is in a file, or the user agreed to lose it".
 - For a bad order that the code permits, write a failing test of the app, then the fix. The test stays.
 - The model does not go into the repository. It copies the code by hand, so it is wrong after the next change of that code.
-- Run it with `npx @informalsystems/quint run --invariant=<rule> <file>.qnt`. `quint verify` does a complete search of a small model and needs Java 17.
+- The commands are in `.claude/skills/deliver/references/quint-model.md`. `quint verify` ran with Java 21.
 
 ## Consequences
 

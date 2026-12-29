@@ -96,7 +96,8 @@ package enum RecordAnswer: Equatable, Sendable {
     case ended
     /// The call of a grant take ended during the start, so the window stopped the take (decision 0050).
     case endedTake(take: Int)
-    /// The window closed, or the user began a close or a Quit and cancelled it, before the take started.
+    /// The window closed, or the user began a close and cancelled it, before the take started. A Quit gives
+    /// `.busy(.quit)`.
     case closed
     case minimized
     case busy(AgentBusy)

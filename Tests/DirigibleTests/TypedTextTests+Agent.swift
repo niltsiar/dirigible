@@ -108,7 +108,9 @@ extension TypedTextTests {
             return inspector.shownFields(window).contains { $0.stringValue == next }
         }
 
-        #expect(shown.stringValue == "Typed" && stored(field, studio) == "Agent")
+        // A window of another suite can take the shared field editor here, and a focus loss saves the typed text.
+        let expected = window.firstResponder is NSTextView ? "Agent" : "Typed"
+        #expect(shown.stringValue == "Typed" && stored(field, studio) == expected)
         window.makeFirstResponder(model.timelineView?.lanes)
         await until("the focus loss saves the typed text") { stored(field, studio) == "Typed" }
         model.undo()

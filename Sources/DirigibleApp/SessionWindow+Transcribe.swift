@@ -155,9 +155,11 @@ extension TranscribeRequest {
 /// Tools > Transcribe... (decision 0065): the sheet starts a job of the studio beside the
 /// write chain. The window stays editable while it runs.
 extension SessionWindow {
-    /// The item is off with a dialog, a job, an import, a pending take, a take, or no track.
+    /// The commands are off with a dialog, a job of the window or of an agent, an import, a pending take, a take,
+    /// or no track.
     var canTranscribe: Bool {
-        transcribeWindowFree && canImport && idleStudio?.session.tracks.isEmpty == false
+        transcribeWindowFree && canImport
+            && idleStudio.map { $0.transcriptionShown == nil && !$0.session.tracks.isEmpty } == true
     }
 
     /// No dialog, no Transcribe job, and no import: the window rules of a Transcribe start.

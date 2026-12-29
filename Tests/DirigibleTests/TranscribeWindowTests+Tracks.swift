@@ -127,6 +127,26 @@ import os
             await model.close()
         }
 
+        /// The menu item, the header item, and Transcribe Again read `canTranscribe`.
+        @Test func theCommandsAreOffDuringTheJobOfAnAgent() async throws {
+            let hold = Gate()
+            defer { hold.open() }
+            let (model, studio) = try await open(Self.engine(hold: hold))
+            #expect(model.canTranscribe)
+            let job = Task {
+                try await studio.transcribe(
+                    tracks: ["t2"], replace: [], language: .code("es"), model: .catalog(.base))
+            }
+            await until("the engine holds") { hold.isHeld }
+
+            model.run(.transcribe)
+            #expect(!model.canTranscribe && model.transcribe.draft == nil)
+            hold.open()
+            #expect(try await job.value.end == nil)
+            #expect(model.canTranscribe)
+            await model.close()
+        }
+
         /// C15: track 2 has no words, and track 3 gets an import while track 1 runs. One banner names both.
         @Test(.tags(.goodTest)) func oneBannerNamesTheTracksWithNoNewWords() async throws {
             let (hold, calls) = (Gate(), EngineCalls(initialState: []))

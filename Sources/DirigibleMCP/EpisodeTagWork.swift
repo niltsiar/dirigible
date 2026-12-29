@@ -92,18 +92,15 @@ package struct EpisodeTagWork: Sendable {
     /// The text of a tool: the warning lines, or "OK".
     static func text(of lines: [String]) -> String { lines.isEmpty ? "OK" : lines.joined(separator: "\n") }
 
-    /// One line for each title of the file that the episode title replaced, when the call gave no title,
-    /// then one for each tag at the end of the file.
+    /// One line for each title and each track number of the file that the episode replaced, when the call did
+    /// not give that value, then one for each tag at the end of the file.
     func lines(of report: TagWriteReport, _ episode: Episode) -> [String] {
         var lines: [String] = []
         if title == nil, let new = episode.title?.text {
-            let again = spelling == .cli ? "run the command again with --title" : "call the tool again with title"
-            lines += report.replacedTitles.map { old in
-                old.map {
-                    "Warning: the title of \(path) was \"\(Self.oneLine($0))\" and is now \"\(new)\". To set "
-                        + "another title, \(again)."
-                } ?? "Warning: \(path) had a title that Dirigible could not read. It is now \"\(new)\"."
-            }
+            lines += report.replacedTitles.map { replacedLine("title", $0, new, option: "title") }
+        }
+        if number == nil, let new = episode.number?.description {
+            lines += report.replacedNumbers.map { replacedLine("track number", $0, new, option: "track_number") }
         }
         let tags: [(EndTag, String)] = [(.id3v1, "an ID3v1 tag"), (.ape, "an APE tag")]
         for (tag, name) in tags where report.endTags.contains(tag) {
@@ -111,6 +108,16 @@ package struct EpisodeTagWork: Sendable {
                 "Warning: \(path) also has \(name) at its end, with its old values. Dirigible did not change it.")
         }
         return lines
+    }
+
+    /// `old` is nil for a value that is not readable.
+    private func replacedLine(_ name: String, _ old: String?, _ new: String, option: String) -> String {
+        guard let old else {
+            return "Warning: \(path) had a \(name) that Dirigible could not read. It is now \"\(new)\"."
+        }
+        let again = spelling == .cli ? "run the command again" : "call the tool again"
+        return "Warning: the \(name) of \(path) was \"\(Self.oneLine(old))\" and is now \"\(new)\". To set another "
+            + "\(name), \(again) with \(spelling(option))."
     }
 
     /// `text` of a file on one line: a control character and a line end become a space.

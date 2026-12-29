@@ -50,9 +50,17 @@ struct ID3FileTag: Hashable, Sendable {
     /// The titles of the file that the title of `episode` replaces with another text, in file order.
     /// Nil for a title that is not readable. A title frame with no text is no title. Empty when the
     /// episode has no title.
-    func replacedTitles(by episode: Episode) -> [String?] {
-        guard let title = episode.title?.text else { return [] }
-        return frames.filter { $0.id == "TIT2" }.map { text(of: $0, at: 1) }.filter { $0 != title && $0 != "" }
+    func replacedTitles(by episode: Episode) -> [String?] { replacedTexts("TIT2", by: episode.title?.text) }
+
+    /// The track numbers that the number of `episode` replaces, as `replacedTitles`. Whole texts are
+    /// compared, so 1 replaces `1/3`.
+    func replacedNumbers(by episode: Episode) -> [String?] {
+        replacedTexts("TRCK", by: episode.number?.description)
+    }
+
+    private func replacedTexts(_ id: String, by new: String?) -> [String?] {
+        guard let new else { return [] }
+        return frames.filter { $0.id == id }.map { text(of: $0, at: 1) }.filter { $0 != new && $0 != "" }
     }
 
     /// `ids` has the frame IDs that `episode` gives.

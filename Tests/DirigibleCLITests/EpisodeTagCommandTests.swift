@@ -29,9 +29,9 @@ struct EpisodeTagCommandTests {
     static let id3v1 = Data("TAGOld".utf8) + Data(count: 122)
     static let ape = Data("APETAGEX".utf8) + Data([0xD0, 7, 0, 0, 32]) + Data(count: 19)
 
-    /// An MP3 whose only frame is the title frame with `body`.
-    static func titled(_ body: [UInt8], version: ID3Version = .v3) throws -> Data {
-        Data(try id3Tag([ID3Frame(id: "TIT2", body: body)], version: version)) + silentMP3
+    /// An MP3 whose only frame is `id` with `body`: the title frame when the call names none.
+    static func titled(_ body: [UInt8], version: ID3Version = .v3, id: String = "TIT2") throws -> Data {
+        Data(try id3Tag([ID3Frame(id: id, body: body)], version: version)) + silentMP3
     }
 
     /// The texts of the MP3 at `url`, by frame ID.
@@ -170,6 +170,33 @@ struct EpisodeTagCommandTests {
         let quiet = CLIResult(status: 0, stdout: "", stderr: "")
         #expect([same, given, untitled] == [quiet, quiet, quiet])
         #expect(try Self.texts(mp3)["TIT2"] == "Part 2", "an episode with no title keeps the title of the file")
+    }
+
+    /// The later runs on a part of a split episode. The near cases give no line: a file with the number of
+    /// the episode, and a call with a number.
+    @Test func aReplacedTrackNumberGivesOneLine() async throws {
+        let first = try await tag(mp3, "--title", "Part 2", "--track-number", "2")
+        let part = try await tag(mp3, "--title", "Part Two")
+        let same = try await tag(mp3, "--title", "Part Two")
+        try Self.titled([0] + Array("1/3".utf8), id: "TRCK").write(to: mp3)
+        let count = try await tag(mp3)
+        try Self.titled([9, 1, 2], id: "TRCK").write(to: mp3)
+        let unreadable = try await tag(mp3)
+        try Self.titled([0] + Array("1/3".utf8), id: "TRCK").write(to: mp3)
+        let given = try await tag(mp3, "--track-number", "1")
+
+        func line(_ old: String) -> String {
+            "Warning: the track number of \(mp3.path) was \"\(old)\" and is now \"12\". "
+                + "To set another track number, run the command again with --track-number.\n"
+        }
+        #expect(part.stderr == line("2"))
+        #expect(count.stderr == line("1/3"))
+        #expect(
+            unreadable.stderr == "Warning: \(mp3.path) had a track number that Dirigible could not read. "
+                + "It is now \"12\".\n")
+        let quiet = CLIResult(status: 0, stdout: "", stderr: "")
+        #expect([first, same, given] == [quiet, quiet, quiet])
+        #expect(try Self.texts(mp3)["TRCK"] == "1")
     }
 
     @Test func aLinkStaysALink() async throws {

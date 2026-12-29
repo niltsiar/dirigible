@@ -288,10 +288,13 @@ struct MP3TagWriterTests {
         let old = ID3FileTagTests.tag(of: [ID3FileTagTests.latin("TIT2", "Old")])
         let same = ID3FileTagTests.tag(of: [ID3FileTagTests.latin("TIT2", "New")])
         let files: [(bytes: [UInt8], report: TagWriteReport)] = [
-            (old + audio, TagWriteReport(endTags: [], replacedTitles: ["Old"])),
-            (same + audio + Self.id3v1, TagWriteReport(endTags: [.id3v1], replacedTitles: [])),
-            (audio + Self.ape, TagWriteReport(endTags: [.ape], replacedTitles: [])),
-            (audio + Self.ape + Self.id3v1, TagWriteReport(endTags: [.ape, .id3v1], replacedTitles: [])),
+            (old + audio, TagWriteReport(endTags: [], replacedTitles: ["Old"], replacedNumbers: [])),
+            (same + audio + Self.id3v1, TagWriteReport(endTags: [.id3v1], replacedTitles: [], replacedNumbers: [])),
+            (audio + Self.ape, TagWriteReport(endTags: [.ape], replacedTitles: [], replacedNumbers: [])),
+            (
+                audio + Self.ape + Self.id3v1,
+                TagWriteReport(endTags: [.ape, .id3v1], replacedTitles: [], replacedNumbers: [])
+            ),
         ]
         for file in files {
             try Data(file.bytes).write(to: url)

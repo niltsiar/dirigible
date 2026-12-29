@@ -39,19 +39,26 @@ struct LiveEpisodeTagTests {
         return try Data(contentsOf: url)
     }
 
-    /// The write turn is held, so the files do not have the new title.
+    /// The write turn is held, so the files do not have the new title and number. The number replaces the one
+    /// of the MP3, and the reply says it.
     @Test func anOpenWindowGivesItsUnsavedEpisode() async throws {
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (gate, held) = await holdWriteTurn(studio)
         defer { gate.open() }
-        let unsaved = try Self.episode("Unsaved")
+        var unsaved = try Self.episode("Unsaved")
+        unsaved.number = try EpisodeNumber(12)
+        let number = ID3Frame(id: "TRCK", body: [0] + Array("1/3".utf8))
+        try (Data(id3Tag([number], version: .v3)) + silentMP3).write(to: mp3)
         try studio.edit(ripple: false) { session throws(SessionError) in session.setEpisode(unsaved) }
 
         let outcome = await send(folder.socket, "episode_tag", arguments)
 
-        #expect(outcome == ok, "\(outcome)")
+        let line =
+            "Warning: the track number of \(mp3.path) was \"1/3\" and is now \"12\". To set another track number, "
+            + "call the tool again with track_number."
+        #expect(outcome == .reply(.result(text: line, isError: false)), "\(outcome)")
         #expect(try Data(contentsOf: mp3) == tagged(unsaved))
         #expect(try Session(contentsOf: package.url).episode.title?.text == "Saved", "the autosave waits")
         gate.open()

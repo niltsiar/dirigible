@@ -251,6 +251,24 @@ struct ID3FileTagTests {
         #expect(tag.replacedTitles(by: Episode()) == [], "an episode with no title")
     }
 
+    /// The body of `TRCK` in the file, and the track number that 12 replaces.
+    @Test func theReplacedTrackNumbersAreNamed() throws {
+        var new = Episode()
+        new.number = try EpisodeNumber(12)
+        func replaced(_ body: [UInt8], flags: UInt8 = 0) throws -> [String?] {
+            let frame = Raw(id: "TRCK", body: body, flags: [0, flags])
+            return try Self.read(Self.tag(of: [frame])).replacedNumbers(by: new)
+        }
+        #expect(try replaced([0] + Array("2".utf8)) == ["2"])
+        #expect(try replaced([0] + Array("1/3".utf8)) == ["1/3"])
+        #expect(try replaced([0] + Array("12/20".utf8)) == ["12/20"], "the count of the tracks goes")
+        #expect(try replaced([0] + Array("2".utf8), flags: 0x80) == [nil], "a compressed number")
+        #expect(try replaced([0] + Array("12".utf8) + [0]) == [])
+        #expect(try replaced([0]) == [], "a number with no text")
+        let tag = try Self.read(Self.tag(of: [Self.latin("TRCK", "2")]))
+        #expect(tag.replacedNumbers(by: try Self.episode(title: "New")) == [], "an episode with no number")
+    }
+
     @Test func aVersion4TagStaysVersion4() throws {
         let kept = [127, 128, 300].map { Raw(id: "PRIV", body: [UInt8](repeating: 7, count: $0)) }
         var episode = Episode()

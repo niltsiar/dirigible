@@ -32,8 +32,11 @@ struct MCPEpisodeTagTests {
         let title =
             "Warning: the title of \(tool.path) was \"Part 1\" and is now \"Episode\". To set another title, "
             + "call the tool again with title."
+        let number =
+            "Warning: the track number of \(tool.path) was \"2\" and is now \"12\". To set another track number, "
+            + "call the tool again with track_number."
         #expect(toolResult(answer(answers, id: 1)) == ("\(title)\n\(endTag)", false))
-        #expect(toolResult(answer(answers, id: 2)) == (endTag, false))
+        #expect(toolResult(answer(answers, id: 2)) == ("\(number)\n\(endTag)", false))
         #expect(toolResult(answer(answers, id: 3)) == ("The argument \"path\" must be an absolute path.", true))
         #expect(
             toolResult(answer(answers, id: 4))

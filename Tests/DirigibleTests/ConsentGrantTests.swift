@@ -187,6 +187,7 @@ extension ConsentTests {
         let value = await answer.value
         #expect(value == .grantChanged, "\(value)")
         #expect(model.agentRecord.grant == nil && studio.transport == .idle)
+        #expect(model.consentExpired != nil && model.alert == nil, "the click has no sign")
         await model.close()
     }
 

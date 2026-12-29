@@ -226,8 +226,8 @@ extension ConsentTests {
 
         #expect(await started.value == (starter == .user ? nil : .busy(.dialog)))
         #expect(studio.transport == .idle, "a take records under the save panel")
-        #expect(beeps == (starter == .click ? 0 : 1) && (model.alert != nil) == (starter == .click))
-        model.alert = nil
+        #expect(beeps == (starter == .click ? 0 : 1) && model.alert == nil)
+        #expect((model.consentExpired != nil) == (starter == .click), "the click has no sign")
         let out = folder.url.appending(path: "mix.wav")
         panel(ExportTarget(url: out, options: ExportWindowTests.options, confirmed: nil))
         await until("the panel wrote no file") {
@@ -326,6 +326,7 @@ extension ConsentTests {
         if change == .newClip {
             #expect(answer == .grantChanged, "\(answer)")
             #expect(studio.transport == .idle, "the take records over a clip that the sheet did not name")
+            #expect(model.consentExpired != nil, "the click has no sign")
         } else {
             #expect(studio.transport == .recording(take: 1), "\(change): \(answer)")
             await model.stop()

@@ -1507,6 +1507,7 @@ While an agent take records:
 More rules:
 
 - The request ends after 20 seconds with no answer, and also when the agent stops waiting or you turn off Let agents edit open sessions. The sheet closes, and a banner says that an AI agent asked to record. The agent can ask again.
+- When the input of a track changes, or a track gets audio after the start, between your click and the start of the take, the take does not start. The same is true while a save panel is open. A banner then says that the request expired.
 - The window does not come to the front. When Dirigible is in the background, its Dock icon bounces until you switch to it.
 - The app refuses a request at once while the window shows an alert, a sheet, or a panel, during a take, while a take is pending, when the window is minimized, while another request waits, and while macOS asks for the microphone access of another take. It also refuses a request when the disk of the session has room for less than the take. A window takes 3 requests in 1 minute at most.
 - While the sheet shows, the agent cannot edit the session.

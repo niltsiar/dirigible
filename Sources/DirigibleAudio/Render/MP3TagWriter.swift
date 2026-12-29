@@ -74,7 +74,12 @@ func writeTags(
     let report = TagWriteReport(
         endTags: try endTags(from: old.audioStart, fileSize: size, read: read),
         replacedTitles: old.replacedTitles(by: episode), replacedNumbers: old.replacedNumbers(by: episode))
-    let tag = try old.merged(with: episode, artwork: try readArtwork(of: episode, package: package))
+    let artwork: Data?
+    do throws(ExportError) { artwork = try readArtwork(of: episode, package: package) } catch {
+        if case .artworkMissing(let path) = error { throw .artworkMissing(path) }
+        throw .packageUnavailable
+    }
+    let tag = try old.merged(with: episode, artwork: artwork)
     if isCancelled() { throw .cancelled }
 
     removeExportLeftovers(of: url)
@@ -107,19 +112,6 @@ func writeTags(
     // The file is at the path now. A volume that refuses the flush does not undo the move.
     _ = fullFlush(path: folder.path)
     return report
-}
-
-/// The bytes of the episode artwork. Nil for no artwork.
-private func readArtwork(
-    of episode: Episode, package: () throws(SessionFileError) -> URL
-) throws(TagWriteError) -> Data? {
-    guard let name = episode.artwork else { return nil }
-    let root: URL
-    do { root = try package() } catch { throw .packageUnavailable }
-    guard let data = try? Data(contentsOf: root.appending(path: name.path)) else {
-        throw .artworkMissing(name.path)
-    }
-    return data
 }
 
 /// Copies the extended attributes, the mode, the creation date, and the ACL, and sets the modification

@@ -61,7 +61,7 @@ func exportMix(
     let flush = flush ?? { fullFlush(path: $0) }
     let rate = options.rate.hertz(session: session.sampleRate)
     guard exportSupports(options.format, rate: rate) else { throw .rateNotSupported(rate) }
-    let artwork = try readArtwork(of: session.episode, format: options.format, package: package)
+    let artwork = try exportArtwork(of: session.episode, format: options.format, package: package)
     let aac = if case .aac = options.format { true } else { false }
     let mp3 = if case .mp3 = options.format { true } else { false }
     let list = session.chapterList(in: source.range)
@@ -311,13 +311,20 @@ func peak(of buffer: AVAudioPCMBuffer) -> Float {
 
 /// The bytes of the episode artwork for an MP3 or an AAC export, read once before any file
 /// exists. Nil for another format and for no artwork.
-private func readArtwork(
+private func exportArtwork(
     of episode: Episode, format: ExportFormat, package: () throws(SessionFileError) -> URL
 ) throws(ExportError) -> Data? {
     switch format {
-    case .mp3, .aac: break
-    case .wav, .flac, .floatCAF: return nil
+    case .mp3, .aac: try readArtwork(of: episode, package: package)
+    case .wav, .flac, .floatCAF: nil
     }
+}
+
+/// The bytes of the episode artwork. Nil for no artwork. It throws only `.packageUnavailable` and
+/// `.artworkMissing`.
+func readArtwork(
+    of episode: Episode, package: () throws(SessionFileError) -> URL
+) throws(ExportError) -> Data? {
     guard let name = episode.artwork else { return nil }
     let root: URL
     do { root = try package() } catch { throw .packageUnavailable }

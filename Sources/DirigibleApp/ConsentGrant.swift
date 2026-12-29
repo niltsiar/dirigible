@@ -75,6 +75,8 @@ struct AgentTake: Equatable {
 
 /// The agent record state of a window that outlives one request (decision 0050).
 struct AgentRecordState {
+    /// The take start of the window that goes on, of the user or an agent. A Close and a Quit clear it.
+    var start: UUID?
     var grant: ConsentGrant?
     /// The agent take that records now, or nil (C12).
     var take: AgentTake?
@@ -131,7 +133,7 @@ extension SessionWindow {
     }
 
     /// A grant take: no sheet and no answer time. The request holds the window busy for agents
-    /// during the start, and the grant check runs again after the microphone prompt.
+    /// during the start, and the window rules and the grant check run again after the microphone prompt.
     func grantTake(_ consent: ConsentRequest) async -> RecordAnswer {
         consentExpired = nil
         consent.begin()
@@ -139,8 +141,8 @@ extension SessionWindow {
             armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
         ) {
             [weak self, weak consent] in
-            guard let self, let consent else { return false }
-            return grantCovers(consent)
+            guard let self, let consent else { return .closed }
+            return windowRefusal ?? (grantCovers(consent) ? nil : .grantChanged)
         }
         var grant: GrantNote?
         if case .started = start, var given = agentRecord.grant {

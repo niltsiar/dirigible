@@ -94,7 +94,7 @@ package enum RecordAnswer: Equatable, Sendable {
     case noAnswer
     /// The call ended before an answer: its bridge closed, or the server stopped.
     case ended
-    /// The window closed, or changed during the microphone prompt, before the take started.
+    /// The window closed, or the user began a close or a Quit and cancelled it, before the take started.
     case closed
     case minimized
     case busy(AgentBusy)
@@ -131,7 +131,7 @@ package enum RecordAnswer: Equatable, Sendable {
                 "The user did not answer in \(RecordRequest.answerLimit.components.seconds) s. Ask the user to look at "
                 + "the Dirigible window, then try again."
         case .ended: text = "The request ended before the user answered: the agent server stopped. Nothing records."
-        case .closed: text = "The window of \(package) closed before the take started."
+        case .closed: text = "A close of the window of \(package) or a Quit ended the request before the take started."
         case .minimized: text = "The window of \(package) is minimized. Ask the user to show it, then try again."
         case .busy(let busy): text = busy.message(package: package)
         // The app asked for the access, so the CLI text that names the terminal is wrong here.

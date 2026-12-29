@@ -37,9 +37,13 @@ extension SessionWindow {
         return studio.session.tracks.contains { armed.contains($0.id) }
     }
 
-    /// Why a take cannot start now, or nil: the rules of `canRecord` that the consent sheet also
-    /// keeps (no armed track is needed). The one owner of these rules.
-    private var takeRefusal: RecordStart? {
+    /// Why a take cannot start now, or nil: `takeRules`, or a start that waits, for example for the
+    /// microphone prompt.
+    private var takeRefusal: RecordStart? { takeRules ?? (agentRecord.start == nil ? nil : .busy(.task)) }
+
+    /// The rules of `canRecord` that the consent sheet also keeps (no armed track is needed). The one
+    /// owner of these rules.
+    private var takeRules: RecordStart? {
         guard case .open(let studio) = phase else { return .closed }
         // The reply of a Quit that waits for a second copy ends the app (decision 0082).
         guard app?.terminating != true else { return .busy(.quit) }
@@ -113,10 +117,12 @@ extension SessionWindow {
     /// the take starts at the Studio playhead; a play stops first (decision 0016). With
     /// `seconds`, the Studio stops the take after them. A refusal shows its alert, but a busy
     /// refusal shows none: the caller gives its signal, so no alert covers a live take.
-    /// `check` runs before each Studio start, also after the microphone prompt: when it is false,
-    /// no take starts (a grant take, decision 0050).
+    /// `takeRules` and `check` run before each Studio start, also after the microphone prompt: a refusal of
+    /// `check` starts no take of an agent. A Close or a Quit during the prompt drops the start, also when the
+    /// user then cancels it (`closeConsent`).
     func startTake(
-        armed: [TrackID], playhead: Frames?, seconds: Double? = nil, preRoll: Int? = nil, check: (() -> Bool)? = nil
+        armed: [TrackID], playhead: Frames?, seconds: Double? = nil, preRoll: Int? = nil,
+        check: (() -> RecordAnswer?)? = nil
     ) async -> RecordStart {
         commitDrafts()
         if let refusal = takeRefusal { return refusal }
@@ -124,14 +130,16 @@ extension SessionWindow {
         // The take form removes the name field, so its focus change cannot end a rename with no
         // typed text (run 2026-10-11-ui-polish-header code gate 1).
         renamingTrack = nil
+        let start = UUID()
+        agentRecord.start = start
+        defer { if agentRecord.start == start { agentRecord.start = nil } }
         var take: Int?
-        var changed = false
+        var refusal: RecordStart?
         do throws(StudioError) {
             try await withMicrophoneAccess(studio) { () async throws(StudioError) in
-                if let check, !check() {
-                    changed = true
-                    return
-                }
+                refusal =
+                    agentRecord.start == start ? takeRules ?? check?().map(RecordStart.refused) : RecordStart.closed
+                if refusal != nil { return }
                 commitDrafts()
                 if let seconds {
                     take = try await studio.startRecording(
@@ -146,7 +154,7 @@ extension SessionWindow {
                 }
             }
             // The body does not run when the window changed, or a Quit began, during the microphone prompt.
-            guard let take else { return changed ? .changed : takeRefusal ?? .closed }
+            guard let take else { return refusal ?? takeRules ?? .closed }
             endModelFileWorkForTake()
             clearExportBanners()
             levelReport = nil

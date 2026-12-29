@@ -1491,7 +1491,7 @@ An agent can ask to record. A take starts only when you click Record, or while a
 To let the agent record more takes with no sheet, turn on "Don't ask again until I close this window" before you click Record. The checkbox shows only when each track records a device, no track has audio after the start, and the take is 2 hours or less. Then a later request of the same agent connection, on the same tracks with the same devices and channels, starts with no sheet. A request with an app track, a take that records over audio, or a length over the time left always shows the sheet. The grant ends:
 
 - When you click Ask Again in the take row.
-- When you close the window.
+- When you close the window or quit Dirigible, also when you then click **Cancel**.
 - 1 hour after your click.
 - After 2 hours of takes with no sheet. The take of your click does not count.
 - When the agent connects again, for example in a new agent session or after a cancel of a call.
@@ -1505,7 +1505,7 @@ More rules:
 
 - The request ends after 20 seconds with no answer, and also when the agent stops waiting or you turn off Let agents edit open sessions. The sheet closes, and a banner says that an AI agent asked to record. The agent can ask again.
 - The window does not come to the front. When Dirigible is in the background, its Dock icon bounces until you switch to it.
-- The app refuses a request at once while the window shows an alert, a sheet, or a panel, during a take, while a take is pending, when the window is minimized, and while another request waits. It also refuses a request when the disk of the session has room for less than the take. A window takes 3 requests in 1 minute at most.
+- The app refuses a request at once while the window shows an alert, a sheet, or a panel, during a take, while a take is pending, when the window is minimized, while another request waits, and while macOS asks for the microphone access of another take. It also refuses a request when the disk of the session has room for less than the take. A window takes 3 requests in 1 minute at most.
 - While the sheet shows, the agent cannot edit the session.
 - VoiceOver and Full Keyboard Access can press Record: that is your consent. An app that you gave Accessibility permission in System Settings can also press Record for you, for example a terminal that runs the agent. Give that permission only to apps that you trust.
 - The agent gets the take number when the take starts. To find the end, it reads `session_info`: `recording` goes when the take ends.

@@ -11,14 +11,14 @@ enum RecordStart: Equatable {
     case busy(AgentBusy)
     /// The window is not open, or it changed during the microphone prompt.
     case closed
-    /// The check of the start was false: the routes of a grant take changed (decision 0050).
-    case changed
+    /// The check of an agent take refused the start with this answer (decision 0050).
+    case refused(RecordAnswer)
     case failed(StudioError)
 
     /// A guard or the Studio refused the start because the window or the Studio is busy.
     var isBusy: Bool {
         switch self {
-        case .busy, .failed(.busy): true
+        case .busy, .failed(.busy), .refused(.busy): true
         default: false
         }
     }
@@ -218,16 +218,18 @@ extension SessionWindow {
         // A second guard of the click delay, after the disabled button (C8).
         guard canPressRecord(consent) else { return }
         consent.begin()
-        // After the microphone prompt: a route that changed after the sheet showed starts no take.
+        // Also after the microphone prompt: a route that changed after the sheet showed starts no take.
         let start = await startTake(
             armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
         ) {
             [weak self, weak consent] in
-            guard let self, let consent, let session = self.studio?.session else { return false }
-            return consent.routesShown(in: session)
+            guard let self, let consent, let session = self.studio?.session else { return .closed }
+            return windowRefusal ?? (consent.routesShown(in: session) ? nil : .grantChanged)
         }
+        // A Close or a Quit during the prompt ended the request, and a new one can be there.
+        guard self.consent === consent else { return }
         // An export sheet shows a refused start itself (`recordRefusal`).
-        if start.isBusy, studio?.exportProgress == nil { alert = .error(.busy) }
+        if start.isBusy, alert == nil, studio?.exportProgress == nil { alert = .error(.busy) }
         var grant: GrantNote?
         if case .started = start, consent.offersGrant, consent.grantChecked, let connection = consent.connection,
             let given = ConsentGrant(
@@ -244,11 +246,12 @@ extension SessionWindow {
     /// Always Ask Again: the next request of the agent shows the sheet (decision 0050).
     func alwaysAskAgain() { agentRecord.grant = nil }
 
-    /// Close and Quit: a request that checks or waits ends as closed. A request that starts
-    /// answers with its start. The window grant ends.
+    /// Close and Quit, also when the user then cancels it: the window grant, a start that waits for the
+    /// microphone prompt, and the request end. A request whose Studio start runs answers with its take.
     func closeConsent() {
-        agentRecord.grant = nil
-        if let consent, consent.phase != .starting { endConsent(.closed) }
+        (agentRecord.grant, agentRecord.start) = (nil, nil)
+        if consent?.phase == .starting, studio?.isIdle == false { return }
+        endConsent(app?.terminating == true ? .busy(.quit) : .closed)
     }
 
     /// True while a request waits or starts: then Command-R is off. A request that the app checks
@@ -273,9 +276,15 @@ extension SessionWindow {
             // Also while the sheet of the last request goes away: SwiftUI could show the next request in it.
             return .busy(.asking)
         }
+        return agentRecord.start == nil ? windowRefusal : .busy(.task)
+    }
+
+    /// Why the window takes no agent take now, or nil: at the ask and at the start.
+    var windowRefusal: RecordAnswer? {
         guard case .open(let studio) = phase else { return .busy(.closing) }
         if window?.isMiniaturized == true { return .minimized }
         if let cause = sheetCause { return .busy(cause) }
+        if timelineView?.gesture.isActive == true { return .busy(.drag) }
         guard studio.isIdle, studio.pendingTake == nil, importJob == nil else { return .busy(.task) }
         return nil
     }
@@ -338,7 +347,7 @@ extension SessionWindow {
                 take: take, tracks: consent.names, seconds: consent.seconds, preRoll: consent.preRoll, grant: grant)
         case .busy(let busy): .busy(busy)
         case .closed: .closed
-        case .changed: .grantChanged
+        case .refused(let answer): answer
         case .failed(let error): .refused(error)
         }
     }

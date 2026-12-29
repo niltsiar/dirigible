@@ -44,7 +44,7 @@ mkdir -p "$corpus/app-takes" "$archive" "$trash"
 [[ "$(stat -f %d "$runs")" == "$(stat -f %d "$trash")" ]] ||
     { echo "old-runs: runs/ and trash/ are on two volumes; nothing moves" >&2; exit 1; }
 
-# The kernel frees this lock when the script ends, also after a KILL.
+# The kernel frees this lock when the script and its last child end, also after a KILL.
 exec 9> "$archive/.lock"
 perl -MFcntl=:flock -e 'open(F, ">&=9") && flock(F, LOCK_EX | LOCK_NB) or exit 1' ||
     { echo "old-runs: another call runs now"; exit 0; }

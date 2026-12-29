@@ -126,12 +126,13 @@ extension PassedModelFile {
 /// the check and the download, with the stop check of `run`. For a model file of the user (D8): the
 /// check of `ModelFileCheck` and `announce` of its record, and the language rule of an English-only
 /// file; the engine loads the file that the check opened. Then a read of the flags and the engine. The
-/// checks and the engine run on a `.userInitiated` GCD thread. Nil for a stop.
+/// checks and the engine run on a `.userInitiated` GCD thread. `progress` gets the download, and
+/// `fraction` gets 0 before the engine and then its values. Nil for a stop.
 @concurrent nonisolated func transcribeWork(
     _ map: SpanMap, session: Session, lock: PackageLock, language: WhisperLanguage, model: WhisperModelChoice,
     environment: CaptureEnvironment, run: ReadRun, download: DownloadActivity,
     announce: @escaping @Sendable (TranscribeProgress) async -> Void,
-    progress: @escaping @Sendable (TranscribeProgress) -> Void
+    progress: @escaping @Sendable (TranscribeProgress) -> Void, fraction: @escaping @Sendable (Double) -> Void
 ) async -> Result<(TranscribedWords, PassedModelFile?)?, StudioError> {
     let stopped: @Sendable () -> Bool = { run.cancelled.withLock { $0 } }
     do { try environment.modelStore.removeLeftovers() } catch {
@@ -177,11 +178,11 @@ extension PassedModelFile {
         guard !stopped() else { return .success(nil) }
         let package: URL
         do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }
+        fraction(0)
         do throws(TranscribeError) {
             let words = try transcribeSpans(
                 map, session: session, package: package, model: checked, language: job,
-                engine: environment.transcribe, log: environment.log, stop: run.stop
-            ) { progress(.transcribe($0)) }
+                engine: environment.transcribe, log: environment.log, stop: run.stop, progress: fraction)
             return .success(words.map { ($0, file) })
         } catch {
             return .failure(.transcription(error))

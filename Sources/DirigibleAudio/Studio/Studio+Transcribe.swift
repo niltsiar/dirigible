@@ -10,6 +10,10 @@ typealias Derivation = (source: FileID, derived: FileID, span: Range<Frames>)
 struct TranscribeRun {
     let run: ReadRun
     var splits: [Derivation] = []
+    /// The record of the last passed check of a model file of the user in this job.
+    var passed: PassedModelFile?
+    /// The last fraction that the job sent, and the number of its track.
+    var sent: (number: Int, fraction: Double)?
 }
 
 /// The end of a transcription job that started (decision 0065 D5). A refused start throws. Each list
@@ -19,10 +23,18 @@ public struct TranscribeOutcome: Hashable, Sendable {
     public let done: [TranscribeReport]
     /// The tracks that the job passed over at their turn, and a track that got other words during its run.
     public let skipped: [SkippedTrack]
+    /// The tracks whose audio could not be read. The job went on after each one.
+    public let failed: [FailedTrack]
     /// Why the job ended before its last track: a stop or a fault. Nil after the last track.
     public let end: StudioError?
     /// The transcripts of the job, for a job over the tracks that are left.
     public let written: JobTranscripts
+}
+
+/// A track whose audio a job could not read, and the error with the file name.
+public struct FailedTrack: Hashable, Sendable {
+    public let track: TrackID
+    public let error: StudioError
 }
 
 /// The result of one finished track of a transcription job (decision 0065 D5).
@@ -43,7 +55,8 @@ public struct TranscribeReport: Hashable, Sendable {
     public let modelFile: PassedModelFile?
 }
 
-/// The stage of a transcription job and its fraction from 0 to 1.
+/// The stage of a transcription job and its fraction from 0 to 1. The checks of a model file come for the
+/// first track that runs, and `.checked` comes again only when the file changed.
 public enum TranscribeProgress: Hashable, Sendable {
     /// The model download: the received bytes over the catalog byte count.
     case download(Double)
@@ -52,8 +65,10 @@ public enum TranscribeProgress: Hashable, Sendable {
     /// The check of the model file passed with this record, before the engine starts. A job sends
     /// it also when it ends after the check with an error or a stop.
     case checked(PassedModelFile)
-    /// The engine: the values of `PieceProgress`.
-    case transcribe(Double)
+    /// The engine on `track`, the track `number` (from 1) of the `count` tracks of the job. The fraction is
+    /// that of the whole job, weighted by the audio length of each track at the start. It never falls, and
+    /// a track that the job passed over or that failed counts as done.
+    case transcribe(Double, track: TrackID, number: Int, count: Int)
 }
 
 extension Studio {
@@ -63,17 +78,18 @@ extension Studio {
     /// model first when the model folder does not have it; for a model file of the user, it checks the
     /// file first (D8). The job runs beside the write chain: edits go on, and the words anchor to the
     /// files, so an edit during the job keeps its place. It reads each track at its turn, and passes over
-    /// a track with a reason of `transcribeSkip`. With no `replace`, it removes no word of a transcript that is
-    /// not of `written` or of the job itself, and a track that gets such words during its run adds nothing.
+    /// a track with a reason of `transcribeSkip`. With no `replace`, it removes no word of a transcript that
+    /// is not of `written` or of the job itself, and a track that gets such words during its run adds nothing.
     /// While the job runs, no undo removes the words of a finished track. A refused start throws: `.busy`
     /// during a take, a pending take, a take start, a level, a duck, an import, or `settle()`, while a job
     /// runs in any studio, and while another studio records, has a pending take, or starts a take;
-    /// `.unknownTrack` when no track of the list exists.
-    /// After the start, a stop or a fault is the `end` of the outcome: `.transcriptionYielded` for a take
-    /// start in any studio, `.transcriptionCancelled` for the banner Cancel (`cancelTranscription()`), a
-    /// cancel of the caller, and `settle()`. Then the running track adds nothing, and the finished tracks
-    /// keep their words. A track with no kept word changes nothing and gives no ID. It returns after the
-    /// save of the finished tracks. `progress` gets the stage and the fraction on the main actor.
+    /// `.unknownTrack` when no track of the list exists. A track whose audio cannot be read is in `failed`,
+    /// and the next track runs. A stop or another fault after the start is the `end` of the outcome:
+    /// `.transcriptionYielded` for a take start in any studio, `.transcriptionCancelled` for the banner
+    /// Cancel (`cancelTranscription()`), a cancel of the caller, and `settle()`. Then the running track adds
+    /// nothing, and the finished tracks keep their words. A track with no kept word changes nothing and gives
+    /// no ID. It returns after the save of the finished tracks. `progress` gets the stage and the fraction on
+    /// the main actor.
     public func transcribe(
         tracks: [TrackID], replace: Bool, language: WhisperLanguage, model: WhisperModelChoice, name: String? = nil,
         agent: AgentName? = nil, written: JobTranscripts = JobTranscripts(),
@@ -100,7 +116,32 @@ extension Studio {
         // `.check` and `.checked` arrive in order and before the job ends, so a caller keeps a passed
         // check whatever the end of the job.
         let announce: @Sendable (TranscribeProgress) async -> Void = { stage in
-            await MainActor.run { progress(stage) }
+            await MainActor.run {
+                switch stage {
+                case .check where self.transcribing?.passed != nil: return
+                case .checked(let record) where self.transcribing?.passed == record: return
+                case .checked(let record): self.transcribing?.passed = record
+                default: break
+                }
+                progress(stage)
+            }
+        }
+        let lengths = tracks.map { id in
+            session.track(id).map { SpanMap(clips: $0.clips, session: session).length.count } ?? 0
+        }
+        let total = Double(max(1, lengths.reduce(0, +)))
+        // Sends `part` of the track at `index` as a fraction of the job. Each value of the engine comes in a
+        // main-actor task of its own, so a smaller one, or one of an earlier track, can come late: no send.
+        let send: @MainActor @Sendable (Double, Int) -> Void = { part, index in
+            guard let job = self.transcribing, job.run === run else { return }
+            let (number, before) = (index + 1, lengths[..<index].reduce(0, +))
+            let (low, high) = (Double(before) / total, Double(before + lengths[index]) / total)
+            let last = job.sent ?? (number: number, fraction: 0)
+            let value = low + part * (high - low)
+            guard number > last.number || (number == last.number && value >= last.fraction) else { return }
+            let fraction = max(value, last.fraction)
+            self.transcribing?.sent = (number: number, fraction: fraction)
+            progress(.transcribe(fraction, track: tracks[index], number: number, count: tracks.count))
         }
         func checkStop() throws(StudioError) {
             guard run.cancelled.withLock({ $0 }) else { return }
@@ -109,12 +150,12 @@ extension Studio {
         // One track: the work, the step after it, and the wait for idle up to the edit. Nil when other words
         // came to the audio that it read.
         func transcribed(
-            _ track: Track, with model: WhisperModelChoice, written: inout JobTranscripts
+            _ track: Track, at index: Int, with model: WhisperModelChoice, written: inout JobTranscripts
         ) async throws(StudioError) -> TranscribeReport? {
             let work = await transcribeWork(
                 SpanMap(clips: track.clips, session: session), session: session, lock: lock, language: language,
                 model: model, environment: environment, run: run, download: download, announce: announce,
-                progress: hop)
+                progress: hop, fraction: { part in Task { @MainActor in send(part, index) } })
             await environment.transcribeWorkDone()
             // The end turn. A set flag decides the exit, also after an engine error.
             while true {
@@ -156,10 +197,11 @@ extension Studio {
         }
         // From the edit of a track to the read of the next one, the main actor runs nothing else.
         func outcome() async -> TranscribeOutcome {
-            var (done, skipped): ([TranscribeReport], [SkippedTrack]) = ([], [])
-            var (choice, transcripts) = (model, written)
+            var (done, skipped, failed): ([TranscribeReport], [SkippedTrack], [FailedTrack]) = ([], [], [])
+            var transcripts = written
+            var end: StudioError?
             do throws(StudioError) {
-                for id in tracks {
+                for (index, id) in tracks.enumerated() {
                     try checkStop()
                     let skip = session.transcribeSkip(id, replace: replace, job: transcripts)
                     guard skip == nil, let track = session.track(id) else {
@@ -167,18 +209,33 @@ extension Studio {
                         continue
                     }
                     transcribing?.splits = []
-                    guard let report = try await transcribed(track, with: choice, written: &transcripts) else {
+                    // The first value comes after the download or the check of the model.
+                    if transcribing?.sent != nil { send(0, index) }
+                    // The next check of the same file then runs no helper, also after a track that failed.
+                    var choice = model
+                    if case .file(let url, _) = model, let passed = transcribing?.passed {
+                        choice = .file(url, passed: passed)
+                    }
+                    let report: TranscribeReport?
+                    do throws(StudioError) {
+                        report = try await transcribed(track, at: index, with: choice, written: &transcripts)
+                    } catch {
+                        guard case .transcription(.audioRead) = error else { throw error }
+                        failed.append(FailedTrack(track: id, error: error))
+                        continue
+                    }
+                    guard let report else {
                         skipped.append(SkippedTrack(track: id, reason: .hasWords))
                         continue
                     }
                     done.append(report)
-                    // The next check of the same file then runs no helper.
-                    if case .file(let url, _) = choice { choice = .file(url, passed: report.modelFile) }
                 }
-                return TranscribeOutcome(done: done, skipped: skipped, end: nil, written: transcripts)
+                // A last track that is passed over sends no value, and the last one of the engine can be late.
+                if !done.isEmpty, let sent = transcribing?.sent, sent.fraction < 1 { send(1, tracks.count - 1) }
             } catch {
-                return TranscribeOutcome(done: done, skipped: skipped, end: error, written: transcripts)
+                end = error
             }
+            return TranscribeOutcome(done: done, skipped: skipped, failed: failed, end: end, written: transcripts)
         }
         // A cancel of the caller at any step sets the flags that the end turn reads.
         let result = await withTaskCancellationHandler {

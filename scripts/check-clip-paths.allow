@@ -60,10 +60,10 @@ Sources/DirigibleAudio/Render/DebleedRender.swift	let files = try open(rendered.
 Sources/DirigibleAudio/Render/EffectRender.swift	let wav = "\(clipsFolderName)/\(stems[index]).wav"	a writer of a new clip: the WAV of an effect render
 Sources/DirigibleAudio/Render/EffectRender.swift	let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)	the read-back of the new WAV of an effect render
 Sources/DirigibleAudio/Render/EffectRender.swift	return Int(try AVAudioFile(forReading: url).length)	the read-back of the new WAV of an effect render
-Sources/DirigibleAudio/Render/Export.swift	var held = open(temporary.path, O_RDWR | O_CREAT | O_EXCL | O_EXLOCK | O_CLOEXEC, 0o644)	the temporary file of an export (O_CREAT)
-Sources/DirigibleAudio/Render/Export.swift	held = open(temporary.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)	the temporary file of an export (O_CREAT)
-Sources/DirigibleAudio/Render/Export.swift	let dead = open(path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)	the lock test of a temporary export file from the listing of the export folder
 Sources/DirigibleAudio/Render/ExportLoudness.swift	do { file = try AVAudioFile(forReading: url) } catch { throw .writeFailed(status(of: error)) }	the read-back of an export file
+Sources/DirigibleAudio/Render/ExportTemporary.swift	var held = open(path, O_RDWR | O_CREAT | O_EXCL | O_EXLOCK | O_CLOEXEC, 0o644)	the temporary file of an export (O_CREAT)
+Sources/DirigibleAudio/Render/ExportTemporary.swift	held = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)	the temporary file of an export (O_CREAT)
+Sources/DirigibleAudio/Render/ExportTemporary.swift	let dead = open(path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)	the lock test of a temporary export file from the listing of the export folder
 Sources/DirigibleAudio/Render/FileMove.swift	let claim = open(target.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)	the claim of a move target (O_CREAT)
 Sources/DirigibleAudio/Render/MP3File.swift	let descriptor = open(url.path, O_WRONLY | O_TRUNC | O_CLOEXEC)	the MP3 file of an export, open to write
 Sources/DirigibleAudio/Render/Media.swift	faults[file.id] = try open(file, clips, session.sampleRate).fault	the media check calls its open parameter, openMedia by default

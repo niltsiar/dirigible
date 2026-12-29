@@ -162,14 +162,8 @@ func exportMix(
     let folder = url.deletingLastPathComponent()
     let name = "\(leftoverPrefix(url))\(UUID().uuidString)"
     let temporary = folder.appending(path: "\(name).tmp")
-    // The flock tells the sweep of another export to this target that the file is live. It holds
-    // on APFS, exFAT, and FAT (probe g1-flock). A volume with no locks gets the file with no lock.
-    var held = open(temporary.path, O_RDWR | O_CREAT | O_EXCL | O_EXLOCK | O_CLOEXEC, 0o644)
-    if held < 0, lacksFlock(errno) {
-        held = open(temporary.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
-    }
+    let (held, code) = openExportTemporary(temporary.path)
     guard held >= 0 else {
-        let code = errno
         throw code == EMFILE || code == ENFILE ? .openFailed(code) : writeFault(status: -40, errno: code)
     }
     // The unlink runs before the close, so no sweep sees the file with no lock.
@@ -333,41 +327,6 @@ private func readArtwork(
     return data
 }
 
-/// Removes the temporary files of the exports to `url` that died (a kill, a crash). First it
-/// removes each `.<name>.<UUID>.tmp` in the folder of `url` that no export holds an flock on. A
-/// live export holds one, so its file stays. Then it removes each `.<name>.<UUID>.tag.tmp` with no
-/// `.tmp` file of the same UUID: a live export makes its `.tag.tmp` file after its `.tmp` file
-/// and removes it first. A name with no UUID stays: the export did not make it.
-private func removeExportLeftovers(of url: URL) {
-    let folder = url.deletingLastPathComponent()
-    let prefix = leftoverPrefix(url)
-    func names(_ suffix: String) -> [String] {
-        let all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return all.filter {
-            $0.hasPrefix(prefix) && $0.hasSuffix(suffix)
-                && UUID(uuidString: String($0.dropFirst(prefix.count).dropLast(suffix.count))) != nil
-        }
-    }
-    for name in names(".tmp") {
-        let path = folder.appending(path: name).path
-        let dead = open(path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
-        guard dead >= 0 else { continue }
-        unlink(path)
-        close(dead)
-    }
-    for name in names(tagSuffix)
-    where !FileManager.default.fileExists(
-        atPath: folder.appending(path: "\(name.dropLast(tagSuffix.count)).tmp").path)
-    {
-        unlink(folder.appending(path: name).path)
-    }
-}
-
-private func leftoverPrefix(_ url: URL) -> String { ".\(url.lastPathComponent)." }
-
-/// The suffix of the tagged copy of an M4A export.
-private let tagSuffix = ".tag.tmp"
-
 /// False when `exportMix` refuses `format` at `rate` hertz with `.rateNotSupported` before any file.
 package func exportSupports(_ format: ExportFormat, rate: Int) -> Bool {
     switch format {
@@ -377,8 +336,3 @@ package func exportSupports(_ format: ExportFormat, rate: Int) -> Bool {
     case .wav, .flac, .floatCAF: true
     }
 }
-
-/// The longest target name in UTF-8 bytes whose `.<name>.<UUID>.tag.tmp` name fits the 255 bytes
-/// of a file name on APFS: 209.
-let exportNameLimit =
-    255 - (leftoverPrefix(URL(filePath: "/x")).utf8.count - 1) - UUID().uuidString.utf8.count - tagSuffix.utf8.count

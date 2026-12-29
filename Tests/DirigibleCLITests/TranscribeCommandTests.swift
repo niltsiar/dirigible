@@ -73,6 +73,29 @@ struct TranscribeCommandTests {
         #expect(result == CLIResult(status: 1, stdout: "", stderr: expected), "\(result)")
     }
 
+    /// C12: the options that do not go together.
+    @Test(arguments: [
+        ("--track t1 --replace", "Give --track or --replace, not both."),
+        ("--name Take", "Give --name only with --track."),
+    ])
+    func aWrongFormExits64(options: String, text: String) async throws {
+        let package = try Self.package()
+        let result = try await Self.transcribe(package, models: package.folder, options)
+        #expect(result.status == 64 && result.stdout.isEmpty, "\(result)")
+        #expect(result.stderr.hasPrefix("Error: \(text)\n"), "\(result)")
+    }
+
+    /// C12: with no track to do, no model is necessary, and the package keeps its bytes.
+    @Test func noTrackToDoExitsZeroAndKeepsTheBytes() async throws {
+        let package = try Self.package()
+        try package.edit { try $0.setMuted(true, tracks: ["t1"]) }
+        let before = try package.xml()
+        let result = try await Self.transcribe(package, models: package.folder)
+        let expected = "t1: Skipped: the track is muted or not soloed.\n"
+        #expect(result == CLIResult(status: 0, stdout: "", stderr: expected), "\(result)")
+        #expect(try package.xml() == before)
+    }
+
     /// The folder of `scripts/fetch-whisper-test-model.sh`: the models and the VAD model.
     static var fetched: URL {
         let cache = ProcessInfo.processInfo.environment["XDG_CACHE_HOME"].map { URL(filePath: $0) }

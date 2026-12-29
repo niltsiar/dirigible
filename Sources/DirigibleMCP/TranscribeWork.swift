@@ -26,12 +26,31 @@ package enum TranscribeFailure: Error {
     }
 }
 
+/// The words of `track`: the check of the model, then the engine. `passed` is the record of the track before.
+/// The closure sets it when the check passes, so it stays when the engine part then fails.
+package typealias TranscribeOne = (
+    _ track: Track, _ session: Session, _ package: URL, _ passed: inout PassedModelFile?,
+    _ progress: @escaping (Double) -> Void, _ isCancelled: @escaping @Sendable () -> Bool
+) throws(TranscribeFailure) -> TranscribedWords
+
+/// What a transcription on the files gives for one track.
+package enum TrackResult: Hashable, Sendable {
+    /// The lines of `TranscribeWork.lines`. The words are saved.
+    case done([String])
+    /// The audio of the track could not be read: the text of the cause. The next track runs.
+    case failed(String)
+    case skipped(TranscribeSkip)
+}
+
 /// The work of a `transcribe` call or command after its arguments are checked (decision 0065). It
 /// is the one owner of the model check, the steps on the files, and the texts of
 /// `dirigible transcribe` and the tool `transcribe`. In the app, `liveJob` runs `Studio.transcribe`,
 /// which downloads a missing model; on the files, nothing downloads.
 package struct TranscribeWork: Sendable {
-    let track: TrackID
+    /// Nil for the tracks of `TranscribePlan`.
+    let track: TrackID?
+    /// True also for one track that the caller names.
+    let replace: Bool
     let language: WhisperLanguage
     let model: WhisperModelChoice
     /// The transcript name. Nil is the track name.
@@ -39,9 +58,10 @@ package struct TranscribeWork: Sendable {
     let spelling: OptionSpelling
 
     /// No `model` and no `modelFile` is `WhisperModel.standard(for:)`. The error text: an unknown language, an
-    /// unknown model name, or both a model and a model file, named as `spelling` spells them.
+    /// unknown model name, both a model and a model file, both a track and `replace`, or a name with no track,
+    /// named as `spelling` spells them.
     package init(
-        track: String, language: String, model: String?, modelFile: String?, name: String?,
+        track: String?, replace: Bool = false, language: String, model: String?, modelFile: String?, name: String?,
         spelling: OptionSpelling = .tool
     ) throws(ToolError) {
         guard let parsed = WhisperLanguage(language) else {
@@ -56,8 +76,14 @@ package struct TranscribeWork: Sendable {
             choice = .catalog(catalog)
         case (nil, nil): choice = .catalog(.standard(for: parsed))
         }
-        (self.track, self.language, self.model, self.name) = (TrackID(track), parsed, choice, name)
-        self.spelling = spelling
+        if track != nil, replace {
+            throw ToolError("Give \(spelling("track")) or \(spelling("replace")), not both.")
+        }
+        if track == nil, name != nil {
+            throw ToolError("Give \(spelling("name")) only with \(spelling("track")).")
+        }
+        (self.track, self.replace) = (track.map { TrackID($0) }, replace || track != nil)
+        (self.language, self.model, self.name, self.spelling) = (parsed, choice, name, spelling)
     }
 
     /// The lines of a transcription, as `importLines` gives them for an import, then the SHA-256 of
@@ -69,54 +95,116 @@ package struct TranscribeWork: Sendable {
             + (modelFile.map { ["Model file SHA-256: \($0.sha256)"] } ?? [])
     }
 
-    /// The transcription of the track in `session` with the model of the model folder (decision
-    /// 0065 D2), or with a model file of the user after its check in the helper `dirigible model
-    /// check` (D8), and its lines. The flag is read last before the caller saves: a cancel keeps
-    /// `session` as it was. No kept word leaves `session` as it was.
-    package func run(
-        _ session: inout Session, package: URL, log: DiagnosticLog = .disabled,
-        progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping @Sendable () -> Bool = { false }
-    ) throws(TranscribeFailure) -> [String] {
-        let (track, checked) = try model(of: session, isCancelled: isCancelled)
-        let done: TranscribedWords?
-        do throws(TranscribeError) {
-            done = try transcribeTrack(
-                track, of: session, package: package, language: language, model: checked, log: log,
-                isCancelled: isCancelled, progress: progress)
-        } catch {
-            throw .engine(error)
+    /// The output of `result` on `track`. With no `track` in the work, each line starts with the track ID.
+    package func output(_ track: TrackID, _ result: TrackResult) -> (stdout: [String], stderr: [String]) {
+        let output: (stdout: [String], stderr: [String])
+        switch result {
+        case .done(let lines): output = TranscriptWork.importOutput(lines)
+        case .failed(let message): output = ([], ["Error: \(message)"])
+        case .skipped(let reason): output = ([], ["Skipped: \(skipText(track, reason))"])
         }
-        guard let words = done, !isCancelled() else { throw .cancelled }
+        guard self.track == nil else { return output }
+        return (output.stdout.map { "\(track): \($0)" }, output.stderr.map { "\(track): \($0)" })
+    }
+
+    private func skipText(_ track: TrackID, _ reason: TranscribeSkip) -> String {
+        switch reason {
+        case .gone: "the track is not in the session now."
+        case .noClip: "the track has no clip."
+        case .unheard: "the track is muted or not soloed."
+        case .hasWords:
+            "the track has words. To transcribe it again, also for new audio, give \(spelling("replace")) or "
+                + "\(spelling("track")) \(track)."
+        }
+    }
+
+    /// Transcribes the track, or each track of `TranscribePlan` in order, on the files. Each track is one edit
+    /// under the package lock with its own save, so a stop or a fault keeps the finished tracks. `each` gets
+    /// the result of a track after its save, with no lock held. With no `track`, a track that got words since
+    /// the plan is skipped, and a track whose audio cannot be read lets the next one run; each other fault
+    /// ends the job. No kept word writes nothing. The Mac does not sleep during the job.
+    package func run(
+        _ package: URL, log: () -> DiagnosticLog, progress: @escaping (Double) -> Void = { _ in },
+        isCancelled: @escaping @Sendable () -> Bool = { false }, one: TranscribeOne? = nil,
+        each: (TrackID, TrackResult) -> Void
+    ) throws(EditFailure<TranscribeFailure>) {
+        let activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Dirigible transcribes audio")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        let one = one ?? liveWords
+        let tracks: [TrackID]
+        if let track {
+            tracks = [track]
+        } else {
+            let plan = try editPackageCore(
+                package, ripple: false, touchesClips: false, writeUnchanged: false, log: log
+            ) { session, _ throws(TranscribeFailure) in
+                TranscribePlan(session, replace: replace)
+            }
+            for skip in plan.skipped { each(skip.track, .skipped(skip.reason)) }
+            tracks = plan.tracks
+        }
+        var written = JobTranscripts()
+        var passed: PassedModelFile?
+        for id in tracks {
+            guard !isCancelled() else { throw .body(.cancelled) }
+            let result: TrackResult
+            do throws(EditFailure<TranscribeFailure>) {
+                result = try editPackageCore(
+                    package, ripple: false, touchesClips: true, writeUnchanged: false, log: log
+                ) { session, _ throws(TranscribeFailure) -> TrackResult in
+                    if track == nil, let skip = session.transcribeSkip(id, replace: replace, job: written) {
+                        return .skipped(skip)
+                    }
+                    guard let now = session.track(id) else { throw .session(.unknownTrack(id)) }
+                    let words = try one(now, session, package, &passed, progress, isCancelled)
+                    // The flag is read last before the save: a cancel keeps the package as it was.
+                    guard !isCancelled() else { throw .cancelled }
+                    return .done(try add(words, of: now, to: &session, modelFile: passed, written: &written))
+                }
+            } catch {
+                guard track == nil, case .body(.engine(.audioRead)) = error else { throw error }
+                result = .failed(error.message(package: package.path))
+            }
+            each(id, result)
+        }
+    }
+
+    /// Adds `words` to `session` as a transcript of the job, and gives its lines.
+    private func add(
+        _ words: TranscribedWords, of track: Track, to session: inout Session, modelFile: PassedModelFile?,
+        written: inout JobTranscripts
+    ) throws(TranscribeFailure) -> [String] {
         let added: (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String])
         do throws(SessionError) {
-            added = try session.addTranscript(words.words, name: name ?? track.name, derived: [])
+            added = try session.addTranscript(
+                words.words, name: name ?? track.name, derived: [], replace: replace, job: &written)
         } catch {
             throw .session(error)
         }
-        let modelFile: PassedModelFile? = if case .file(let record) = checked.source { record } else { nil }
         return Self.lines(
             id: added.id, kept: added.kept, skipped: added.skipped, untimed: words.untimed, dropped: added.dropped,
             modelFile: modelFile)
     }
 
-    /// The track and the checked model. The helper of a model file of the user starts only after
-    /// the track is found.
-    private func model(of session: Session, isCancelled: @escaping @Sendable () -> Bool) throws(TranscribeFailure)
-        -> (Track, CheckedModel)
-    {
+    /// The live `TranscribeOne`: the model of the model folder (decision 0065 D2), or a model file of the user
+    /// after its check in the helper `dirigible model check` (D8), then whisper.cpp.
+    private func liveWords(
+        _ track: Track, _ session: Session, _ package: URL, _ passed: inout PassedModelFile?,
+        _ progress: @escaping (Double) -> Void, _ isCancelled: @escaping @Sendable () -> Bool
+    ) throws(TranscribeFailure) -> TranscribedWords {
+        let checked: CheckedModel
         switch model {
         case .catalog(let entry):
             let file = WhisperModelStore.folder().appending(path: entry.fileName)
             guard FileManager.default.fileExists(atPath: file.path) else {
                 throw .noModel(file.path, option: spelling("model"))
             }
-            guard let track = session.track(track) else { throw .session(.unknownTrack(track)) }
-            guard let checked = entry.checked(at: file) else { throw .checksum(file.path) }
-            return (track, checked)
-        case .file(let url, let passed):
-            guard let track = session.track(track) else { throw .session(.unknownTrack(track)) }
+            guard let model = entry.checked(at: file) else { throw .checksum(file.path) }
+            checked = model
+        case .file(let url, _):
             do throws(ModelFileCheckError) {
-                return (track, try ModelFileCheck.run(url, passed: passed, stop: isCancelled))
+                checked = try ModelFileCheck.run(url, passed: passed, stop: isCancelled)
             } catch {
                 switch error {
                 case .unreadable(errno: ENOENT): throw .noModel(url.path, option: nil)
@@ -124,15 +212,33 @@ package struct TranscribeWork: Sendable {
                 default: throw .engine(.modelFile(error))
                 }
             }
+            if case .file(let record) = checked.source { passed = record }
         }
+        let result: TranscribedWords?
+        do throws(TranscribeError) {
+            result = try transcribeTrack(
+                track, of: session, package: package, language: language, model: checked, log: .disabled,
+                isCancelled: isCancelled, progress: progress)
+        } catch {
+            throw .engine(error)
+        }
+        guard let words = result else { throw .cancelled }
+        return words
     }
 
-    /// The job of a tool call on the files, under the package lock. No kept word writes nothing.
+    /// The job of a tool call on the files.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        let lines = try runFileEdit(package, path: path, log: control.log) { session, _ throws(TranscribeFailure) in
+        var lines: [String] = []
+        do throws(EditFailure<TranscribeFailure>) {
             try run(
-                &session, package: package, progress: { control.report($0) },
-                isCancelled: { control.isCancelled() })
+                package, log: control.log, progress: { control.report($0) },
+                isCancelled: { control.isCancelled() },
+                each: { track, result in
+                    let (stdout, stderr) = output(track, result)
+                    lines += stdout + stderr
+                })
+        } catch {
+            throw ToolError(error.message(package: path))
         }
         return lines.joined(separator: "\n")
     }

@@ -47,7 +47,7 @@ Use the **deliver** skill for every feature, requirement, or bug. The principles
 - Never commit on `main` directly. Every run lands through a pull request with `scripts/land.sh`.
 - Use Conventional Commits (`feat`, `fix`, `test`, `refactor`, `perf`, `docs`, `build`, `chore`, `style`).
 - One commit is one logical change. The subject is imperative and under 72 characters. The body says why. For a long message, use `git commit -F .scratchpads/commit-msg.txt`.
-- Each commit runs only the hooks, no test: pre-commit runs `scripts/check-sizes.sh`, `make check-slow-gates` (code changes), and `make lint` (Swift changes), and commit-msg checks cuts of eval key text. Tests run in the **tdd** loop and the push check before the land. Stage whole changes.
+- Each commit runs only the hooks, no test: pre-commit runs `scripts/check-sizes.sh`, `make check-slow-gates` (code changes), and lints changed Swift files, and commit-msg checks cuts of eval key text. Tests run in the **tdd** loop and the push check before the land. Stage whole changes.
 - `scripts/land.sh` and the pre-push hook refuse a commit that a tool made (author, committer, or Co-Authored-By).
 - `.claude/hooks/git-guardrails.sh` matches quoted text too: write data with the Write tool. Name the build lock, a signing key, or `core.hooksPath` only in its own call: `rg`, or exactly `git config --show-origin --get <key>` (no `--show-scope`). It allows `git checkout <path>` and `git restore <path>`. Before one of them, or any other command that overwrites a file in the working tree:
   - First run `git status --porcelain <path>` and `git diff <path>`.

@@ -63,7 +63,7 @@ extension Session {
 **Writer (DirigibleAudio, `Render/ExportParts.swift`).**
 
 ```swift
-/// In `Export.swift`, beside `leftoverPrefix`: 255 minus the bytes of `.<name>.<UUID>.tag.tmp`
+/// In `ExportTemporary.swift`, beside `leftoverPrefix`: 255 minus the bytes of `.<name>.<UUID>.tag.tmp`
 /// around the name, from the temporary-name code (209 today). Internal: `exportPartTargets` reads it.
 let exportNameLimit: Int
 

@@ -1,8 +1,8 @@
 import DirigibleCore
 
 public enum StudioError: Error, Hashable, Sendable {
-    /// A take records or finalizes, a new take waits for a pending take, an export or an import
-    /// runs, or `settle()` runs.
+    /// A take records or finalizes, a new take waits for a pending take, an export, a tag write, or
+    /// an import runs, or `settle()` runs.
     case busy
     /// Another studio or the CLI has the package.
     case locked

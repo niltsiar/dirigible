@@ -47,7 +47,7 @@ The Workflow tool caches saved workflows at session start: after a change to `.c
 
 A lens in `missing` (no result, or no `checked` list) makes the gate incomplete, because an empty result looks the same as "no findings". Run that lens again with the Agent tool before you judge.
 
-Read `references/reviewer-prompt.md` when the Workflow tool is not available: it builds each agent prompt with `references/rubric.md` and `references/code-quality-review.md`.
+When the Workflow tool is not available (for example in another agent harness), start the same lens agents with the Agent tool in one message, one call for each lens. Each prompt has the text that `review` in `.claude/workflows/review-panel.js` builds (the intent, the target, the settled list with its check, and the rule of the round), `references/rubric.md`, at the code gate also `references/code-quality-review.md`, and the finding fields of `FINDINGS` in that file. `critical` is a bug, data loss, a security fault, or broken behavior; `warning` is a risk that hurts later; `nit` is style or a small improvement.
 
 ## Step 4: Synthesize
 

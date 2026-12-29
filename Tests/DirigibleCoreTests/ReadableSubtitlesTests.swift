@@ -5,15 +5,15 @@ import Testing
 
 /// The words of a transcript joined into subtitles and paragraphs (decision 0061, criteria C1 to C4, C7, and C13
 /// of run 2026-12-29-readable-subtitles).
-struct ReadableCuesTests {
+struct ReadableSubtitlesTests {
     typealias Unit = (start: Int, end: Int, text: String)
 
     /// The cues of `units`, which have their times in milliseconds.
-    static func join(_ units: [Unit], rate: Int = 48_000) -> ReadableCues {
+    static func join(_ units: [Unit], rate: Int = 48_000) -> ReadableSubtitles {
         func frames(_ milliseconds: Int) -> Frames {
             Frames(Int((Double(milliseconds) / 1000 * Double(rate)).rounded()))
         }
-        return ReadableCues(
+        return ReadableSubtitles(
             joining: units.map { Cue(start: frames($0.start), end: frames($0.end), text: $0.text) }, sampleRate: rate)
     }
 
@@ -36,7 +36,7 @@ struct ReadableCuesTests {
         say("Then it rained.", after: 700)
 
         #expect(
-            Self.rows(Self.join(units).cues) == [
+            Self.rows(Self.join(units).subtitles) == [
                 "0 1500 The first day was long.",
                 "1500 3500 We had one microphone, two chairs,",
                 "3500 6800 and a very old table in the kitchen of the house.",
@@ -46,7 +46,7 @@ struct ReadableCuesTests {
 
     /// C2, the exact limits: a pause of 0.7 s, a sentence of 1 s, and a subtitle of 7 s.
     @Test(arguments: [44_100, 48_000]) func thePauseAndTheShortSentence(rate: Int) {
-        func texts(_ units: Unit...) -> [String] { Self.join(units, rate: rate).cues.map(\.text) }
+        func texts(_ units: Unit...) -> [String] { Self.join(units, rate: rate).subtitles.map(\.text) }
 
         #expect(texts((0, 300, "one"), (999, 1200, "two")) == ["one two"])
         #expect(texts((0, 300, "one"), (1000, 1200, "two")) == ["one", "two"])
@@ -60,7 +60,7 @@ struct ReadableCuesTests {
     /// C3. A unit with a space keeps its place and its times, also over the next one or at one start with it. A long
     /// word stays whole, and a word with no length stays in the text.
     @Test func theUnitsThatStayWhole() {
-        func rows(_ units: Unit...) -> [String] { Self.rows(Self.join(units).cues) }
+        func rows(_ units: Unit...) -> [String] { Self.rows(Self.join(units).subtitles) }
 
         #expect(
             rows((0, 200, "one"), (200, 400, "I think so"), (400, 600, "two"))
@@ -73,22 +73,24 @@ struct ReadableCuesTests {
         #expect(
             rows((0, 300, "see"), (300, 600, address), (600, 900, "now"))
                 == ["0 300 see", "300 600 \(address)", "600 900 now"])
-        #expect(ReadableCues.lines(of: "see \(address) now", width: 32) == ["see", address, "now"])
+        #expect(ReadableSubtitles.lines(of: "see \(address) now", width: 32) == ["see", address, "now"])
         #expect(rows((0, 200, "one"), (250, 250, "two"), (300, 500, "three")) == ["0 500 one two three"])
-        #expect(Self.join([]).cues.isEmpty)
+        #expect(Self.join([]).subtitles.isEmpty)
     }
 
     /// C13. No space is added between two characters of an unspaced script, its marks end a sentence, and a long run
     /// breaks at 32 characters, but not inside a word of another script.
     @Test func aLanguageWithNoSpaces() {
         #expect(
-            Self.rows(Self.join([(0, 600, "今日は"), (600, 1200, "晴れ。"), (1200, 1800, "散歩")]).cues)
+            Self.rows(Self.join([(0, 600, "今日は"), (600, 1200, "晴れ。"), (1200, 1800, "散歩")]).subtitles)
                 == ["0 1200 今日は晴れ。", "1200 1800 散歩"])
         #expect(
-            Self.join([(0, 300, "これは"), (300, 600, "Swift"), (600, 900, "です")]).cues.map(\.text) == ["これは Swift です"])
+            Self.join([(0, 300, "これは"), (300, 600, "Swift"), (600, 900, "です")]).subtitles.map(\.text) == [
+                "これは Swift です"
+            ])
         let run = String(repeating: "あ", count: 30)
-        #expect(ReadableCues.lines(of: run + run + "いいいいいいいいいい", width: 32).map(\.count) == [32, 32, 6])
-        #expect(ReadableCues.lines(of: run + "Swift" + run, width: 32) == [run, "Swift" + run.dropLast(3), "あああ"])
+        #expect(ReadableSubtitles.lines(of: run + run + "いいいいいいいいいい", width: 32).map(\.count) == [32, 32, 6])
+        #expect(ReadableSubtitles.lines(of: run + "Swift" + run, width: 32) == [run, "Swift" + run.dropLast(3), "あああ"])
     }
 
     /// C7. A paragraph starts after 1.5 s, after a sentence at 600 characters, and after any subtitle at 1,200.
@@ -121,7 +123,7 @@ struct ReadableCuesTests {
         try lifted.clear(30_000..<72_000, on: ["host"])
 
         func rows(_ session: Session) throws -> [String] {
-            Self.rows(ReadableCues(joining: try session.units(ofTranscript: 1), sampleRate: 48_000).cues)
+            Self.rows(ReadableSubtitles(joining: try session.units(ofTranscript: 1), sampleRate: 48_000).subtitles)
         }
         #expect(try rows(session) == ["0 1525 one two five six"])
         #expect(try rows(lifted) == ["0 625 one two", "1600 2400 five six"])
@@ -140,7 +142,7 @@ struct ReadableCuesTests {
                 let tail = ["", "", "", ",", ".", ".\"", " y"].randomElement(using: &random)!
                 return (start, start + length, String(repeating: letter, count: size) + tail)
             }
-            let fault = Self.fault(of: Self.join(units, rate: rate).cues, from: units, rate: rate)
+            let fault = Self.fault(of: Self.join(units, rate: rate).subtitles, from: units, rate: rate)
             #expect(fault == nil, "seed \(seed)")
         }
     }
@@ -173,11 +175,11 @@ struct ReadableCuesTests {
             guard cue.end.count == min(end, later ?? end) else { return "the end of a cue of words" }
             guard cue.end > cue.start || end == cue.start.count else { return "a cue with no length" }
             if own.count == 1 || zip(own, own.dropFirst()).contains(where: { inOneMillisecond($0, $1) }) { continue }
-            let lines = ReadableCues.lines(of: cue.text, width: 32)
+            let lines = ReadableSubtitles.lines(of: cue.text, width: 32)
             guard lines.count <= 2, lines.allSatisfy({ $0.count <= 32 }), lines.map(letters).joined() == text else {
                 return "the lines"
             }
-            guard ReadableCues.lines(of: cue.text, width: 65).count == 1 else { return "the WebVTT line" }
+            guard ReadableSubtitles.lines(of: cue.text, width: 65).count == 1 else { return "the WebVTT line" }
             guard end - cue.start.count <= 7 * rate else { return "the time" }
         }
         return rest.isEmpty ? nil : "a unit is lost"

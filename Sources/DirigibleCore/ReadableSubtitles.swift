@@ -1,44 +1,44 @@
 /// The units of a transcript joined for a reader (decision 0061). The only init joins them, so a value always has
-/// each unit once and in order. A unit with a space has the size that its author gave it: it is a cue of its own, with
-/// its stored times. No cue of words ends after a later start.
-struct ReadableCues: Hashable, Sendable {
+/// each unit once and in order. A unit with a space has the size that its author gave it: it is a subtitle of its own,
+/// with its stored times. No subtitle of words ends after a later start.
+struct ReadableSubtitles: Hashable, Sendable {
     /// The Podcast Namespace limit of an SRT line. Two lines and their break fill its 65-character WebVTT line.
     static let lineWidth = 32
-    let cues: [Cue]
+    let subtitles: [Cue]
     private let sampleRate: Int
 
     /// `units` in start order, as `Session.units(ofTranscript:)` gives them.
     init(joining units: [Cue], sampleRate: Int) {
-        var cues: [Cue] = []
+        var subtitles: [Cue] = []
         var laterStart: Frames?
         for group in Joiner(units: units, sampleRate: sampleRate).groups().reversed() {
             let first = units[group.lowerBound]
-            if let next = cues.last?.start, next > first.start { laterStart = next }
+            if let next = subtitles.last?.start, next > first.start { laterStart = next }
             var end = units[group].reduce(first.start) { max($0, $1.end) }
             if let laterStart, !first.text.contains(" ") { end = min(end, laterStart) }
-            cues.append(Cue(start: first.start, end: end, text: joined(units[group].map(\.text))))
+            subtitles.append(Cue(start: first.start, end: end, text: joined(units[group].map(\.text))))
         }
-        self.cues = cues.reversed()
+        self.subtitles = subtitles.reversed()
         self.sampleRate = sampleRate
     }
 
-    /// The cues joined into paragraphs, for a text file. A paragraph starts after a pause of 1.5 s, after a sentence at
-    /// 600 characters, and after any cue at 1,200.
+    /// The subtitles joined into paragraphs, for a text file. A paragraph starts after a pause of 1.5 s, after a
+    /// sentence at 600 characters, and after any subtitle at 1,200.
     var paragraphs: [Cue] {
         var paragraphs: [Cue] = []
-        for cue in cues {
+        for subtitle in subtitles {
             guard let last = paragraphs.last else {
-                paragraphs.append(cue)
+                paragraphs.append(subtitle)
                 continue
             }
             let size = last.text.count
-            if cue.start - last.end >= frames(1500, at: sampleRate) || size >= 1200
+            if subtitle.start - last.end >= frames(1500, at: sampleRate) || size >= 1200
                 || (size >= 600 && last.text.ends(withOneOf: sentenceMarks))
             {
-                paragraphs.append(cue)
+                paragraphs.append(subtitle)
             } else {
                 paragraphs[paragraphs.count - 1] = Cue(
-                    start: last.start, end: max(last.end, cue.end), text: joined([last.text, cue.text]))
+                    start: last.start, end: max(last.end, subtitle.end), text: joined([last.text, subtitle.text]))
             }
         }
         return paragraphs
@@ -77,7 +77,7 @@ struct ReadableCues: Hashable, Sendable {
     }
 }
 
-/// Finds the units that each cue joins.
+/// Finds the units that each subtitle joins.
 private struct Joiner {
     private let units: [Cue]
     private let sampleRate: Int
@@ -115,7 +115,7 @@ private struct Joiner {
                 && next.start - units[first].start >= frames(1000, at: sampleRate))
     }
 
-    /// A cue that ends before unit `index` has a length of 1 ms or more, the unit of a subtitle file.
+    /// A subtitle that ends before unit `index` has a length of 1 ms or more, the unit of a subtitle file.
     private func startsLater(_ index: Int) -> Bool {
         units[index].start - units[index - 1].start >= frames(1, at: sampleRate)
     }
@@ -141,11 +141,11 @@ private struct Joiner {
         let end = units.reduce(start) { max($0, $1.end) }
         let characters = offsets[group.upperBound] - offsets[group.lowerBound] - group.count
         // The count comes first: without it, each cut of a long group makes its whole text again.
-        guard characters <= 2 * ReadableCues.lineWidth + 1, end - start <= frames(7000, at: sampleRate) else {
+        guard characters <= 2 * ReadableSubtitles.lineWidth + 1, end - start <= frames(7000, at: sampleRate) else {
             return false
         }
-        let lines = ReadableCues.lines(of: joined(units.map(\.text)), width: ReadableCues.lineWidth)
-        return lines.count <= 2 && lines.allSatisfy { $0.count <= ReadableCues.lineWidth }
+        let lines = ReadableSubtitles.lines(of: joined(units.map(\.text)), width: ReadableSubtitles.lineWidth)
+        return lines.count <= 2 && lines.allSatisfy { $0.count <= ReadableSubtitles.lineWidth }
     }
 }
 

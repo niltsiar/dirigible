@@ -259,8 +259,7 @@ private struct TrackRow: View {
             get: { model.drafts[track.id] ?? studio?.session.track(track.id)?.name ?? track.name },
             // At the start of a rename, the field sends its text with nothing typed.
             set: { text in
-                guard model.drafts[track.id] != nil || text != studio?.session.track(track.id)?.name else { return }
-                model.drafts[track.id] = text
+                model.drafts[track.id] = text == studio?.session.track(track.id)?.name ? nil : text
             })
     }
 

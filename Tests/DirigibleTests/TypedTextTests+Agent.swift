@@ -180,6 +180,26 @@ extension TypedTextTests {
         await model.close()
     }
 
+    @Test func aTrackNameTypedBackKeepsTheAgentName() async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        _ = try await focus(.trackName, model, window)
+        let first = try #require(stored(.trackName, studio))
+        try retype("Typed", window)
+        await until("the row has the typed name") { model.drafts["t1"] == "Typed" }
+        try retype(first, window)
+        await until("the row has the first name") { model.drafts["t1"] != "Typed" }
+
+        try agentEdit(.trackName, studio)
+        let revision = studio.sessionRevision
+        window.makeFirstResponder(model.timelineView?.lanes)
+        await runLoopPass()
+        model.commitDrafts()
+
+        #expect(studio.sessionRevision == revision && stored(.trackName, studio) == "Agent")
+        await model.close()
+    }
+
     /// A refused link goes too: the field is off on a plain marker, so no user could correct the text that
     /// holds a close.
     @Test(arguments: ["https://typed.example", "nope"])

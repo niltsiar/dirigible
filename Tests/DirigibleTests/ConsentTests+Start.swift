@@ -148,6 +148,31 @@ extension ConsentTests {
         await other.close()
     }
 
+    /// A Close or a Quit that stops on a refused text drops the start that waits and ends the grant, as one
+    /// that the user cancels.
+    @Test(arguments: [false, true]) func anEndThatARefusedTextStopsEndsAWaitingStart(quit: Bool) async throws {
+        let (model, studio) = try await window()
+        try await giveGrant(model, studio)
+        let prompts = holdPrompts(model, studio)
+        defer { prompts.gate.open() }
+        let started = try await startAtThePrompt(.grant, model, prompts)
+        if !model.showsInspector { model.toggleInspector() }
+        model.selectInspectorTab(.episode)
+        model.typeEpisode("0", in: .number)
+        model.commitEpisode()
+
+        if quit { #expect(app.applicationShouldTerminate(NSApp) == .terminateCancel) } else { await model.close() }
+
+        try #require(!app.windows.isEmpty && model.episodeDraft?.refused == true, "the text did not stop the end")
+        #expect(model.agentRecord.grant == nil && model.consent == nil, "the grant outlives the end")
+        prompts.gate.open()
+        let answer = await started.value
+        #expect(answer == .closed, "\(String(describing: answer))")
+        #expect(studio.transport == .idle, "the take of a stopped end records")
+        model.episodeDraft = nil
+        await model.close()
+    }
+
     /// The rules of a start hold also after the prompt: no take starts under a save panel, and the panel
     /// then writes its file.
     @Test(arguments: Starter.allCases) func aPanelDuringThePromptStartsNoTake(starter: Starter) async throws {

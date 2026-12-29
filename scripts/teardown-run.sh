@@ -1,11 +1,15 @@
 #!/bin/bash
-# Tear down a landed run: remove its worktree and free the disk that its heavy files hold.
+# Tear down a finished run: remove its worktree and free the disk that its heavy files hold. Then empty
+# the old trash and move the old run folders (scripts/old-runs.sh).
 # Usage: scripts/teardown-run.sh <run folder>      (from the main checkout)
 #        scripts/teardown-run.sh --sweep-trash
 # Exit 2: the run folder is not a direct child of .scratchpads/runs/ of the main checkout, its
-# run.md has no `- Status: done` line, the working directory is in the run worktree, the fetch of
-# origin/main or git cherry fails, the branch of the last `- Branch:` line has neither a worktree nor a ref, or
-# run.md names two detached worktrees that are at a landed commit.
+# run.md has no `- Status:` line of done, dropped, or closed (any text can follow the word), the
+# working directory is in the run worktree, the fetch of origin/main or git cherry fails, the branch of
+# the last `- Branch:` line of a done run has no ref, or run.md names two detached worktrees that are at
+# a landed commit.
+# A dropped or closed run with no branch has no worktree step. When its branch has commits that
+# origin/main lacks, the worktree and the branch stay, with a line, and the file step goes on.
 # The run worktree is the one on that branch. With none, it is the detached worktree whose path
 # run.md holds as a whole token and whose HEAD is the end of a `range <a>..<b>` or the commit of a
 # `tag <name> on <commit>` that run.md records (a DMG step detaches the run worktree), and an
@@ -15,8 +19,8 @@
 # (WITH_LOCK_BUILDERS_MIN=0) lists it (a live holder or waiter) or the run.md of an open run (a line
 # that starts with `- Status: open`) names it. A whole token can end in `/`, and `~/` in it stands
 # for $HOME; a relative path (`../wt`) does not match.
-# Exit 1, before any removal: `git cherry origin/main <branch>` prints a `+` line, the worktree is
-# not clean, or a scratch path is there already in <run folder>/worktree-scratch/.
+# Exit 1, before any removal: `git cherry origin/main <branch>` of a done run prints a `+` line, the
+# worktree is not clean, or a scratch path is there already in <run folder>/worktree-scratch/.
 # Steps, in order:
 # 1. It prints `free before:` (df -k of the run folder volume).
 # 2. Each file of <worktree>/.scratchpads/ (ignored by git) moves to <run folder>/worktree-scratch/
@@ -26,30 +30,34 @@
 # 3. The file step walks the run folder, with worktree-scratch/: it follows no symbolic link and
 #    moves or removes no link. It skips logs/ and the ledgers (run.md,
 #    decisions.tsv, analysis.md, plan.md, review-*.md, pr.md) at the top level. A *.dirigible
-#    package, an *.app folder, and a .build/ folder are each one item.
-#    An item is a candidate when it is under the top-level verify/ or probes/, is a package, an
-#    *.app, or a .build/ folder, is an audio file (.wav .caf .pcm .aif .aiff .m4a .mp3 .flac) or a
+#    package, an *.app folder, a .build/ folder, and a module cache of a compiler (ModuleCache,
+#    ModuleCache.noindex, module-cache) are each one item.
+#    An item is a candidate when it is under the top-level verify/ or probes/, is one of these
+#    folders, is an audio file (.wav .caf .pcm .aif .aiff .m4a .mp3 .flac) or a
 #    video file (.mov .mp4 .m4v) of any size, is a .dmg file, or is a file of TEARDOWN_MIN_MB MB
 #    (default 5) or more. For each candidate, the first rule that matches wins:
-#    a) build output (*.app, .build/, *.dmg) is deleted, named or not: it is the only thing that
-#       the script deletes;
+#    a) build output (*.app, .build/, a module cache, *.dmg) is deleted, named or not: it is the only
+#       thing that the script deletes at once;
 #    b) a named item stays in place;
-#    c) each other candidate moves to .scratchpads/trash/<date>/<run>/ of the main checkout at the
+#    c) a package that holds a take of the app (take<n>-<n>-<n> in Clips/ or Capture/, at any depth)
+#       stays in place, with a `stays:` line, because the sweep of step 4 empties the trash:
+#       scripts/old-runs.sh puts a copy of the take in the corpus before it moves the run folder;
+#    d) each other candidate moves to .scratchpads/trash/<date>/<run>/ of the main checkout at the
 #       same run-relative path (-2, -3 before the extension when that path is there already; no
 #       move overwrites a file), and the script prints each moved path.
-#    Named: a text file of the run folder outside a package, an *.app, or a .build/ folder (.md
+#    Named: a text file of the run folder outside the folders that are one item (.md
 #    .tsv .txt .json .csv .log .xml) holds the run-relative path of the item, the base name of a
 #    file, or the run-relative path of a folder that holds the item (not the top-level verify/ or
 #    probes/), as a whole token: no letter, digit, `-`, `_`, or `.` comes before or after it.
-#    So no step deletes a file outside build output, a file of a package, or a file in a named
-#    folder. A recording of a real voice in any format (.f32, .raw, .opus, and the like), even when
-#    no text file names it, goes to the trash.
+#    So a recording of a real voice outside a package, in any format (.f32, .raw, .opus, and the
+#    like), goes to the trash when no text file names it, and the sweep deletes it after 14 days.
 #    The name check reads the text files once, in one awk pass after the walk, so its cost does not
 #    grow with the count of candidates. The Named rule keeps its meaning. Each name, with any byte,
 #    gets a lookup in one token set of the text.
-# 4. It prints the removed worktree, the trash folder, the count and size of the moved and of the
-#    deleted items, and `free after:`. When the trash holds a date folder more than 14 days old, it
-#    prints a `trash:` line with the sweep command.
+#    It prints the trash folder, and the count and size of the moved and of the deleted items.
+# 4. The sweep, as --sweep-trash.
+# 5. scripts/old-runs.sh. A failure of step 4 or 5 prints a line and does not change the exit status.
+# 6. It prints `free after:`.
 # --sweep-trash lists and deletes the date folders of .scratchpads/trash/ that are more than 14 days
 # old, and prints `free before:` and `free after:`. A folder whose name is no date stays.
 # scripts/teardown-run.test.sh tests it.
@@ -72,17 +80,21 @@ old_trash() { # the date folders of the trash that are more than 14 days old
         if [[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$name" < "$cutoff" ]]; then echo "$dir"; fi
     done
 }
+sweep_trash() {
+    local old dir failed=0
+    old="$(old_trash)"
+    while IFS= read -r dir; do
+        [[ -n "$dir" ]] || continue
+        echo "sweep: ${dir##*/} ($(du -sk "$dir" | cut -f1) KiB)"
+        rm -rf "$dir" || failed=1
+    done <<<"$old"
+    return "$failed"
+}
 
 if [[ "${1:-}" == --sweep-trash ]]; then
     [[ $# -eq 1 ]] || die 2 "usage: scripts/teardown-run.sh <run folder> | --sweep-trash"
     echo "free before: $(free_kib "$main") KiB"
-    old="$(old_trash)"
-    while IFS= read -r dir; do
-        [[ -z "$dir" ]] || echo "sweep: ${dir##*/} ($(du -sk "$dir" | cut -f1) KiB)"
-    done <<<"$old"
-    while IFS= read -r dir; do
-        [[ -z "$dir" ]] || rm -rf "$dir"
-    done <<<"$old"
+    sweep_trash
     echo "free after: $(free_kib "$main") KiB"
     exit 0
 fi
@@ -91,9 +103,11 @@ fi
 runs="$(cd "$main/.scratchpads/runs" 2>/dev/null && pwd -P)" || die 2 "no .scratchpads/runs in $main"
 run="$(cd "$1" 2>/dev/null && pwd -P)" || die 2 "$1 is not a folder"
 [[ "$(dirname "$run")" == "$runs" ]] || die 2 "$1 is not a direct child of $runs"
-[[ -f "$run/run.md" ]] && grep -qx -- '- Status: done' "$run/run.md" || die 2 "$run/run.md has no '- Status: done' line; close the run first"
+state=""
+[[ ! -f "$run/run.md" ]] || state="$(sed -n 's/^- Status: *\([a-z]*\).*/\1/p' "$run/run.md" | head -n 1)"
+[[ "$state" =~ ^(done|dropped|closed)$ ]] || die 2 "$run/run.md has no '- Status: done' line, and none of dropped or closed; close the run first"
 branch="$(awk '/^- Branch:/ { b = $3 } END { print b }' "$run/run.md" | tr -d '`')"
-[[ -n "$branch" ]] || die 2 "$run/run.md has no '- Branch:' line"
+[[ -n "$branch" || "$state" != done ]] || die 2 "$run/run.md has no '- Branch:' line"
 wt="$(git -C "$main" worktree list --porcelain | awk -v b="refs/heads/$branch" '/^worktree / { p = substr($0, 10) } $1 == "branch" && $2 == b { print p }')"
 check_wt() { # <worktree path>: it is not the main checkout, and the working directory is outside it
     local cwd
@@ -124,12 +138,24 @@ if [[ -n "$wt" ]]; then
     wt="$(cd "$wt" && pwd -P)"
     check_wt "$wt"
 fi
-git -C "$main" fetch -q origin main || die 2 "git fetch origin main failed"
-git -C "$main" rev-parse --verify -q "refs/heads/$branch" > /dev/null || die 2 "no branch $branch; the worktree is gone and the ref is gone"
-cherry="$(git -C "$main" cherry origin/main "$branch")" || die 2 "git cherry origin/main $branch failed"
-[[ $'\n'"$cherry" != *$'\n+'* ]] || die 1 "the branch $branch has commits that origin/main lacks: $(grep -c '^+' <<<"$cherry") line(s) with +; land them first"
-kept=()
-if [[ -z "$wt" ]]; then
+kept=() ref=""
+! git -C "$main" rev-parse --verify -q "refs/heads/$branch" > /dev/null || ref=1
+if [[ -n "$ref" || "$state" == done ]]; then
+    git -C "$main" fetch -q origin main || die 2 "git fetch origin main failed"
+    [[ -n "$ref" ]] || die 2 "no branch $branch; the worktree is gone and the ref is gone"
+    cherry="$(git -C "$main" cherry origin/main "$branch")" || die 2 "git cherry origin/main $branch failed"
+    ahead="$(grep -c '^+' <<<"$cherry" || true)"
+    if [[ "$ahead" -gt 0 ]]; then
+        [[ "$state" != done ]] || die 1 "the branch $branch has commits that origin/main lacks: $ahead line(s) with +; land them first"
+        if [[ -n "$wt" ]]; then
+            kept+=("worktree kept: $wt (commits of $branch that origin/main lacks: $ahead)")
+        else
+            kept+=("branch kept: $branch (commits that origin/main lacks: $ahead)")
+        fi
+        wt=""
+    fi
+fi
+if [[ -z "$wt" && -n "$ref" && ${#kept[@]} -eq 0 ]]; then
     landed=" "
     while IFS= read -r ref; do
         sha="$(git -C "$main" rev-parse --verify -q "$ref^{commit}")" && landed+="$sha "
@@ -201,12 +227,13 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-find -P "$run" \( -name '*.dirigible' -o -name '*.app' -o -name .build \) -prune -o -type f \
+one_item=(-type d \( -name '*.dirigible' -o -name '*.app' -o -name .build -o -name ModuleCache -o -name ModuleCache.noindex -o -name module-cache \) -prune)
+find -P "$run" "${one_item[@]}" -o -type f \
     \( -name '*.md' -o -name '*.tsv' -o -name '*.txt' -o -name '*.json' -o -name '*.csv' -o -name '*.log' -o -name '*.xml' \) -exec cat {} + > "$work/names"
 min_bytes=$((min_mb * 1048576))
 big=""
 if [[ "$min_bytes" -gt 0 ]]; then
-    big=$'\n'"$(find -P "$run" \( -type d \( -name '*.dirigible' -o -name '*.app' -o -name .build \) -prune \) -o -type f -size +$((min_bytes - 1))c -print)"$'\n'
+    big=$'\n'"$(find -P "$run" "${one_item[@]}" -o -type f -size +$((min_bytes - 1))c -print)"$'\n'
 fi
 
 stamp="$(date +%F)"
@@ -216,7 +243,7 @@ cand_n=0 cand_action=() cand_rel=()
 handle() { # <path> <rel> <file|dir>: record a candidate; the name check comes after the walk
     local path="$1" rel="$2" kind="$3" name="${2##*/}" action
     if [[ "$kind" == dir ]]; then
-        case "$name" in *.app | .build) action=delete ;; *) action=move ;; esac
+        case "$name" in *.app | .build | ModuleCache | ModuleCache.noindex | module-cache) action=delete ;; *) action=move ;; esac
     else
         action=none
         case "${name##*.}" in
@@ -240,7 +267,7 @@ visit() { # <dir> <depth>
         fi
         if [[ -d "$entry" ]]; then
             case "$name" in
-                *.app | .build | *.dirigible) handle "$entry" "$rel" dir ;;
+                *.app | .build | ModuleCache | ModuleCache.noindex | module-cache | *.dirigible) handle "$entry" "$rel" dir ;;
                 *) visit "$entry" $(($2 + 1)) ;;
             esac
         elif [[ -f "$entry" ]]; then
@@ -314,6 +341,10 @@ for ((i = 1; i <= cand_n; i++)); do
     action="${cand_action[i]}" rel="${cand_rel[i]}"
     [[ "$action" == delete || -z "${stay[i]:-}" ]] || continue
     path="$run/$rel"
+    if [[ "$action" == move && -d "$path" ]] && grep -qE '/(Clips|Capture)/take[0-9]+-[0-9]+-[0-9]+\.[a-z0-9]+$' <<<"$(find -P "$path" -type f)"; then
+        echo "stays: $rel (it holds a take of the app)"
+        continue
+    fi
     kb="$(du -sk "$path" | cut -f1)"
     if [[ "$action" == move ]]; then
         dest="$trash_dir/$rel"
@@ -338,6 +369,6 @@ done
 echo "trash folder: $trash_dir"
 echo "moved: $moved_n items, $moved_kb KiB"
 echo "deleted: $del_n items, $del_kb KiB"
+sweep_trash || echo "teardown-run: the trash sweep failed; the next teardown runs it again" >&2
+"$(dirname "$0")/old-runs.sh" || echo "teardown-run: old-runs.sh failed; the next teardown runs it again" >&2
 echo "free after: $(free_kib "$run") KiB"
-count="$(old_trash | grep -c . || true)"
-[[ "$count" -eq 0 ]] || echo "trash: $count folders older than 14 days; run scripts/teardown-run.sh --sweep-trash"

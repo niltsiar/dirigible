@@ -23,6 +23,8 @@ The backlog, the run log, and the lessons are in a local wiki: a git repo of Mar
 - The decision numbers: `reserve` adds an entry, and `numbers` prints them.
 - Each `index.md` and `now.md` is generated. `scripts/wiki.py lint` fails on a page that no index links.
 
+An item can cite a path of a run folder that is gone. `scripts/old-runs.sh` moved the folder, and its small text files are in `.scratchpads/archive/<run>.tar.xz`. The file `in-git.txt` there has the object ID of each file that the history of `main` holds: `git show <ID>` prints it. A folder that you move back from the trash goes again at the next teardown, unless an open run names it in a `- Needs: <folder name>` line of its `run.md`.
+
 The wiki is local only, with no remote: the backlog holds tester notes. A run never pushes it.
 
 ## Write

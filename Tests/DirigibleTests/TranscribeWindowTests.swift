@@ -158,7 +158,7 @@ import Testing
         }
 
         /// A job that started before the sheet adds words under it: the button then says that it replaces
-        /// words. The other track keeps its count.
+        /// words. Both tracks play the file of the words, so both counts change.
         @Test func newWordsUnderTheSheetShowReplace() async throws {
             let (model, studio) = try await open()
             model.timeline.selection = .range(Marks(tracks: ["t2"]))
@@ -175,7 +175,7 @@ import Testing
                 model.transcribe.draft?.buttonTitle == .sheetTranscribeReplace
             }
             #expect(model.transcribe.draft?.words == 2)
-            #expect(model.transcribe.draft?.tracks.map(\.words) == [0, 2])
+            #expect(model.transcribe.draft?.tracks.map(\.words) == [2, 2])
             model.cancelTranscribeSheet()
             await model.close()
         }

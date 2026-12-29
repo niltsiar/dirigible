@@ -24,7 +24,7 @@ struct WordEndsTests {
     /// before the start of the next word. A word that took the empty-interval clause ends at most
     /// at the next start, the piece end, and its start + 1 s, or one tick after its start when that
     /// cap is not after it. Any other word ends at its token end, at the start of a gap within 1 s
-    /// of its token end, or at the next start.
+    /// of its token end, or at the next start. No word is longer than the limit.
     static func checkContract(_ words: [TimedWord], samples: [Float], _ comment: Comment) {
         let placed = WordEnds.place(words, samples: samples)
         let levels = WordEnds.levels(of: samples)
@@ -34,6 +34,7 @@ struct WordEndsTests {
             let next = k + 1 < placed.count ? placed[k + 1].start : Int.max
             #expect(out.start < out.end, "\(comment): word \(k) \(word) gives \(out)")
             #expect(out.end <= next, "\(comment): word \(k) \(word) gives \(out), next start \(next)")
+            #expect(out.end - out.start <= WordEnds.longestWord, "\(comment): word \(k) \(word) gives \(out)")
             let gapEnd = gaps.contains { $0.lowerBound == out.end && WordEnds.distance(word.end, $0) <= 100 }
             let cap = min(next, levels.count, out.start + 100)
             let clauseEnd = cap > out.start ? out.end <= cap : out.end == out.start + 1
@@ -94,6 +95,59 @@ struct WordEndsTests {
         #expect(quiet == [Self.word("end", 100, 160)])
         let runOn = WordEnds.place([Self.word("end", 100, 100)], samples: Self.samples([100..<160], ticks: 160))
         #expect(runOn == [Self.word("end", 100, 160)])
+    }
+
+    /// "one" ends at 95, and "two" starts at the last burst. The voice of "long" is at the edge that is nearer to
+    /// its neighbour.
+    static let longWords: [(name: String, bursts: [Range<Int>], word: Range<Int>, voice: Range<Int>)] = [
+        ("the end is nearer", [60..<130, 400..<480], 100..<450, 400..<450),
+        ("the start is nearer", [60..<130, 400..<450, 700..<750], 100..<450, 100..<130),
+        ("1.05 s from the end, 0.05 s from the start", [60..<130, 400..<450, 555..<600], 100..<450, 400..<450),
+        ("1.06 s from the end, 0.05 s from the start", [60..<130, 400..<450, 556..<600], 100..<450, 100..<130),
+        ("a pause of 0.69 s", [60..<130, 199..<290], 100..<250, 100..<250),
+        ("a pause of 0.70 s", [60..<130, 200..<290], 100..<250, 200..<250),
+        ("over 1.0 s of voice after the pause", [60..<130, 200..<480], 100..<440, 340..<440),
+        ("no voice at the start", [60..<130, 400..<450, 700..<750], 135..<450, 135..<145),
+        ("2.50 s with no pause", [60..<380], 100..<350, 100..<350),
+        ("2.51 s with no pause", [60..<380], 100..<351, 251..<351),
+    ]
+
+    @Test(arguments: Self.longWords)
+    func aWordOverAPauseKeepsTheVoiceAtOneEdge(
+        name: String, bursts: [Range<Int>], word: Range<Int>, voice: Range<Int>
+    ) {
+        let last = bursts[bursts.count - 1]
+        let two = max(last.lowerBound, word.upperBound)
+        let words = [
+            Self.word("one", 60, 95), Self.word("long", word.lowerBound, word.upperBound),
+            Self.word("two", two, last.upperBound),
+        ]
+        let placed = WordEnds.place(words, samples: Self.samples(bursts, ticks: 800))
+        #expect(placed[1] == Self.word("long", voice.lowerBound, voice.upperBound), "\(name)")
+        #expect([placed[0], placed[2]] == [words[0], words[2]], "\(name)")
+    }
+
+    /// Silence, noise at one level, and voice with pauses of up to 30 s, under words of up to 40 s.
+    @Test func noWordLastsLongerThanItsLimit() {
+        var random = SeededGenerator(seed: 65)
+        for trial in 0..<120 {
+            let ticks = 6000
+            var bursts: [Range<Int>] = []
+            var tick = 0
+            while trial % 6 != 0, tick < ticks {
+                let length = Int.random(in: 1...400, using: &random)
+                bursts.append(tick..<(tick + length))
+                tick += length + (trial % 6 == 1 ? 0 : Int.random(in: 1...3000, using: &random))
+            }
+            var words: [TimedWord] = []
+            var start = 0
+            while start < ticks {
+                let end = start + Int.random(in: 0...4000, using: &random)
+                words.append(Self.word("w\(words.count)", start, end))
+                start = end + Int.random(in: 0...300, using: &random)
+            }
+            Self.checkContract(words, samples: Self.samples(bursts, ticks: ticks), "trial \(trial)")
+        }
     }
 
     @Test func eachGapGoesToOneWordInTimeOrder() {

@@ -9,12 +9,15 @@ func liveTranscribe(
     _ work: TranscribeWork, studio: Studio, call: AgentCall, report: @escaping @Sendable (Double) -> Void
 ) async -> AgentReply {
     do throws(StudioError) {
-        let done = try await studio.transcribe(
-            track: work.track, language: work.language, model: work.model, name: work.name, agent: call.agent
+        let outcome = try await studio.transcribe(
+            tracks: [work.track], language: work.language, model: work.model, name: work.name, agent: call.agent
         ) { stage in report(toolFraction(stage)) }
-        let lines = TranscribeWork.lines(
-            id: done.id, kept: done.kept, skipped: done.skipped, untimed: done.untimed, dropped: done.dropped,
-            modelFile: done.modelFile)
+        if let end = outcome.end { throw end }
+        let lines = outcome.done.flatMap { done in
+            TranscribeWork.lines(
+                id: done.id, kept: done.kept, skipped: done.skipped, untimed: done.untimed, dropped: done.dropped,
+                modelFile: done.modelFile)
+        }
         return .result(text: lines.joined(separator: "\n"), isError: false)
     } catch .transcriptionYielded {
         return .result(text: "Dirigible stopped the transcription for a take. \(noWords)", isError: true)

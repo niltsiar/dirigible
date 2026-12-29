@@ -149,8 +149,10 @@ struct TranscriptCommand: ParsableCommand {
             discussion:
                 "The words join into subtitles that a person can read, in timeline order, with times in whole "
                 + "milliseconds. The extension of --out gives the form: .srt, .vtt, or .txt (plain text with "
-                + "paragraphs and no times). --each-word writes one subtitle for each word. A cue that an edit cut "
-                + "is clamped to the audio that stays. Exit 64 when --out is not .srt, .vtt, or .txt, or is in a "
+                + "paragraphs and no times). A transcript with a phrase in at least half of its parts, as an SRT file "
+                + "has, keeps each part as one subtitle. --each-word writes one subtitle for each word. A cue that an "
+                + "edit cut is clamped to the audio that stays. "
+                + "Exit 64 when --out is not .srt, .vtt, or .txt, or is in a "
                 + ".dirigible package, or when --each-word has a .txt file. Exit 1 when the session has no "
                 + "transcript, has more than one and no --transcript, or the transcript has no word on the timeline. "
                 + "Exit 2 when the package cannot be read, --out exists (unless --replace), or the write fails. The "

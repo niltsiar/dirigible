@@ -1,6 +1,6 @@
 /// The units of a transcript joined for a reader (decision 0061). The only init joins them, so a value always has
-/// each unit once and in order. A unit with a space has the size that its author gave it: it is a subtitle of its own,
-/// with its stored times. No subtitle of words ends after a later start.
+/// each unit once and in order. A phrase has the size that its author gave it: it is a subtitle of its own, with its
+/// stored times. No subtitle of words ends after a later start.
 struct ReadableSubtitles: Hashable, Sendable {
     /// The Podcast Namespace limit of an SRT line. Two lines and their break fill its 65-character WebVTT line.
     static let lineWidth = 32
@@ -11,11 +11,12 @@ struct ReadableSubtitles: Hashable, Sendable {
     init(joining units: [Cue], sampleRate: Int) {
         var subtitles: [Cue] = []
         var laterStart: Frames?
-        for group in Joiner(units: units, sampleRate: sampleRate).groups().reversed() {
+        let joiner = Joiner(units: units, sampleRate: sampleRate)
+        for group in joiner.groups().reversed() {
             let first = units[group.lowerBound]
             if let next = subtitles.last?.start, next > first.start { laterStart = next }
             var end = units[group].reduce(first.start) { max($0, $1.end) }
-            if let laterStart, !first.text.contains(" ") { end = min(end, laterStart) }
+            if let laterStart, !joiner.staysAlone[group.lowerBound] { end = min(end, laterStart) }
             subtitles.append(Cue(start: first.start, end: end, text: joined(units[group].map(\.text))))
         }
         self.subtitles = subtitles.reversed()
@@ -83,6 +84,9 @@ private struct Joiner {
     private let sampleRate: Int
     /// The characters before each unit, with a space after each text. The last entry is the size of all units.
     private let offsets: [Int]
+    /// True for each phrase. When half of the units are phrases, they are the cues of a subtitle file, and a
+    /// short cue such as "Yes." stays alone too.
+    let staysAlone: [Bool]
 
     init(units: [Cue], sampleRate: Int) {
         self.units = units
@@ -90,6 +94,9 @@ private struct Joiner {
         var offsets = [0]
         for unit in units { offsets.append(offsets[offsets.count - 1] + unit.text.count + 1) }
         self.offsets = offsets
+        let phrases = units.map(\.text.isPhrase)
+        let areCues = 2 * phrases.count { $0 } >= phrases.count
+        staysAlone = phrases.map { $0 || areCues }
     }
 
     func groups() -> [Range<Int>] {
@@ -108,7 +115,7 @@ private struct Joiner {
     /// True when the group from `first`, with the largest end `end`, stops before unit `index`.
     private func isEnd(before index: Int, first: Int, end: Frames) -> Bool {
         let (last, next) = (units[index - 1], units[index])
-        if last.text.contains(" ") || next.text.contains(" ") { return true }
+        if staysAlone[index - 1] || staysAlone[index] { return true }
         guard startsLater(index) else { return false }
         return next.start - end >= frames(700, at: sampleRate)
             || (last.text.ends(withOneOf: sentenceMarks)
@@ -176,6 +183,14 @@ private let closers: Set<Character> = [
 ]
 
 extension String {
+    /// True for a text of several words. Whisper writes "- very" and "10 %" as one word, so a part with no letter
+    /// and no digit does not count. A word unit of an unspaced script has 1 to 4 characters, and few katakana words
+    /// have more than 8.
+    fileprivate var isPhrase: Bool {
+        split(separator: " ").count { $0.contains { $0.isLetter || $0.isNumber } } >= 2
+            || count { $0.isUnspaced } > 8
+    }
+
     fileprivate func ends(withOneOf marks: Set<Character>) -> Bool {
         guard let mark = last(where: { !closers.contains($0) }) else { return false }
         return marks.contains(mark)

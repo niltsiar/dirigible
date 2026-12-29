@@ -28,7 +28,7 @@ The layers decide what a document says and how much each sentence carries. A doc
 
 ## Pick the mode first (Diátaxis)
 
-One document, one mode. A **tutorial** teaches by doing, and each step shows a result. A **how-to** gives the steps to a goal, with no teaching. A **reference** states facts for lookup, with no opinion. An **explanation** gives the reasons, and only it can have an opinion. Split and link instead of mixing modes.
+One document, one mode. A **tutorial** teaches by doing, and each step shows a result. A **how-to** gives the steps to a goal, with no teaching. A **reference** states facts for lookup, with no instruction and no opinion. An **explanation** gives the reasons, and only it can have an opinion. Split and link instead of mixing modes.
 
 Source: diataxis.fr, fetched 2026-07-18.
 
@@ -50,7 +50,7 @@ Source: developers.google.com/style, fetched 2026-07-18.
 ## Make statements load one at a time (STE rules)
 
 - One instruction per sentence. One thought per sentence everywhere else.
-- Split instructions longer than about 20 words and other sentences longer than about 25.
+- Split instructions longer than about 20 words and other sentences longer than about 25. When the reader has to backtrack to parse a sentence, split it or drop clauses.
 - Put the warning or condition before the step it guards: "If hot oil touches your skin, injuries can occur."
 - Keep "the" and "a": "Remove backup file" reads two ways. "Remove the backup file" reads one.
 - Give each word one meaning and one job, then keep it. If "check" means inspect, don't also use it for restrain.

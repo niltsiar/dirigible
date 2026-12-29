@@ -9,9 +9,9 @@ import Testing
 /// The end rule of a refused episode draft (code gate 2 of the episode run), as an AppKit
 /// formatter: the draft holds the focus until the user corrects it or presses Esc.
 extension InspectorTests {
-    /// Item 7: after an undo or an MCP edit, a draft that is not refused gives way to the new
-    /// stored value, so a later commit does not undo the change.
-    @Test func aStaleDraftGivesWayToTheStoredValue() async throws {
+    /// An undo or an MCP edit of the stored value leaves an open draft alone. Its save is one undo entry,
+    /// so Undo gives the changed value back.
+    @Test func anOpenDraftWinsOverAChangedValue() async throws {
         let (model, studio, window, _) = try await open(try await package())
         model.showEpisodeInfo()
         _ = try await episodeFields(window)
@@ -21,10 +21,12 @@ extension InspectorTests {
         model.undo()
         #expect(studio.session.episode.title == nil, "the undo removed A")
         model.typeEpisode("ABC", in: .title)
-        #expect(model.episodeDraft == EpisodeDraft(field: .title, shown: "", text: "ABC"), "a new draft")
+        #expect(model.episodeDraft == EpisodeDraft(field: .title, shown: "A", text: "ABC"), "the same draft")
         model.episodeDraft = EpisodeDraft(field: .title, shown: "A", text: "AB")
         model.commitEpisode()
-        #expect(studio.session.episode.title == nil && model.episodeDraft == nil, "the stale draft went")
+        #expect(studio.session.episode.title?.text == "AB" && model.episodeDraft == nil, "the draft is saved")
+        model.undo()
+        #expect(studio.session.episode.title == nil, "one Undo gives the changed value")
         await model.close()
     }
 

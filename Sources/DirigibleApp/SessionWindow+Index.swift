@@ -49,7 +49,7 @@ import SwiftUI
     @ObservationIgnored var partMark: ((String, Bool) -> Void)?
 
     /// The open field of a row: the marker, which field, and the text typed so far. The field shows
-    /// it. `shown` is the text the field showed first, or last for a time that an outside edit moved:
+    /// it. `shown` is the text the field showed first, or last for a value that `echoOpenField` wrote:
     /// a save of the same text writes nothing.
     struct RowEdit: Equatable {
         enum Field { case name, start }

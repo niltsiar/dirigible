@@ -1469,6 +1469,7 @@ By default, an agent edits only sessions that are closed in the app. To let an a
 
 - An edit of an agent on an open session runs in the app, and the window shows it at once. It does not move the playhead, the selection, the scroll, or the zoom.
 - Each edit of an agent is one Undo step. The Edit menu names the agent, for example "Undo Claude Code Edit". Command-Z undoes it.
+- An agent can change a name or a text while you type in its field. The text that you type stays, and it is saved when you leave the field. One Undo then gives the value of the agent.
 - A `batch` call is one Undo step for all its edits. A step of a batch is a call to a tool that edits `session.xml` only and has no file argument. These are not steps: `marker_set` with `image`, `episode_set` with `artwork`, `track_match_voice` with `reference`, `transcript_cut`, `clip_split_stereo`, `clip_denoise`, `clip_repair`, `clip_debleed`, `clip_level_over_time`, `clip_sync`, `import`, `import_session`, `preset_set`, `preset_remove`, the `bin` tools, and `favorites_add`. Each edit of a batch sees the session after the edits before it, so a ripple moves the frames of the later edits.
 - The title bar of each session window shows "Agent" with a sparkles symbol while an agent tool is connected to Dirigible. The mark does not tell which session the agent edits.
 - The app refuses an edit of an agent during a take, an import, or a level, during a drag, while the window closes, and during Quit. The agent gets the error "`<path>` is busy in Dirigible", with the cause, and can try again later.

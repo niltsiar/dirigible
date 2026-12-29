@@ -331,40 +331,7 @@ extension SessionWindow {
         }
     }
 
-    /// True when the window grant covers the request now (decision 0050).
-    private func grantCovers(_ consent: ConsentRequest) -> Bool {
-        guard let grant = agentRecord.grant, let session = studio?.session else { return false }
-        return grant.covers(
-            consent.tracks, seconds: consent.seconds, connection: consent.connection, in: session,
-            over: recordOverTracks(session, consent.tracks, from: consent.start), now: agentRecord.now())
-    }
-
-    /// A grant take: no sheet and no answer time. The request holds the window busy for agents
-    /// during the start, and the grant check runs again after the microphone prompt.
-    private func grantTake(_ consent: ConsentRequest) async -> RecordAnswer {
-        consentExpired = nil
-        consent.begin()
-        let start = await startTake(
-            armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
-        ) {
-            [weak self, weak consent] in
-            guard let self, let consent else { return false }
-            return grantCovers(consent)
-        }
-        var grant: GrantNote?
-        if case .started = start, var given = agentRecord.grant {
-            given.secondsLeft -= consent.seconds
-            agentRecord.grant = given
-            grant = GrantNote(end: given.wallEnd, secondsLeft: given.secondsLeft, noSheet: true)
-        }
-        if case .started(let take) = start { agentTakeStarted(consent, take: take) }
-        if start.isBusy { beep() }
-        let answer = answer(start, consent, grant: grant)
-        if self.consent === consent { endConsent(answer) }
-        return answer
-    }
-
-    private func answer(_ start: RecordStart, _ consent: ConsentRequest, grant: GrantNote?) -> RecordAnswer {
+    func answer(_ start: RecordStart, _ consent: ConsentRequest, grant: GrantNote?) -> RecordAnswer {
         switch start {
         case .started(let take):
             .started(
@@ -383,7 +350,7 @@ extension SessionWindow {
         endConsent(answer)
     }
 
-    private func endConsent(_ answer: RecordAnswer) {
+    func endConsent(_ answer: RecordAnswer) {
         guard let consent else { return }
         self.consent = nil
         if let id = consent.attentionRequest { attention.cancel(id) }

@@ -150,17 +150,51 @@ extension TypedTextTests {
         await model.close()
     }
 
-    @Test func aLinkDraftGoesWhenTheMarkerIsNoChapter() async throws {
+    /// The text goes back to the text that the field showed first, after the edit of the agent: nothing is
+    /// typed, so the save leaves the value of the agent.
+    @Test(arguments: [SharedField.title, .markerName, .indexName])
+    func aTextTypedBackWritesNothing(_ field: SharedField) async throws {
+        let (model, studio) = try await openForCommands(app)
+        if !model.showsInspector { model.toggleInspector() }
+        func typeText(_ text: String) {
+            switch field {
+            case .title: model.typeEpisode(text, in: .title)
+            case .markerName: model.typeMarker(text, in: .name, of: "h1")
+            case .indexName: model.leadingPane.rowEdit?.text = text
+            case .trackName: model.drafts["t1"] = text
+            }
+        }
+        if field == .indexName { _ = try await rowField(of: "h1", .name, model) }
+        let first = stored(field, studio) ?? ""
+        typeText("Typed")
+        try agentEdit(field, studio)
+        if field == .indexName {
+            await until("the list shows the edit of the agent") { rows(model).contains { $0.name == "Agent" } }
+        }
+        typeText(first)
+        let revision = studio.sessionRevision
+
+        model.commitDrafts()
+
+        #expect(studio.sessionRevision == revision && stored(field, studio) == "Agent")
+        await model.close()
+    }
+
+    /// A refused link goes too: the field is off on a plain marker, so no user could correct the text that
+    /// holds a close.
+    @Test(arguments: ["https://typed.example", "nope"])
+    func aLinkDraftGoesWhenTheMarkerIsNoChapter(_ link: String) async throws {
         let (model, studio) = try await openForCommands(app)
         if !model.showsInspector { model.toggleInspector() }
         model.timeline.marker = "h1"
         model.selectInspectorTab(.marker)
-        model.typeMarker("https://typed.example", in: .url, of: "h1")
-        try #require(model.markerDraft != nil)
+        model.typeMarker(link, in: .url, of: "h1")
+        if link == "nope" { model.commitMarker() }
+        try #require(model.markerDraft?.refused == (link == "nope"))
         let plain = Marker(id: "h1", name: "Old", position: 0, kind: .marker)
         try studio.edit(ripple: false) { s throws(SessionError) in try s.setMarker(plain) }
 
-        model.commitMarker()
+        #expect(!model.holdsRefusedMarker())
 
         #expect(studio.session.markers["h1"] == plain && model.markerDraft == nil && model.alert == nil)
         await model.close()

@@ -138,11 +138,21 @@ extension TypedTextTests {
             s.setEpisode(filled)
             try s.setMarker(Marker(id: "h1", name: "Old", position: 0, kind: .chapter, url: link))
         }
+        // A selected track with no range shows only Gain at Playhead, when a clip plays the playhead.
+        await studio.perform(.seek(.frame(24_000)))
+        func pointFields() throws -> Int {
+            let marks = model.timeline.marks
+            defer { model.timeline.marks = marks }
+            model.timeline.marks = Marks(tracks: ["t1"])
+            return try controls(.clip, model, studio).fields
+        }
         let clipOn = try controls(.clip, model, studio)
         let episodeOn = try controls(.episode, model, studio)
         let markerOn = try controls(.marker, model, studio)
         #expect(clipOn.fields >= 3 && episodeOn.fields >= 10 && markerOn.fields == 2)
         #expect(try trackNameFields(model, studio) == 2 && model.canChangeEQ("t1"))
+        let pointOn = try pointFields()
+        #expect(pointOn == 1)
 
         _ = try await studio.archive { _ in }
 
@@ -153,6 +163,10 @@ extension TypedTextTests {
         #expect(episodeOn.buttons - episodeOff.buttons == 2, "Explicit or Choose of the artwork is on")
         #expect(markerOn.buttons - markerOff.buttons == 1, "Choose of the chapter image is on")
         #expect(try trackNameFields(model, studio) == 0 && !model.canChangeEQ("t1"))
+        let pointOff = try pointFields()
+        #expect(pointOff == 0)
+        model.showMarkerInfo()
+        #expect(model.markerFocusRequest == nil, "the request takes the focus after the unarchive")
         #expect(model.canEdit, "the Unarchive button is off")
 
         // A pane that shows a text changes when only that text goes. Nil is the link of the marker.

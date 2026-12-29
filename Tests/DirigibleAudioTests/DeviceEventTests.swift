@@ -40,16 +40,18 @@ struct DeviceEventTests {
     init() throws { folder = try TemporaryFolder() }
 
     /// A started writer of arm `arm` on channel `channel` of `device`. The watchdog limit is `noWatchdog`
-    /// unless a test sets it. The first-record limit is the watchdog limit unless a test sets it.
+    /// unless a test sets it. The first-record limit is the watchdog limit unless a test sets it. The
+    /// reports go to `log`, or to `report`.
     func writer(
         _ device: InputDevice, _ hal: TestHAL, arm: Int = 1, channel: Int = 1, silenceLimit: Duration = noWatchdog,
-        firstRecordLimit: Duration? = nil
+        firstRecordLimit: Duration? = nil, now: @escaping @Sendable () -> HangInstant = { .now },
+        report: (@Sendable (Report) -> Void)? = nil
     ) -> DeviceWriter {
         let url = folder.url
         let writer = DeviceWriter(
             device: device, tracks: [(arm: arm, channels: .mono(channel))], files: TakeFiles(take: 1, folder: { url }),
-            hal: hal.hal, report: log.closure, silenceLimit: silenceLimit,
-            firstRecordLimit: firstRecordLimit ?? silenceLimit)
+            hal: hal.hal, report: report ?? log.closure, silenceLimit: silenceLimit,
+            firstRecordLimit: firstRecordLimit ?? silenceLimit, now: now)
         writer.start()
         return writer
     }

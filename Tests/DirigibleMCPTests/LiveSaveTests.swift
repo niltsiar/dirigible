@@ -24,7 +24,8 @@ struct LiveSaveTests {
     }
 
     static func note(_ package: LivePackage) -> String {
-        "Not saved: \(fault(package)) The change is only in the open window of Dirigible. Tell the user."
+        "The last save failed: \(fault(package)) Until a save works, the changes are only in the open "
+            + "window of Dirigible. Tell the user."
     }
 
     /// A studio whose saves fail while `fails` is true.
@@ -64,7 +65,7 @@ struct LiveSaveTests {
             Issue.record("the read failed")
             return
         }
-        #expect(line.hasPrefix("c1\t") && !line.contains("Not saved"), "\(line)")
+        #expect(line.hasPrefix("c1\t") && !line.contains("The last save"), "\(line)")
         #expect(
             await setMarker("m2", folder.socket)
                 == .reply(.result(text: "m2\n\(Self.note(package))", isError: false)))

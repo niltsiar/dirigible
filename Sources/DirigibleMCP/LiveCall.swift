@@ -154,9 +154,11 @@ func liveInfo(
     }
 }
 
-/// The last line of the reply of an edit while the last save of the window failed.
+/// The last line of the reply of an edit while the last save of the window failed. The save of the edit can
+/// still come, so the text says nothing of it.
 func notSavedMessage(_ error: StudioError, package: String) -> String {
-    "Not saved: \(error.message(package: package)) The change is only in the open window of Dirigible. Tell the user."
+    "The last save failed: \(error.message(package: package)) Until a save works, the changes are only in the open "
+        + "window of Dirigible. Tell the user."
 }
 
 @concurrent nonisolated private func rawVerdicts(of session: Session, in package: URL) async

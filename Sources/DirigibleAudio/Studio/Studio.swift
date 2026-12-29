@@ -343,6 +343,12 @@ import Observation
     /// write waits for that turn, so the caller must always run it.
     func writeTicket() -> Int { writes.ticket() }
 
+    /// True while a package write runs or waits, for example the autosave of an edit after `settle()`.
+    public var isWriting: Bool { writes.isBusy }
+
+    /// Returns after the package writes that started before this call.
+    public func writesEnded() async { await serialized {} }
+
     /// Tests only: the calls that wait for their turn of the package writes.
     var writesWaiting: Int { writes.waiters }
 

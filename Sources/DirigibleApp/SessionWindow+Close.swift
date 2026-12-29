@@ -7,6 +7,7 @@ extension SessionWindow {
     /// it asks before it closes. Each close that starts writes `close-begin` and, at its end,
     /// `close-end` or `close-cancel` (decision 0059).
     func close(via trigger: CloseTrigger) async {
+        closeConsent()
         if holdsRefusedEpisode() || holdsRefusedMarker() { return }
         commitDrafts()
         (ownAlert, exportAlert) = (nil, nil)
@@ -15,7 +16,6 @@ extension SessionWindow {
         repairDraft = nil
         debleedDraft = nil
         cancelTranscribeSheet()
-        closeConsent()
         switch phase {
         case .closing, .closed: return
         case .failed:

@@ -1491,7 +1491,7 @@ An agent can ask to record. A take starts only when you click Record, or while a
 To let the agent record more takes with no sheet, turn on "Don't ask again until I close this window" before you click Record. The checkbox shows only when each track records a device, no track has audio after the start, and the take is 2 hours or less. Then a later request of the same agent connection, on the same tracks with the same devices and channels, starts with no sheet. A request with an app track, a take that records over audio, or a length over the time left always shows the sheet. The grant ends:
 
 - When you click Ask Again in the take row.
-- When you close the window or quit Dirigible, also when you then click **Cancel**.
+- When you close the window or quit Dirigible, also when you then click **Cancel**, or when a text that its field refuses stops it.
 - 1 hour after your click.
 - After 2 hours of takes with no sheet. The take of your click does not count.
 - When the agent connects again, for example in a new agent session or after a cancel of a call.

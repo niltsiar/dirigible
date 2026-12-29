@@ -3081,7 +3081,7 @@ fi # post-commit
 if case_block pre-commit; then
 # The shipped pre-commit hook refuses a commit when core.hooksPath is not exactly .githooks: with an
 # absolute path, each worktree runs the hooks of the main checkout. With .githooks, the hook of the
-# worktree runs make lint, whose recipe fails here.
+# worktree runs the lint. The recipe of make lint and the stub swift both fail here with the word lint.
 pre_fail() { echo "FAIL: pre-commit: $1"; failures=$((failures + 1)); }
 git init -q "$tmp/p"
 mkdir -p "$tmp/p/.githooks"
@@ -3096,6 +3096,10 @@ done
 # The shipped Makefile with a lint recipe that fails and no bench file names.
 awk '/^PUSH_(SKIP|TRIGGER) = / { print $1 " ="; next } { print } /^lint:/ { getline; print "\t@echo lint ran >&2; exit 1" }' \
   "$(dirname "$0")/../../Makefile" > "$tmp/p/Makefile"
+mkdir -p "$tmp/lintbin"
+printf '#!/bin/bash\necho "swift $*" >&2\nexit 1\n' > "$tmp/lintbin/swift"
+chmod +x "$tmp/lintbin/swift"
+pre_path="$PATH" PATH="$tmp/lintbin:$PATH"
 git -C "$tmp/p" add .githooks scripts Makefile
 gc "$tmp/p" -m hook || pre_fail 'the commit of the hook failed'
 git -C "$tmp/p" worktree add -q "$tmp/pw" 2>/dev/null || pre_fail 'git worktree add failed'
@@ -3167,12 +3171,13 @@ for line in 'check-sizes: Sources/M/Big.swift: 401 lines' 'check-waits: Tests/T/
 done
 grep -q lint "$tmp/err" && pre_fail 'make lint ran after a red gate'
 rm "$tmp/pw/Tests/T"/*.swift "$tmp/pw/Sources/M/Big.swift" "$tmp/pw/scripts/check-clip-paths.allow"
-# make lint runs only when the working tree has a changed or new .swift path or a changed
+# The lint runs only when the working tree has a changed or new .swift path or a changed
 # .swift-format, and make check-slow-gates only when a path that a gate reads differs. A stub make
-# records its calls: a change of only a doc makes none.
+# and a stub swift record their calls: a change of only a doc makes none.
 mkdir -p "$tmp/bin"
 printf '#!/bin/bash\necho "$*" >> "%s"\n' "$tmp/make.calls" > "$tmp/bin/make"
-chmod +x "$tmp/bin/make"
+printf '#!/bin/bash\necho "swift $*" >> "%s"\n' "$tmp/make.calls" > "$tmp/bin/swift"
+chmod +x "$tmp/bin/make" "$tmp/bin/swift"
 rm -rf "$tmp/pw/Sources" "$tmp/pw/Tests"
 make_ran() { # <target> <commit message>: commit in the worktree with the stub make; true when it ran the target
   rm -f "$tmp/make.calls"
@@ -3203,13 +3208,37 @@ echo '{}' > "$tmp/pw/.swift-format"
 git -C "$tmp/pw" add -A
 lint_ran staged-new || pre_fail 'a new staged .swift file did not run make lint'
 echo '// b' >> "$tmp/pw/Sources/M/T.swift"
-lint_ran changed-swift || pre_fail 'a changed .swift file did not run make lint'
+lint_ran changed-swift || pre_fail 'a changed .swift file did not run the lint'
+grep -qx 'swift format lint --strict -- Sources/M/T.swift' "$tmp/make.calls" || pre_fail "a changed .swift file did not lint that file only: $(cat "$tmp/make.calls")"
 settle
 echo '// c' > "$tmp/pw/Sources/M/New.swift"
-lint_ran untracked-swift || pre_fail 'a new untracked .swift file did not run make lint'
+lint_ran untracked-swift || pre_fail 'a new untracked .swift file did not run the lint'
 rm "$tmp/pw/Sources/M/New.swift"
 echo '{"version": 1}' > "$tmp/pw/.swift-format"
-lint_ran changed-format || pre_fail 'a changed .swift-format did not run make lint'
+make_ran '^--no-print-directory lint$' changed-format || pre_fail 'a changed .swift-format did not run make lint'
+echo '// d' >> "$tmp/pw/Sources/M/T.swift"
+make_ran '^--no-print-directory lint$' format-and-swift || pre_fail 'a changed .swift-format and a changed .swift file did not run make lint'
+grep -q '^swift' "$tmp/make.calls" && pre_fail 'a changed .swift-format linted the changed files only'
+# The real swift format reads each changed or new Swift file that exists, with the .swift-format of the
+# tree (4 spaces, not the default 2), and no other file.
+old="$tmp/pw/Sources/a b/Old fault.swift" new="$tmp/pw/Sources/a b/New file.swift"
+mkdir -p "$tmp/pw/Sources/a b" "$tmp/pw/scripts"
+echo '{"version": 1, "indentation": {"spaces": 4}}' > "$tmp/pw/.swift-format"
+echo 'let   old = 1' > "$old"
+echo 'let   gone = 1' > "$tmp/pw/Sources/a b/Gone.swift"
+settle
+rm "$tmp/pw/Sources/a b/Gone.swift"
+! lint_ran deleted-swift || pre_fail "a deleted .swift file ran the lint: $(cat "$tmp/make.calls")"
+PATH="$pre_path"
+gc "$tmp/pw" -m deleted 2>"$tmp/err" || pre_fail "a deleted .swift file stopped the commit: $(cat "$tmp/err")"
+printf 'func a() {\n    a()\n}\n' > "$new"
+gc "$tmp/pw" -m unchanged-fault 2>"$tmp/err" || pre_fail "a new good file beside an unchanged file with a fault stopped the commit: $(cat "$tmp/err")"
+echo 'let   b = 1' >> "$new"
+gc "$tmp/pw" -m new-fault 2>"$tmp/err" && pre_fail 'a new file with a fault passed'
+git -C "$tmp/pw" add -A
+gc "$tmp/pw" -m staged-fault 2>"$tmp/err" && pre_fail 'a staged file with a fault passed'
+grep -q 'Sources/a b/New file.swift:4:.*error' "$tmp/err" || pre_fail "a file with a fault gave no lint line: $(cat "$tmp/err")"
+grep -q 'Old fault' "$tmp/err" && pre_fail 'the lint read an unchanged file'
 
 fi # pre-commit
 if case_block commit-msg; then

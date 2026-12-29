@@ -1,9 +1,10 @@
 #!/bin/bash
 # Refuse a commit that fails the size gate (scripts/check-sizes.sh), a gate of make check-slow-gates,
-# or the format check (make lint). Each checks the working tree, not only the staged files. A red gate
+# or the format check. Each checks the working tree, not only the staged files. A red gate
 # stops the commit, not a push check after the Swift tests, and does not hide the next gate. The slow
-# gates and make lint take long, so each runs only when a path that it reads differs from HEAD or is
-# new: a .swift path or .swift-format for make lint. `make setup` enables this hook.
+# gates run only when a path that they read differs from HEAD or is new. The format check reads only the
+# Swift files of make lint that differ from HEAD or are new. A changed .swift-format runs make lint, which
+# reads each file, as the push check does. `make setup` enables this hook.
 # Tests run in the tdd loop and in the push check, not here.
 set -euo pipefail
 [[ "$(git config --get core.hooksPath)" == .githooks ]] ||
@@ -25,6 +26,13 @@ if grep -qE '^(Sources|Tests|scripts|\.githooks)/|^Makefile$|\.sh$' <<<"$paths";
   make --no-print-directory check-slow-gates || red=1
 fi
 [[ $red -eq 0 ]] || exit 1
-if grep -qE '(\.swift|(^|/)\.swift-format)$' <<<"$paths"; then
+if grep -qE '(^|/)\.swift-format$' <<<"$paths"; then
   make --no-print-directory lint
+else
+  # The folders are SWIFT_SOURCES of the Makefile. A deleted file is in the list and not on the disk.
+  files=()
+  while IFS= read -r p; do
+    case "$p" in Package.swift | Sources/*.swift | Tests/*.swift) [[ ! -f "$p" ]] || files+=("$p") ;; esac
+  done <<<"$paths"
+  [[ ${#files[@]} -eq 0 ]] || swift format lint --strict -- "${files[@]}"
 fi

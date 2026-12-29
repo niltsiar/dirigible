@@ -79,6 +79,43 @@ struct SignalTests {
         #expect(studio.lastTake?.noSignal == ["t2"])
     }
 
+    /// The device was attached for 2 s at the finish and sent no record. Controls: an attach of 1 s,
+    /// with a late read of the result, one record with a sound, and a device that was lost and came
+    /// back. The drain tick is 1 h away, so the finish drains the record.
+    @Test(arguments: [
+        (2, false, false, true), (1, false, false, false), (2, true, false, false), (2, false, true, false),
+    ])
+    func aDeviceWithNoRecordGetsNoSignal(seconds: Int, sends: Bool, isLost: Bool, isNamed: Bool) async throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url
+        let hal = TestHAL([usbMic])
+        let watchdog = WatchdogClock()
+        let writer = DeviceWriter(
+            device: usbMic, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { url }),
+            hal: hal.hal, drainInterval: .seconds(3_600), silenceLimit: .seconds(2), firstRecordLimit: .seconds(10),
+            now: watchdog.now)
+        writer.start()
+        await writer.started()
+        if sends {
+            let input = SyntheticInput(hal, "mic")
+            var clock = DeviceClock()
+            input.play(clock.run(seconds: 0.01))
+            await input.wait()
+        }
+        if isLost {
+            writer.post(.alive(false), from: hal.current("mic"))
+            writer.post(.devicesChanged, from: nil)
+            await writer.started()
+        }
+        #expect(hal.inputs("mic").count == (isLost ? 2 : 1))
+
+        watchdog.move(awake: .seconds(seconds))
+        await writer.finish()
+        watchdog.move(awake: .seconds(60))
+
+        #expect(await writer.noSignalArms() == (isNamed ? [1] : []))
+    }
+
     /// The levels come in each drain. They do not hide a write error, and the warning is back
     /// after it. The test does not suspend between the reports, so no drain of the writer comes in.
     @Test func noSignalShowsAgainAfterAWriteError() async throws {

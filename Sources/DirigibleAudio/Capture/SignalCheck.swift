@@ -62,11 +62,16 @@ extension DeviceWriter {
         }
     }
 
-    /// The arms that showed No signal and got no sound in the take. Read it after the finish: a
-    /// sound in the tail counts.
+    /// The arms that showed No signal and got no sound in the take, and with no gap, the arms of a
+    /// device that gave no record. Read it after the finish: a sound in the tail counts.
     func noSignalArms() async -> [Int] {
         await withCheckedContinuation { done in
-            queue.async { [self] in done.resume(returning: tracks.arms.filter { signals[$0]?.isSilentTake == true }) }
+            queue.async { [self] in
+                done.resume(
+                    returning: tracks.arms.filter {
+                        signals[$0]?.isSilentTake == true || (gaveNoRecord && tracks.gaps[$0] == nil)
+                    })
+            }
         }
     }
 }

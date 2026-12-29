@@ -96,7 +96,7 @@ To keep a second copy of each take on another disk, set it before you record: se
 
 When a microphone track gets only zeros for its first 5 seconds, its header shows "No signal". A low header shows a red warning symbol with the text as its tooltip. The 5 seconds start when **Input Levels** or **Monitor Track** starts to read the input. They start again at each take, and when a lost device comes back. A dead or muted input, or a channel with nothing connected, can give only zeros. Check the microphone and its mute switch, the cable, and the input of the track. The warning goes at the first sound. It does not stop a take.
 
-After **Stop**, when a track showed the warning and got no sound in the take, the window shows a line, for example "Track "Host" got no signal. Check the microphone before the next take." `dirigible record` prints a warning for such a track too.
+After **Stop**, when a track showed the warning and got no sound in the take, the window shows a line, for example "Track "Host" got no signal. Check the microphone before the next take." The line also shows for a microphone that sent nothing during the take. `dirigible record` prints a warning for such a track too.
 
 The warning does not find each fault. It does not show in these cases:
 

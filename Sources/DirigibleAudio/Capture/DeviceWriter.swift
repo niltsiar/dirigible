@@ -27,7 +27,7 @@ final class DeviceWriter: @unchecked Sendable {
     let app: String?
     let report: @Sendable (Report) -> Void
     private let drainInterval: Duration
-    private let silenceLimit: Duration
+    let silenceLimit: Duration
     private let firstRecordLimit: Duration
     let ringSeconds: Double
     /// At this many kept inputs, the writer attaches no more (decision 0015).
@@ -73,6 +73,8 @@ final class DeviceWriter: @unchecked Sendable {
     private var hasInput = false
     /// The host time at the end of the last valid record of the take, and the rate of that record.
     private(set) var lastRecord: (endNanos: UInt64, rate: Double)?
+    /// The device was attached for `silenceLimit` or more at the finish, and it gave no record.
+    var gaveNoRecord = false
     /// The host time that ends the tail with no last frame.
     var tailLimit: UInt64 = .max
     /// The `finish()` calls that wait for the end of the tail.

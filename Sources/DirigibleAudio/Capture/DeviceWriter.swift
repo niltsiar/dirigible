@@ -64,6 +64,8 @@ final class DeviceWriter: @unchecked Sendable {
     private(set) var timer: DispatchSourceTimer?
     /// The clock of the watchdog, which counts only the awake part.
     let now: @Sendable () -> HangInstant
+    /// The time of the last tick.
+    var lastTick: HangInstant?
     /// The awake time of the last valid record, or of the attach.
     var lastValid = SuspendingClock.now
     /// True after the first valid record of the current appearance. Before it, the watchdog
@@ -280,7 +282,9 @@ final class DeviceWriter: @unchecked Sendable {
 
     private func tick() {
         // Before the drain: the time of a slow append is not a silence of the device.
-        let start = now().awake
+        let time = now()
+        let start = time.awake
+        noteSleep(at: time)
         drain()
         if app != nil, phase == .running { checkSilence() }
         noteLimitedLines(at: .now)

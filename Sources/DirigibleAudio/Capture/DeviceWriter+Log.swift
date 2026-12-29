@@ -68,6 +68,17 @@ extension DeviceWriter {
         if attached { log.note(.device, "back", ["device": .text(name)]) }
     }
 
+    /// `device slept` when the Mac slept 2 s or more between two ticks of a take: no device gives audio
+    /// for that time.
+    func noteSleep(at time: HangInstant) {
+        defer { lastTick = time }
+        guard tracks.take > 0, let last = lastTick else { return }
+        let slept = (time.continuous - last.continuous) - (time.awake - last.awake)
+        guard slept >= .seconds(2) else { return }
+        log.note(
+            .device, "slept", ["device": .text(name), "slept_ms": .milliseconds(slept / .milliseconds(1))])
+    }
+
     /// A detach or a teardown that failed: a late IOProc call can still use its ring bytes.
     func countFailedDetach() {
         failedDetaches += 1

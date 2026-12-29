@@ -48,6 +48,31 @@ extension DeviceEventTests {
         await writer.finish()
     }
 
+    /// A sleep of 60 s in a take writes one journal line with its time. A sleep of 1 s, and 3 s awake,
+    /// write none.
+    @Test func aSleepInATakeWritesOneLine() async throws {
+        let logs = folder.url.appending(path: "logs")
+        let journal = startLog(in: logs)
+        let hal = TestHAL([mic])
+        let watchdog = WatchdogClock()
+        let writer = writer(mic, hal, now: watchdog.now, journal: journal)
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(run(&clock, 0.01))
+        await input.wait()
+        await until("no drain of the record") { drains > 0 }
+
+        for (awake, asleep) in [(0, 1), (3, 0), (0, 60)] {
+            watchdog.move(awake: .seconds(awake), asleep: .seconds(asleep))
+            let before = drains
+            await until("no two ticks after the move") { drains >= before + 2 }
+        }
+        await writer.finish()
+
+        let slept = TakeLogTests.lines(journal, in: logs).filter { $0.contains("\tdevice\tslept\t") }
+        #expect(slept.count == 1 && slept[0].contains("slept_ms=60000.0"), "\(slept)")
+    }
+
     /// The first drain with a record takes 3 s, as a slow disk does. A record that came in that
     /// time keeps the device. Control: with no record in that time, the next tick loses it.
     @Test(arguments: [true, false])

@@ -1,10 +1,10 @@
 import Foundation
 
 /// A text with its times on the timeline: a transcript unit, or units joined for a reader. It can have no length.
-public struct Cue: Hashable, Sendable {
-    public let start: Frames
-    public let end: Frames
-    public let text: String
+struct Cue: Hashable, Sendable {
+    let start: Frames
+    let end: Frames
+    let text: String
 }
 
 /// Why a transcript gives no file.
@@ -108,7 +108,7 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     case srt, vtt
 
     /// The extension of a file of this form, in lower case.
-    public var pathExtension: String {
+    var pathExtension: String {
         switch self {
         case .srt: "srt"
         case .vtt: "vtt"
@@ -119,7 +119,7 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     var lineWidth: Int { self == .srt ? ReadableSubtitles.lineWidth : 2 * ReadableSubtitles.lineWidth + 1 }
 
     /// The form of an extension in any case, or nil.
-    public init?(pathExtension: String) {
+    init?(pathExtension: String) {
         guard let format = Self.allCases.first(where: { $0.pathExtension == pathExtension.lowercased() }) else {
             return nil
         }
@@ -130,7 +130,7 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     /// milliseconds (half away from zero), hours of 2 digits or more, and an end after the start.
     /// SRT numbers the cues from 1 and has a comma before the milliseconds. WebVTT has a `WEBVTT`
     /// line and a dot, and escapes `&`, `<`, and `>` in the text. `-->` in a text becomes `->`.
-    public func text(_ cues: [Cue], sampleRate: Int) -> String {
+    func text(_ cues: [Cue], sampleRate: Int) -> String {
         let separator = self == .srt ? "," : "."
         func clock(_ milliseconds: Int) -> String {
             String(

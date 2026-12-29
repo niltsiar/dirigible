@@ -895,6 +895,8 @@
 "panel.transcript.choice" = "Trascrizione";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.text" = "Testo";
+"panel.transcript.each.word" = "Un sottotitolo per parola";
 "menu.tools.transcribe" = "Trascrivi traccia…";
 "sheet.transcribe.title" = "Trascrivi traccia";
 "sheet.transcribe.track" = "Traccia";

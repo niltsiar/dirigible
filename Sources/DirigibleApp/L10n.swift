@@ -257,6 +257,8 @@ enum L10n: String, CaseIterable {
     case panelExportFormatFLAC = "panel.export.format.flac"
     case panelTranscriptFormatSRT = "panel.transcript.format.srt"
     case panelTranscriptFormatVTT = "panel.transcript.format.vtt"
+    case panelTranscriptFormatText = "panel.transcript.format.text"
+    case panelTranscriptEachWord = "panel.transcript.each.word"
     case panelTranscriptChoice = "panel.transcript.choice"
     case panelExportBits = "panel.export.bits"
     case panelExportBitrate = "panel.export.bitrate"

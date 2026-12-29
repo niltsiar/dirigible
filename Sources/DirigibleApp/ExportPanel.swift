@@ -189,9 +189,10 @@ extension ExportPanel {
         }
     }
 
-    /// The save panel of Export Transcript: a form pop-up (SRT or WebVTT), whose extension the name
-    /// follows, and a transcript pop-up when `transcripts` has two or more (it has one or more).
-    /// Each panel starts with SRT and the first transcript. The panel asks before it replaces a file.
+    /// The save panel of Export Transcript: a form pop-up (SRT, WebVTT, or Text), whose extension the
+    /// name follows, a check box for one subtitle for each word, and a transcript pop-up when
+    /// `transcripts` has two or more (it has one or more). Each panel starts with SRT, the box off,
+    /// and the first transcript. The panel asks before it replaces a file.
     @MainActor static func beginTranscript(
         for window: NSWindow, name: String, transcripts: [(id: TranscriptID, name: String)],
         done: @escaping @MainActor (TranscriptTarget?) -> Void
@@ -207,8 +208,7 @@ extension ExportPanel {
         panel.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
                 guard response == .OK, let url = panel.url else { return done(nil) }
-                let form = TranscriptForm.subtitles(choice.format, eachWord: false)
-                done(TranscriptTarget(url: url, form: form, transcript: choice.transcript))
+                done(TranscriptTarget(url: url, form: choice.form, transcript: choice.transcript))
             }
         }
     }
@@ -263,15 +263,19 @@ private struct TranscriptImportAccessory: View {
     }
 }
 
-/// The values of the pop-ups of the save panel of Export Transcript.
+/// The values of the controls of the save panel of Export Transcript.
 @Observable @MainActor private final class TranscriptChoice {
-    var format = SubtitleFormat.srt
+    /// Nil is Text.
+    var format: SubtitleFormat? = .srt
+    var eachWord = false
     var transcript: Int
 
     init(transcript: Int) { self.transcript = transcript }
 
     /// The type of the panel: its extension follows a form change, as in Export (probe P11).
-    var contentType: UTType { UTType(filenameExtension: format.pathExtension) ?? .data }
+    var contentType: UTType { UTType(filenameExtension: form.pathExtension) ?? .data }
+
+    var form: TranscriptForm { format.map { TranscriptForm.subtitles($0, eachWord: eachWord) } ?? .text }
 }
 
 private struct TranscriptAccessory: View {
@@ -282,9 +286,11 @@ private struct TranscriptAccessory: View {
     var body: some View {
         Form {
             Picker(L10n.panelExportFormat.key, selection: $choice.format) {
-                Text(L10n.panelTranscriptFormatSRT.key).tag(SubtitleFormat.srt)
-                Text(L10n.panelTranscriptFormatVTT.key).tag(SubtitleFormat.vtt)
+                Text(L10n.panelTranscriptFormatSRT.key).tag(SubtitleFormat?.some(.srt))
+                Text(L10n.panelTranscriptFormatVTT.key).tag(SubtitleFormat?.some(.vtt))
+                Text(L10n.panelTranscriptFormatText.key).tag(SubtitleFormat?.none)
             }
+            Toggle(L10n.panelTranscriptEachWord.key, isOn: $choice.eachWord).disabled(choice.format == nil)
             if transcripts.count > 1 {
                 Picker(L10n.panelTranscriptChoice.key, selection: $choice.transcript) {
                     ForEach(transcripts, id: \.id) { transcript in

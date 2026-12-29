@@ -130,8 +130,8 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F116 | Record (input) gain for each device track | user 2026-10-14 | Later | R3 |
 | F117 | The agent log of a session in the app | user 2026-10-14 | Later | R16 |
 | F118 | Transcript import of SRT and Podcasting 2.0 JSON | Podcasting 2.0 | done, Release 4 run 11; Later: Podcasting 2.0 JSON, VTT word time tags | R7 |
-| F119 | Transcript speakers: names, and a speaker-to-track map | Descript | Later | R7 |
-| F120 | Transcript text corrections, shown cut words, and find | Hindenburg PRO, Descript | Later | R7 |
+| F119 | Transcript speakers: names, and a speaker-to-track map | Descript | Release 10 | R7 |
+| F120 | Transcript text corrections, shown cut words, and find | Hindenburg PRO, Descript | Release 10 | R7 |
 | F121 | Transcript export: VTT, SRT, and JSON | Podcasting 2.0, Apple Podcasts, Spotify | done, Release 4 run 11; Later: JSON | R10 |
 | F122 | Chapters import from chapters.json | Podcasting 2.0 | done, Release 4 run 4 | R10 |
 | F123 | Cue point import from recorder files, and the marker number keys | Hindenburg PRO | Later | R7 |
@@ -187,3 +187,6 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F173 | The record monitor follows the track fader, mute, and solo, also during a take | Logic Pro | done, Release 7 run 12 | R3 |
 | F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 13 | R3 |
 | F175 | Live de-ess on the track stage | Hindenburg PRO, Logic Pro | done, Release 9 runs 4 and 7 (a De-ess section in the FX popover with Amount, Frequency, and Reduction, after the EQ and before the compressor, in playback, export, and the record monitor; `dirigible track deess` and the tool `track_deess`; Repair Sound has no de-ess row; run 7: Frequency has no Details row) | R8 |
+| F176 | Readable subtitles and a plain-text transcript: the export joins the words into cues and paragraphs | Hindenburg PRO, Descript | Release 10 | R10 |
+| F177 | Transcribe all tracks in one job | Hindenburg PRO | Release 10 | R7 |
+| F178 | Composer and encoder tags, and the episode tags on a finished MP3 | tester 2026-11-02 | Release 10 | R10 |

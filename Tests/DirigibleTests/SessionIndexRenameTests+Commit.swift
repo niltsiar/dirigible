@@ -62,7 +62,7 @@ extension SessionIndexRenameTests {
         type("Breath 2", in: window)
         let target = try #require(windows.app.agentTargets().first { $0.studio === studio })
         let call = AgentCall(
-            path: studio.url.path, tool: "level", identity: studio.url,
+            path: studio.url.path, tool: "level", identity: studio.url, package: studio.identity,
             work: .level(LevelWork(clips: [], perTrack: false)), agent: AgentName(title: "Agent", clientName: nil),
             connection: AgentConnection(serial: 0))
         _ = await liveJob(call, target: target) { _ in }

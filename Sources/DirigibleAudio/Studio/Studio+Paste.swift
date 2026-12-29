@@ -15,6 +15,19 @@ extension Studio {
     /// True for the origin of a clipboard of this package, also of a copy from before such a change.
     public func isOrigin(_ origin: PackageID?) -> Bool { lock.isOrigin(origin) }
 
+    /// The path of the package now, in the form of `url`. `url` follows a rename only at the next
+    /// write; the lock follows it at once, and takes a disk that came back (decision 0014). A package
+    /// that is gone, or whose disk is away, throws. It reads the file system on a job thread.
+    package func packagePath() async -> Result<URL, SessionFileError> {
+        await onJobThread(qos: .userInitiated) { [lock] in
+            do throws(SessionFileError) {
+                return .success(packageIdentity(try lock.package()))
+            } catch {
+                return .failure(error)
+            }
+        }
+    }
+
     /// The paste of a clipboard of this package (decision 0042): one `edit` on the main actor, as a
     /// paste of today, with no file I/O. Nil, and no change, for a clipboard of another package:
     /// then the caller runs `pasteAcross`. It owns the origin compare of the app, `isOrigin`, on stored

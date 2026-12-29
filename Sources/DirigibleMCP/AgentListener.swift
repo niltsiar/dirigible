@@ -13,6 +13,8 @@ package struct AgentCall: Sendable {
     let tool: String
     /// `packageIdentity` of the path, computed on the listener queue (C6).
     let identity: URL
+    /// The identity of the package at `identity`, or nil with no lock file, read on the same queue.
+    let package: PackageID?
     let work: ToolWork
     let agent: AgentName
     /// The bridge connection that sent the call. A window grant binds to it (decision 0050).
@@ -317,7 +319,8 @@ final class AgentListener: @unchecked Sendable {
             let work = try make(checked)
             return .success(
                 AgentCall(
-                    path: checked.path, tool: tool.name, identity: packageIdentity(checked.package), work: work,
+                    path: checked.path, tool: tool.name, identity: packageIdentity(checked.package),
+                    package: PackageID(lockFileOf: checked.package), work: work,
                     agent: AgentName(title: client.title, clientName: client.name), connection: connection))
         } catch {
             return .failure(error)

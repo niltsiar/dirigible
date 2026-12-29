@@ -180,7 +180,11 @@ package final class AgentServer {
     private func reply(to call: AgentCall, generation: Int, report: @escaping @Sendable (Double) -> Void) async
         -> AgentReply
     {
-        guard let target = openTarget(of: call) else { return .notOpen }
+        let target: AgentTarget
+        switch await openTarget(of: call) {
+        case .window(let found): target = found
+        case .reply(let reply): return reply
+        }
         let first = await dispatch(call, target: target, generation: generation, report: report)
         guard first == .archived else { return withSaveFault(first, of: call, in: target.studio) }
         do throws(StudioError) {
@@ -191,7 +195,11 @@ package final class AgentServer {
             if error == .archive(.cancelled), let ended = endedReply(call, generation) { return ended }
             return .result(text: error.message(package: call.path), isError: true)
         }
-        guard let again = openTarget(of: call) else { return .notOpen }
+        let again: AgentTarget
+        switch await openTarget(of: call) {
+        case .window(let found): again = found
+        case .reply(let reply): return reply
+        }
         let second = await dispatch(call, target: again, generation: generation, report: report)
         guard second == .archived else { return withSaveFault(second, of: call, in: again.studio) }
         return .result(text: StudioError.archived.message(package: call.path), isError: true)
@@ -205,8 +213,38 @@ package final class AgentServer {
         return .result(text: "\(text)\n\(notSavedMessage(error, package: call.path))", isError: false)
     }
 
-    private func openTarget(of call: AgentCall) -> AgentTarget? {
-        targets().first { $0.studio.url.path == call.identity.path }
+    private enum Opened {
+        case window(AgentTarget)
+        /// The reply of a call that has no window, or whose window must not run it.
+        case reply(AgentReply)
+    }
+
+    /// The window of the package of `call`. A window whose path and identity match is it, with no wait.
+    /// Else its package can have moved since its last write, so the lock says where the package is now.
+    /// When the lock finds no package, a read still gets the window. An edit is refused: "not open"
+    /// would let the bridge edit the files under the window.
+    private func openTarget(of call: AgentCall) async -> Opened {
+        let path = call.identity.path
+        let windows = targets()
+        if let target = windows.first(where: {
+            $0.studio.url.path == path && PackageID.same(call.package, $0.studio.identity)
+        }) {
+            return .window(target)
+        }
+        for studio in windows.map(\.studio)
+        where studio.url.path == path || PackageID.same(call.package, studio.identity) {
+            let now = await studio.packagePath()
+            // The window can close in the wait, and its busy state can change.
+            guard let target = targets().first(where: { $0.studio === studio }) else { continue }
+            switch now {
+            case .success(let package) where package.path == path: return .window(target)
+            case .failure where studio.url.path == path && !call.work.canChangeSession: return .window(target)
+            case .failure(let error) where studio.url.path == path:
+                return .reply(.result(text: error.message(package: call.path), isError: true))
+            default: continue
+            }
+        }
+        return .reply(.notOpen)
     }
 
     /// The reply of a call that a stop of this server or its bridge ended, or nil.

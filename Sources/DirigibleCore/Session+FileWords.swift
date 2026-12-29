@@ -53,16 +53,6 @@ extension Session {
         return false
     }
 
-    /// `addTranscript(_:name:derived:replace:job:)` with `replace` on, for a transcription that is no part of a
-    /// longer job.
-    @discardableResult
-    public mutating func addTranscript(
-        _ words: FileWords, name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
-    ) throws(SessionError) -> (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String]) {
-        var job = JobTranscripts()
-        return try addTranscript(words, name: name, derived: derived, replace: true, job: &job)
-    }
-
     /// Adds the transcript `name` of `words` (decision 0065 D4). Word n of the list gets number n.
     /// A word of a file that is not in the pool is skipped and uses up its number. A word of a
     /// rendered file goes to the root of its chain, in root frames (decision 0057 D11). Each entry

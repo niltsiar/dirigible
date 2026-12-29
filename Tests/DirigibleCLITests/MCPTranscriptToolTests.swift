@@ -117,4 +117,28 @@ struct MCPTranscriptToolTests {
             [("transcript_export", ["out": tool.folder.appending(path: "c.srt").path])], on: try package())
         #expect(empty[0].isError && empty[0].text == "The session has no transcript.", "\(empty)")
     }
+
+    /// C9: a refusal of `transcript_export` names the transcripts with the argument of the tool, and writes no file.
+    @Test func theExportRefusalsNameTheArgumentOfTheTool() async throws {
+        let package = try package()
+        for (word, track) in [("Hello.", "host"), ("Goodbye.", "guest")] {
+            let words = #"{"words":[{"word":"\#(word)","start":1,"end":2}]}"#
+            let source = try TranscriptTakeImportTests.write(words, in: package, name: "\(track).json")
+            _ = try await package.run("transcript", "import", "PKG", source, "--track", track)
+        }
+        let out = package.folder.appending(path: "a.srt").path
+        try package.edit { try $0.setMuted(true, tracks: ["host", "guest"]) }
+        let muted = try await call([("transcript_export", ["out": out])], on: package)
+        let files = try FileManager.default.contentsOfDirectory(
+            at: package.url.appending(path: "Transcripts"), includingPropertiesForKeys: nil)
+        let second = try files.first { try String(contentsOf: $0, encoding: .utf8).contains("Goodbye.") }
+        try Data("x".utf8).write(to: try #require(second))
+        let damaged = try await call([("transcript_export", ["out": out])], on: package)
+
+        let unheard = "Every track with words is muted or not soloed. Turn off Mute and Solo"
+        let lost = "Transcript 2 (guest.json) did not load: its file is missing or damaged. Import the transcript again"
+        #expect(muted[0].isError && muted[0].text == unheard + ", or give transcript: 1 (host.json), 2 (guest.json).")
+        #expect(damaged[0].isError && damaged[0].text == lost + ", or give transcript: 1 (host.json).")
+        #expect(!FileManager.default.fileExists(atPath: out))
+    }
 }

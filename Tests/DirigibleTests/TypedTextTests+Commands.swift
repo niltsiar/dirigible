@@ -161,7 +161,7 @@ extension TypedTextTests {
         let made = try await output(of: reader, app, model, studio)
 
         #expect(made == reader.expected, "alert: \(String(describing: model.alert))")
-        await model.close()
+        await app.closeAsQuit()
     }
 
     @Test(arguments: [NameReader.export, .exportStems, .exportTranscript, .exportPresets, .saveAsTemplate])
@@ -172,7 +172,7 @@ extension TypedTextTests {
         let made = try await output(of: reader, app, model, studio) { type(for: reader, model) }
 
         #expect(made == reader.expected, "alert: \(String(describing: model.alert))")
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// The near input of C8: a command that reads no name leaves an open rename and its text alone.

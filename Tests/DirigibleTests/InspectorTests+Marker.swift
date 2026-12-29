@@ -37,14 +37,8 @@ extension InspectorTests {
         after show: () -> Void = {}
     ) async throws {
         var hadFocus: [(field: NSTextField, selection: NSRange)] = []
-        let observation = window.observe(\.firstResponder, options: [.prior]) { window, change in
-            MainActor.assumeIsolated {
-                if change.isPrior, model.markerFocus == .name, let editor = window.firstResponder as? NSTextView,
-                    let field = focusedField(window)
-                {
-                    hadFocus.append((field, editor.selectedRange()))
-                }
-            }
+        let observation = watchFieldFocus(in: window) { editor, field in
+            if model.markerFocus == .name { hadFocus.append((field, editor.selectedRange())) }
         }
         defer { observation.invalidate() }
         show()

@@ -89,7 +89,7 @@ extension StartWindowTests {
         if focus == .name {
             app.newSession()
             model.edit("typed")
-            await until("the name field has the focus") { nameEditor(in: window) != nil }
+            try await waitForStartNameFocus(in: window)
         } else {
             await until("the list has the focus") {
                 window.contentView?.layoutSubtreeIfNeeded()

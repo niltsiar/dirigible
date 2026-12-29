@@ -256,7 +256,7 @@ Goal: snap clip and flag edges to a time grid, so an edit lands on an exact time
 
 ## Release 9: track sound
 
-Status: open
+Status: closed
 
 Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compressor, pan, a live de-ess, and a noise gate, and lower the remote-guest bleed in the local microphone track.
 
@@ -272,6 +272,24 @@ Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compress
 4. **Live de-ess (F175).** De-ess moves from a render to the live track stage, after the match and the EQ and before the compressor, in playback, export, and the record monitor. A session with a rendered de-ess still opens and plays. The de-ess has 0 latency. Decision 0086. Research: `live-deess.md`. Runs 4 and 7 land it.
 5. **Bleed removal (F42).** An offline step lowers the remote-guest audio in the local microphone track, with the call track as the reference. Some of it stays. Decision 0087. Research: `bleed-removal.md`. Runs 5, 7, and 9 land it.
 6. **Noise gate (F104).** A downward expander for each track, in the detector of the compressor, after the de-ess, in playback, export, and the record monitor, with a Threshold and a Range. It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 28 with a track noise gate. Decision 0088. Research: `track-gate.md`. Runs 6, 7, and 9 land it.
+
+## Release 10: ready to publish
+
+Status: open
+
+Goal: give the podcast host a transcript that a person can read, with speaker names, and an audio file with complete tags, with no other tool.
+
+| Requirement | What Release 10 gives |
+|---|---|
+| R7 | Part: find and correct words of a transcript, speaker names, and the transcription of all tracks in one job (F120 part, F119 part, F177). |
+| R10 | Part: readable subtitles and a plain-text transcript, the Podcasting 2.0 JSON transcript, the composer and encoder tags, and tags on a finished MP3 (F176, F178). |
+
+1. **Readable subtitles and text (F176).** Export Transcript joins the words into subtitles that a person can read. A subtitle ends at the end of a sentence, at a pause of 0.7 s, or at its limits: 2 lines of 32 characters, and 7 s. WebVTT has the same subtitles, each on one line of at most 65 characters. A plain-text file (.txt) has paragraphs. One subtitle for each word stays as an option. The session format does not change. It changes `dirigible transcript export` and the tool `transcript_export` (0011, CLI parity). Decision 0061. Research: `podcasting-2.md`.
+2. **One transcript with speaker names (F119 part).** Export Transcript writes the transcripts of all tracks as one file, in timeline order. The speaker is the track name. WebVTT has a voice tag, and SRT and text have the name and a colon when the speaker changes. Names are optional. The session format does not change.
+3. **Complete tags, also on a finished MP3 (F178).** The episode gets a composer field, and an export writes the composer and the encoder. A command writes the episode tags to an MP3 that exists, with no new encode and no change of the audio. Values for one file, for example the title and the track number of one part, do not change the session. It writes a temporary file and then replaces the MP3, so a stop leaves the old file whole. It gets a `dirigible` command and an MCP tool (0011, CLI parity). The session version rises for the composer (0024). Research: `episode-metadata.md`.
+4. **Transcribe all tracks (F177).** The Transcribe sheet has All Tracks: one job for each track in order, one banner, and one Cancel. The app, `dirigible transcribe`, and the tool `transcribe` pick the same default model for a language. Decision 0065.
+5. **Find and correct words (F120 part).** The Transcript tab finds a word and goes to it. The user corrects the text of a word or of a selection, and the times stay the same. Each correction is one undo step, and each export uses it. It gets a `dirigible` command and an MCP tool (0011, CLI parity). An architect run decides the format first.
+6. **Podcasting 2.0 JSON transcript.** Export and import of the JSON transcript, with the speaker of each segment: the open JSON parts of the transcript import row and the transcript export row of [features.md](features.md). Research: `podcasting-2.md`.
 
 ## Versions
 

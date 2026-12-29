@@ -187,10 +187,8 @@ package final class AgentServer {
             _ = try await target.studio.unarchive { report($0) }
         } catch .busy {
             return .result(text: (target.busy ?? .task).message(package: call.path), isError: true)
-        } catch .archive(.cancelled) where Task.isCancelled {
-            let stopped = listener == nil || self.generation != generation
-            return .result(text: stopped ? serverStopMessage(call.work) : cancelledMessage, isError: true)
         } catch {
+            if error == .archive(.cancelled), let ended = endedReply(call, generation) { return ended }
             return .result(text: error.message(package: call.path), isError: true)
         }
         guard let again = openTarget(of: call) else { return .notOpen }
@@ -203,9 +201,20 @@ package final class AgentServer {
         targets().first { $0.studio.url.path == call.identity.path }
     }
 
+    /// The reply of a call that a stop of this server or its bridge ended, or nil.
+    private func endedReply(_ call: AgentCall, _ generation: Int) -> AgentReply? {
+        if listener == nil || self.generation != generation {
+            return .result(text: serverStopMessage(call.work), isError: true)
+        }
+        return Task.isCancelled ? .result(text: cancelledMessage, isError: true) : nil
+    }
+
+    /// Runs the call, but not when it ended before its turn: its agent reads no reply, or reads that
+    /// nothing ran. Nothing waits between this test and a short edit.
     private func dispatch(
         _ call: AgentCall, target: AgentTarget, generation: Int, report: @escaping @Sendable (Double) -> Void
     ) async -> AgentReply {
+        if let ended = endedReply(call, generation) { return ended }
         if case .record(let request) = call.work { return await liveRecord(request, call, target: target) }
         if case .transport(let work) = call.work { return await liveTransport(work, call, target: target) }
         if case .info(let tracks, let range, let compact) = call.work {
@@ -214,8 +223,7 @@ package final class AgentServer {
         guard call.work.isLong else { return liveCall(call, target: target) }
         let reply = await liveJob(call, target: target, report: report)
         // A stop of the server cancels the job too, but the agent did not cancel it (decision 0049).
-        let stopped = listener == nil || self.generation != generation
-        guard stopped, reply == .result(text: cancelledMessage, isError: true) else { return reply }
-        return .result(text: serverStopMessage(call.work), isError: true)
+        guard reply == .result(text: cancelledMessage, isError: true) else { return reply }
+        return endedReply(call, generation) ?? reply
     }
 }

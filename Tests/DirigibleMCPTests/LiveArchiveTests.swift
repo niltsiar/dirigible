@@ -71,6 +71,49 @@ struct LiveArchiveTests {
         await studio.settle()
     }
 
+    /// A call that its bridge or a stop of the server ends in the last file of the unarchive runs no
+    /// edit. The unarchive itself ends well.
+    @Test(arguments: [false, true]) func anEditWhoseCallEndedDoesNotRun(serverStops: Bool) async throws {
+        let studio = try await archived()
+        let (hold, clips) = (Gate(), package.url.appending(path: "Clips"))
+        defer { hold.open() }
+        // The files convert in path order, so `copy.wav` is there while `tone.flac` converts.
+        studio.environment.archiveBlock = { hold.waitOnce(when: hasItem(in: clips, prefix: "copy.wav")) }
+        let folder = try SocketFolder()
+        var lookups = 0
+        let server = AgentServer(socket: folder.socket) {
+            lookups += 1
+            return [AgentTarget(studio: studio)]
+        }
+        server.start()
+        defer { server.stop() }
+        let client = try #require(Client(folder.socket))
+        client.send(
+            MCPServer.encode([
+                "tool": "marker_set",
+                "arguments": ["package": package.path, "id": "m1", "name": "Intro", "at": 4_800],
+            ]))
+        await until("the last file does not hold") { hold.isHeld }
+
+        if serverStops {
+            server.stop()
+        } else {
+            client.close()
+            await until("the connection does not end") { server.connected == 0 }
+        }
+        hold.open()
+
+        if serverStops {
+            let text = "Dirigible stopped its agent server, so the call did not run."
+            #expect(await client.readLine() == AgentReply.result(text: text, isError: true).line)
+        }
+        // The second lookup and the edit are one turn of the main actor.
+        await until("the call does not go on") { lookups == 2 }
+        #expect(studio.session.markers.isEmpty, "the edit of an ended call ran")
+        try expectUnarchived(studio)
+        await studio.settle()
+    }
+
     /// A long tool (`level`, through `liveJob`).
     @Test func aLongLiveEditOnAnArchivedWindowUnarchivesFirst() async throws {
         let studio = try await archived()

@@ -51,7 +51,7 @@ extension Studio {
     /// The transport commands of the window and the keys (decision 0016). It never throws: a
     /// command that the state refuses does nothing.
     public func perform(_ command: TransportCommand) async {
-        _ = await run(command)
+        _ = await run(command, byUser: true)
     }
 
     /// A transport command of `perform`, `locate(_:)`, or `stopPlayback()` (decision 0016). The
@@ -59,8 +59,9 @@ extension Studio {
     /// feed with `startPlay`, and keep an end with its feed number in `PlayState.end`. While a
     /// take starts, records, or finalizes, only Space acts: it stops the take. A new feed number
     /// and `playback` change with no await first, so the next request sees them. Each outcome is
-    /// built after the last await, with a check of the feed number and no await between.
-    func run(_ command: TransportCommand) async -> TransportOutcome {
+    /// built after the last await, with a check of the feed number and no await between. A seek
+    /// `byUser` moves the playhead before the first await, so the next command starts from it.
+    func run(_ command: TransportCommand, byUser: Bool = false) async -> TransportOutcome {
         if command == .playStop, case .recording = transport, !isStarting {
             try? await stopRecording()
             return .state(.stopped(at: play.playhead))
@@ -74,6 +75,7 @@ extension Studio {
             let bound = play.bound
             // A forward play stops at a target at or after the session end (C7).
             let stops = current?.direction == .forward && target >= session.end
+            if byUser { (play.playhead, play.startPoint) = (target, target) }
             var number = play.feed + 1
             if current != nil {
                 if stops { play.playback = .stopped }

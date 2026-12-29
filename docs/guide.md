@@ -1103,6 +1103,7 @@ If a device goes away during a take, its tracks show **Device lost**. The other 
 - During a take, the subtitle shows the time under 3 hours, and the banner shows at less than 10 minutes.
 - Record does not start when less than 1 GB is free on the disk of the session.
 - If the disk becomes almost full during a take, Dirigible stops the take and keeps the audio.
+- If the disk goes away during a take, the take goes on. Its tracks show **Write error**, and the window shows no record time. A second copy on another disk has the audio.
 - These rules read the disk of the session only, not the disk of a second copy.
 
 ### Keep a second copy of each take

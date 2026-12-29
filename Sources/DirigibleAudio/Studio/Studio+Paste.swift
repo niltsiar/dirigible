@@ -88,7 +88,7 @@ extension Studio {
         do throws(PasteError) {
             let pasted = try pasteClipboard(
                 clipboard, from: source, into: session, in: package, identity: lock.identity, mode: mode, on: target,
-                freeBytes: { environment.freeBytes(lock) }, progress: progress,
+                freeBytes: { environment.freeSpace(lock) }, progress: progress,
                 isCancelled: {
                     environment.importStep()
                     return flags.isCancelled

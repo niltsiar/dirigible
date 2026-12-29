@@ -85,7 +85,7 @@ extension Studio {
             return .success(
                 try driftRequest(
                     clip, to: track, within: within, of: session, in: package,
-                    freeBytes: { environment.freeBytes(lock) }, progress: progress,
+                    freeBytes: { environment.freeSpace(lock) }, progress: progress,
                     isCancelled: {
                         environment.importStep()
                         return flags.isCancelled

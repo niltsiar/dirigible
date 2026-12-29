@@ -16,8 +16,9 @@ struct CaptureEnvironment: Sendable {
     var microphoneAccess: @Sendable () -> MicrophoneAccess?
     /// False on macOS 14.0 and 14.1: no process taps, so no app route records (A14).
     var tapsAvailable = processTapsAvailable
-    /// The free bytes of the volume of the package. Called off the main actor.
-    var freeBytes: @Sendable (PackageLock) -> Int64
+    /// The free bytes of the volume of the package, nil when the volume gives no answer. Called off
+    /// the main actor.
+    var freeBytes: @Sendable (PackageLock) -> Int64?
     var diskCheckInterval: Duration
     /// The volume check of a job of another studio (`endOtherExports`). Tests hold it.
     var onVolume: @Sendable (URL, PackageLock) async -> Bool = { await DirigibleAudio.onVolume($0, of: $1) }
@@ -206,12 +207,15 @@ struct CaptureEnvironment: Sendable {
                 default: .denied
                 }
             },
-            freeBytes: { $0.freeBytes() }, diskCheckInterval: .seconds(1),
+            freeBytes: { $0.freeBytesIfKnown() }, diskCheckInterval: .seconds(1),
             saveSession: { session, lock throws(SessionFileError) in try session.write(under: lock) },
             listenOutput: noDevice ? .offline() : .live, ioBuffers: noDevice ? .inert() : .live)
         if noDevice { built.playerOutput = .paced }
         return built
     }
+
+    /// The free bytes for a call that needs space: no answer counts as 0, so the call refuses.
+    func freeSpace(_ lock: PackageLock) -> Int64 { freeBytes(lock) ?? 0 }
 }
 
 /// One step of the raw sweep job (decision 0071).

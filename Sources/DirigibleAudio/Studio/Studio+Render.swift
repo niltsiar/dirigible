@@ -130,7 +130,7 @@ extension Studio {
         do throws(ClipRenderError) {
             return .success(
                 try renderRequest(
-                    clips, request: request, of: session, in: package, freeBytes: { environment.freeBytes(lock) },
+                    clips, request: request, of: session, in: package, freeBytes: { environment.freeSpace(lock) },
                     readFault: environment.clipRenderRead, analysis: analysis, progress: progress,
                     isCancelled: {
                         environment.importStep()

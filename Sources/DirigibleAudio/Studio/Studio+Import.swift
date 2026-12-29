@@ -226,7 +226,7 @@ extension Studio {
         do throws(ImportError) {
             let imported = try importAudio(
                 source, to: target, of: session, in: package, level: level,
-                freeBytes: { environment.freeBytes(lock) }, progress: progress,
+                freeBytes: { environment.freeSpace(lock) }, progress: progress,
                 isCancelled: {
                     environment.importStep()
                     return flags.isCancelled

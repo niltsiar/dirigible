@@ -7,7 +7,8 @@ extension Studio {
     /// the take plus 1 GB. Before the stop, it ends the exports, the imports, the archive jobs,
     /// and the debleed analysis of the effect preview of the other studios on the volume of the
     /// package (`endOtherExports`) and checks again. The reads run
-    /// off the main actor.
+    /// off the main actor. A volume that gives no answer, as a pulled disk, stops nothing: it only
+    /// clears `recordTimeLeft` until the next answer.
     /// It also sets `recordTimeLeft` of the `channels` of the take for the window subtitle, and
     /// writes `disk threshold` once at each fall of the free space under a `diskThresholds` value.
     func watchDisk(channels: Int) -> Task<Void, Never> {
@@ -20,9 +21,13 @@ extension Studio {
                 try? await Task.sleep(for: environment.diskCheckInterval)
                 var wav: Int64 = 0
                 for writer in writers { wav += writer.wavBytes }
-                let free = await freeBytes(of: lock, environment)
+                let answer = await freeBytes(of: lock, environment)
                 // The stop cancels on the main actor, so a tick after it sets nothing.
                 guard !Task.isCancelled else { return }
+                guard let free = answer else {
+                    self?.recordTimeLeft = nil
+                    continue
+                }
                 let now = diskThresholds.count { free < $0 }
                 for threshold in diskThresholds[min(under, now)..<now] {
                     environment.log.note(.disk, "threshold", ["below": .number(threshold), "free": .number(free)])
@@ -49,7 +54,7 @@ extension Studio {
         guard let take = pendingTake?.take else { return nil }
         return (
             await pendingWAVBytes(take: take, of: lock, sampleRate: session.sampleRate),
-            await freeBytes(of: lock, environment)
+            await freeBytes(of: lock, environment) ?? 0
         )
     }
 
@@ -64,7 +69,7 @@ extension Studio {
             channels += track.layout.channelCount
         }
         guard channels > 0 else { return nil }
-        let free = await freeBytes(of: lock, environment)
+        let free = await freeBytes(of: lock, environment) ?? 0
         var pending: Int64 = 0
         if let take = pendingTake?.take {
             pending = await pendingWAVBytes(take: take, of: lock, sampleRate: session.sampleRate)

@@ -109,8 +109,12 @@ public final class PackageLock: Sendable {
     /// descriptor, which follows a rename (probe P14). An unlocked value runs `statfs` on the path
     /// of the open. `volumeAvailableCapacityForImportantUsage` also counts purgeable space, which a
     /// write cannot use now. The value saturates at `Int64.max` (some network volumes report more),
-    /// so a caller never adds to it or multiplies it. An errno gives 0, so a take stops cleanly.
-    public func freeBytes() -> Int64 { volumeFreeBytes(descriptor: descriptor, path: url.path) ?? 0 }
+    /// so a caller never adds to it or multiplies it. An errno gives 0.
+    public func freeBytes() -> Int64 { freeBytesIfKnown() ?? 0 }
+
+    /// `freeBytes()` with nil for an errno: a disk that is away gives no answer, and that is no full
+    /// disk.
+    package func freeBytesIfKnown() -> Int64? { volumeFreeBytes(descriptor: descriptor, path: url.path) }
 
     /// Takes the lock, runs `body`, and releases the lock after `body` returns or throws. A lock
     /// error goes through `locked`, and then `body` does not run.

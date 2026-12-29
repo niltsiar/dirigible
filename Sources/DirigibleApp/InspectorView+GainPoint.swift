@@ -39,7 +39,7 @@ struct PointGainField: View {
                 .multilineTextAlignment(.trailing)
                 .frame(width: 72)
                 .focused(focus, equals: .pointGain)
-                .disabled(point == nil || !model.canEdit)
+                .disabled(point == nil || !model.canType)
                 .onSubmit {
                     model.commitInspector()
                     model.focusLanes()

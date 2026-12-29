@@ -18,13 +18,14 @@ struct TrackHeaders: View {
         // The layout of a row comes from the header width and the lane height only, never from
         // the text: a typed name that picks another layout rebuilds its field (code gate 1).
         let taking = studio?.transport.liveTake != nil
+        let archived = studio?.isArchived == true
         let matching = model.matchingTracks
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(studio?.session.tracks ?? []) { track in
                     TrackRow(
                         model: model, studio: studio, track: track, selected: selected.contains(track.id),
-                        secondLine: laneHeight >= 56, tall: laneHeight >= 80, taking: taking,
+                        secondLine: laneHeight >= 56, tall: laneHeight >= 80, taking: taking, archived: archived,
                         showsLayout: geometry.size.width >= (laneHeight >= 56 ? gates.layoutTwoLines : gates.layout),
                         boxes: Self.boxes(width: geometry.size.width, twoLines: laneHeight >= 56),
                         showsCompactLoudness: geometry.size.width >= Self.compactLoudnessWidth,
@@ -61,6 +62,8 @@ private struct TrackRow: View {
     /// (run 2026-10-11-ui-polish-header C18). The transport changes at a take start and end, and also
     /// at a placement, a level, or an import; a level report of a take does not change it.
     let taking: Bool
+    /// The session is archived: the name shows as text (decision 0072). A Bool, as `showsLayout`.
+    let archived: Bool
     /// The layout text, when the header width has room for it: from `TrackHeaders.layoutWidth` on one
     /// line and `TrackHeaders.layoutTwoLineWidth` on two, so no control goes under the handle. The width
     /// alone picks it, never the typed name. A Bool, not the width: a row whose inputs do not
@@ -103,7 +106,7 @@ private struct TrackRow: View {
                 TrackToggles(model: model, track: track, boxes: boxes)
                 if let role = track.role { RoleGlyph(role: role) }
                 if glyphs.follow { FollowGlyph() }
-                if taking { takeName } else { nameField }
+                if taking || archived { plainName } else { nameField }
                 if let sampleRate = studio?.session.sampleRate {
                     FXButton(model: model, track: track, sampleRate: sampleRate, learning: learning)
                 }
@@ -192,6 +195,8 @@ private struct TrackRow: View {
             .onSubmit { if renaming { model.endNameEdit() } else { model.commitName(track.id) } }
             .onChange(of: focused) { if !focused { model.commitName(track.id) } }
             .disabled(!model.canEdit)
+            // After an unarchive, `startRename` runs before the row has this field.
+            .task(id: renaming && model.canEdit) { if renaming, model.canEdit { model.startRename(track.id) } }
             .controlSize(.regular)
             .background { if renaming { Color(nsColor: .textBackgroundColor) } }
             .overlay {
@@ -210,12 +215,20 @@ private struct TrackRow: View {
             .frame(minWidth: glyphs.nameMinWidth, maxWidth: .infinity)
     }
 
-    /// The name during a take: 13 pt in the row text color. A dimmed field reads as broken; the
-    /// rename stays blocked.
-    private var takeName: some View {
+    /// The name during a take or in an archived session: 13 pt in the row text color. A dimmed field
+    /// reads as broken. In a take the rename stays blocked. `HeaderHost` finds no field here, so a
+    /// double-click in an archived session starts the rename by the click count of the event.
+    private var plainName: some View {
         Text(verbatim: track.name).font(.body).lineLimit(1).truncationMode(.middle)
             .frame(minWidth: glyphs.nameMinWidth, maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if archived, model.headerMouseDown?.clickCount == 2 { model.startRename(track.id) } else { click() }
+            }
             .accessibilityLabel(Text(L10n.trackName.key)).accessibilityValue(Text(verbatim: track.name))
+            .accessibilityActions {
+                if archived { Button(L10n.headerRename.key) { model.startRename(track.id) } }
+            }
     }
 
     /// The route during a take: quiet text, as the route cannot change.

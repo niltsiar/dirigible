@@ -251,9 +251,11 @@ extension SessionWindow {
         beginRowEdit(id)
     }
 
-    /// Opens the name field of `id`, or its time field. An open field of another row commits first.
+    /// Opens the name field of `id`, or its time field. An open field of another row commits first. An
+    /// archived session unarchives first.
     func beginRowEdit(_ id: MarkerID, field: LeadingPaneState.RowEdit.Field = .name) {
         guard canEdit, let studio, let marker = studio.session.markers[id] else { return }
+        if studio.isArchived { return unarchiveFirst { [weak self] in self?.beginRowEdit(id, field: field) } }
         finishRowEdit(save: true)
         let text =
             field == .name

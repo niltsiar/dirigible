@@ -337,16 +337,6 @@ extension SessionWindow {
             track, command: flags.contains(.command), shift: flags.contains(.shift), in: studio.session)
     }
 
-    /// Starts the rename of `track`: its name field takes the text focus. During a take the name
-    /// is read-only, so it beeps.
-    func startRename(_ track: TrackID) {
-        guard canEdit else { return beep() }
-        renamingTrack = track
-        if let row = studio?.session.tracks.firstIndex(where: { $0.id == track }) {
-            timelineView?.headers.host.focusName(row: row)
-        }
-    }
-
     /// The header menu of `track` shows: a row that is not selected becomes the selection, so the
     /// menu acts on the row that the user sees selected (ui-panel 8).
     func showHeaderMenu(_ track: TrackID) {

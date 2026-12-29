@@ -91,7 +91,7 @@ struct InspectorView: View {
                     row(.fadeOut, L10n.inspectorFadeOut, L10n.inspectorMilliseconds, inspection)
                     PointGainField(model: model, studio: studio, focus: $focus, alwaysShown: true)
                 }
-                .disabled(!model.canEdit)
+                .disabled(!model.canType)
                 effectsRow(inspection)
                 Spacer()
             } else {

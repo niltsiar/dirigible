@@ -97,7 +97,7 @@ struct MarkerInspector: View {
                     label: .markerImage, noneLabel: .markerImageNone, set: model.setMarkerImage,
                     choose: model.chooseMarkerImage, remove: model.removeMarkerImage
                 )
-                .disabled(!chapter)
+                .disabled(!chapter || !model.canType)
             }
             .padding(.horizontal, 4)
         }
@@ -109,31 +109,36 @@ struct MarkerInspector: View {
     }
 
     private func row(_ field: MarkerField, _ label: L10n, _ marker: Marker) -> some View {
-        GridRow(alignment: .firstTextBaseline) {
+        let identifier = field == .name ? "marker.name" : "marker.url"
+        return GridRow(alignment: .firstTextBaseline) {
             Text(label.key).foregroundStyle(.secondary).lineLimit(1).fixedSize().gridColumnAlignment(.trailing)
-            VStack(alignment: .leading, spacing: 2) {
-                TextField(
-                    text: text(field, marker), prompt: field == .url ? Text(verbatim: "https://") : nil
-                ) { Text(label.key) }
-                .labelsHidden()
-                .focused($focus, equals: field)
-                .onAppear { giveFocus() }
-                .onSubmit {
-                    model.commitMarker()
-                    if model.markerDraft?.refused != true { model.focusLanes() }
-                }
-                .onExitCommand {
-                    model.markerDraft = nil
-                    model.focusLanes()
-                }
-                .accessibilityIdentifier(field == .name ? "marker.name" : "marker.url")
-                .frame(maxWidth: .infinity)
-                if let draft = model.markerDraft, draft.marker == marker.id, draft.field == field, draft.refused {
-                    let rule = Self.refusal(field)
-                    Text(rule == .errorMarkerURL ? rule.format(Marker.maximumURLBytes) : rule.text)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("marker.refusal")
+            if studio.isArchived {
+                ArchivedText(text: marker.text(of: field), label: label, identifier: identifier)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    TextField(
+                        text: text(field, marker), prompt: field == .url ? Text(verbatim: "https://") : nil
+                    ) { Text(label.key) }
+                    .labelsHidden()
+                    .focused($focus, equals: field)
+                    .onAppear { giveFocus() }
+                    .onSubmit {
+                        model.commitMarker()
+                        if model.markerDraft?.refused != true { model.focusLanes() }
+                    }
+                    .onExitCommand {
+                        model.markerDraft = nil
+                        model.focusLanes()
+                    }
+                    .accessibilityIdentifier(identifier)
+                    .frame(maxWidth: .infinity)
+                    if let draft = model.markerDraft, draft.marker == marker.id, draft.field == field, draft.refused {
+                        let rule = Self.refusal(field)
+                        Text(rule == .errorMarkerURL ? rule.format(Marker.maximumURLBytes) : rule.text)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("marker.refusal")
+                    }
                 }
             }
         }
@@ -182,14 +187,15 @@ extension Marker {
 extension SessionWindow {
     /// Markers > Marker Info… and a double-click on a flag: the inspector on the Marker tab with
     /// the focus in Name. With no current marker it beeps, and the pane shows No Marker. During a
-    /// take it does nothing, as the other marker commands (decision 0018).
+    /// take it does nothing, as the other marker commands (decision 0018). An archived session has no
+    /// field, and a request that waits would take the focus after the unarchive.
     func showMarkerInfo() {
         guard canEdit else { return }
         let marker = timeline.marker.flatMap { studio?.session.markers[$0] }
         if marker == nil { beep() }
         if !showsInspector { toggleInspector() }
         selectInspectorTab(.marker)
-        if marker != nil, inspectorTab == .marker { markerFocusRequest = .name }
+        if marker != nil, inspectorTab == .marker, canType { markerFocusRequest = .name }
     }
 
     /// A typed key in a field of the pane of `marker`. The first key commits a draft of another

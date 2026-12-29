@@ -2,10 +2,11 @@ import AppKit
 
 extension AppDelegate {
     /// During a take, one question. A refused episode or marker draft stops Quit, as it stops Close. Then the
-    /// takes of all windows end, and every window settles. Quit waits for the Favorites edits for
-    /// `copyWaitLimit` at most (decision 0081). While a copy writer of the app writes, also with no window
-    /// open, Quit asks again after each Wait of `copyWaitLimit`. A writer that missed the stop limit gives
-    /// one more question, and so does a window whose last save still failed.
+    /// takes of all windows end. Quit saves the typed texts, and it waits for the Favorites edits for
+    /// `copyWaitLimit` at most (decision 0081). The windows take input in that wait, so they settle after
+    /// it. While a copy writer of the app writes, also with no window open, Quit asks again after each Wait
+    /// of `copyWaitLimit`. A writer that missed the stop limit gives one more question, and so does a
+    /// window whose last save still failed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
         let writing = secondCopyWriters.count > 0 || !lateWriters.names.isEmpty || favorites.openEdits > 0
@@ -36,8 +37,9 @@ extension AppDelegate {
                 }
             }
             for take in takes { await take.value }
-            for window in open { await window.settle() }
+            for window in open { window.commitDrafts() }
             await waitToLimit { favorites.openEdits > 0 }
+            for window in open { await window.settle() }
             // The settle waits for a copy at most the stop limit. Quit now ends the copy queues.
             let writers = secondCopyWriters
             while writers.count > 0, confirmWaitForCopy() { await waitToLimit { writers.count > 0 } }

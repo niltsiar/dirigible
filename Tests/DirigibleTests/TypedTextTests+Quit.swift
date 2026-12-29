@@ -47,24 +47,57 @@ extension TypedTextTests {
         editor.insertText("Stings", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         var reply: Bool?
         app.replyToTerminate = { reply = $0 }
-        let settles = LockedFlag()
+        let settledLast = LockedFlag()
         withObservationTracking {
             _ = studio.settling
         } onChange: {
-            settles.value = true
+            MainActor.assumeIsolated { settledLast.value = app.favorites.openEdits == 0 }
         }
 
         #expect(app.applicationShouldTerminate(NSApp) == .terminateLater)
 
-        await until("the window settles, and the rename waits for the store") {
-            settles.value && !studio.settling && writer.queued == 2
-        }
+        await until("the rename waits for the store") { writer.queued == 2 }
         await runLoopPass()
         #expect(reply == nil, "Quit replied before the store had the name")
         hold.open()
         await until("Quit replies") { reply != nil }
         #expect(reply == true)
+        #expect(settledLast.value, "the window settled before the end of the rename")
         #expect(try Session(contentsOf: writer.store).bins.map(\.name) == ["Music", "Stings"])
+        await earlier.value
+        await model.close()
+    }
+
+    /// The window takes input while Quit waits for the store.
+    @Test func aQuitSavesWhatComesInTheFavoritesWait() async throws {
+        let (app, writer) = try await favoritesApp()
+        app.copyWaitLimit = waitBound
+        let (model, studio, _) = try await open(in: app)
+        let url = studio.url
+        let hold = Gate()
+        defer { hold.open() }
+        let earlier = holdStore(writer, hold)
+        await hold.entered()
+        model.editFavorites { session throws(SessionError) in try session.renameBin("jingles", to: "Stings") }
+        model.drafts["t1"] = "Before"
+        var reply: Bool?
+        var saved: Session?
+        app.replyToTerminate = {
+            saved = try? Session(contentsOf: url)
+            reply = $0
+        }
+        #expect(app.applicationShouldTerminate(NSApp) == .terminateLater)
+        await until("Quit saves the first text and waits for the store") {
+            studio.session.track("t1")?.name == "Before" && !studio.settling && writer.queued == 2
+        }
+        try #require(reply == nil, "Quit does not wait for the store")
+
+        model.drafts["t1"] = "Typed"
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t2", to: "Edited") }
+        hold.open()
+
+        await until("Quit replies") { reply != nil }
+        #expect(saved?.track("t1")?.name == "Typed" && saved?.track("t2")?.name == "Edited")
         await earlier.value
         await model.close()
     }

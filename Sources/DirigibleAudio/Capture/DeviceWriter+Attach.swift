@@ -59,7 +59,7 @@ extension DeviceWriter {
         }
         self.input = (input, detachAll, found.key)
         phase = .running
-        lastValid = .now
+        lastValid = now().awake
         hasRecord = false
         outcome = .attached
         checkAccess()
@@ -90,5 +90,17 @@ extension DeviceWriter {
             return nil
         }
         return (tap.id, tap.device, tap.teardown, AppKey(processes: found.key.processes, output: found.output))
+    }
+
+    /// Lost to running when the device is present with the routed channels and attaches.
+    func comeBack() {
+        guard phase == .lost else { return }
+        let attached = attach()
+        noteComeBack(attached: attached)
+        guard attached else { return }
+        for arm in tracks.arms { signals[arm]?.comeBack() }
+        appState = .recording
+        for arm in tracks.arms { report(.state(take: tracks.take, arm: arm, .recording, status: nil)) }
+        reportAppState()
     }
 }

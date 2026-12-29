@@ -62,8 +62,10 @@ final class DeviceWriter: @unchecked Sendable {
     var spare: CaptureRing?
     private(set) var unwatch: Detach?
     private(set) var timer: DispatchSourceTimer?
-    /// The watchdog clock: the last valid record, or the attach.
-    var lastValid = ContinuousClock.now
+    /// The clock of the watchdog, which counts only the awake part.
+    let now: @Sendable () -> HangInstant
+    /// The awake time of the last valid record, or of the attach.
+    var lastValid = SuspendingClock.now
     /// True after the first valid record of the current appearance. Before it, the watchdog
     /// uses `firstRecordLimit`.
     var hasRecord = false
@@ -111,13 +113,15 @@ final class DeviceWriter: @unchecked Sendable {
     /// and `ringSeconds` are parameters so that tests stay fast. `app` is the bundle ID of an app
     /// source; then `device` has the UID `app:<bundle ID>` and the app name. `secondCopy` gives
     /// the tracks a second copy with the same routes. `inputTail` gives a finish no tail by default.
+    /// `now` is the clock of the watchdog.
     init(
         device: InputDevice, tracks: [(arm: Int, channels: Route.Channels)], files: TakeFiles?, hal: DeviceHAL,
         log: DiagnosticLog = .disabled, report: @escaping @Sendable (Report) -> Void = { _ in },
         drainInterval: Duration = .milliseconds(50),
         silenceLimit: Duration = .seconds(2), firstRecordLimit: Duration = .seconds(10), ringSeconds: Double = 10,
         keepLimit: Int = .max, app: String? = nil, lateStartBase: UInt64? = nil, secondCopy: SecondCopySetup? = nil,
-        inputTail: @escaping @Sendable (UInt64) -> UInt64 = { _ in 0 }
+        inputTail: @escaping @Sendable (UInt64) -> UInt64 = { _ in 0 },
+        now: @escaping @Sendable () -> HangInstant = { .now }
     ) {
         self.hal = hal
         self.log = log
@@ -130,6 +134,7 @@ final class DeviceWriter: @unchecked Sendable {
         self.keepLimit = keepLimit
         self.lateStartBase = lateStartBase
         self.inputTail = inputTail
+        self.now = now
         silence = SilenceCheck(files == nil ? .monitor : .take)
         name = device.name
         queue = DispatchQueue(label: "Dirigible.DeviceWriter.\(tracks.map(\.arm).min() ?? 0)")
@@ -273,15 +278,16 @@ final class DeviceWriter: @unchecked Sendable {
     }
 
     private func tick() {
+        // Before the drain: the time of a slow append is not a silence of the device.
+        let start = now().awake
         drain()
         if app != nil, phase == .running { checkSilence() }
-        let now = ContinuousClock.now
-        noteLimitedLines(at: now)
-        if phase == .running, now - lastValid >= (hasRecord ? silenceLimit : firstRecordLimit) {
+        noteLimitedLines(at: .now)
+        if phase == .running, start - lastValid >= (hasRecord ? silenceLimit : firstRecordLimit) {
             lose(.noRecord)
         } else if phase == .ending, hasLastFrame || hostNanosNow() >= tailLimit {
             finishSteps()
-        } else if phase == .lost, comeBacks.tick(at: now) {
+        } else if phase == .lost, comeBacks.tick(at: .now) {
             comeBack()
         }
     }
@@ -311,7 +317,7 @@ final class DeviceWriter: @unchecked Sendable {
                     lost += record.frameCount
                 }
             }
-            lastValid = .now
+            lastValid = now().awake
             hasRecord = true
             hasInput = true
             lastRecord = (record.hostTimeNanos &+ length, record.nominalRate)
@@ -377,17 +383,5 @@ final class DeviceWriter: @unchecked Sendable {
             tracks.gaps[arm] = tracks.gaps[arm] ?? .deviceLost
             if !retryStopped { report(.state(take: tracks.take, arm: arm, .deviceLost, status: nil)) }
         }
-    }
-
-    /// Lost to running when the device is present with the routed channels and attaches.
-    private func comeBack() {
-        guard phase == .lost else { return }
-        let attached = attach()
-        noteComeBack(attached: attached)
-        guard attached else { return }
-        for arm in tracks.arms { signals[arm]?.comeBack() }
-        appState = .recording
-        for arm in tracks.arms { report(.state(take: tracks.take, arm: arm, .recording, status: nil)) }
-        reportAppState()
     }
 }

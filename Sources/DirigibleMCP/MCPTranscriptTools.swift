@@ -143,8 +143,9 @@ let transcriptTools = [
         "transcript_export",
         "Write the transcripts on the timeline now as one file, as dirigible transcript export: the words join into "
             + "subtitles that a person can read, in timeline order. With two or more transcripts, the file has the "
-            + "name of each speaker, and it leaves out a muted track. A transcript with a phrase in at least half of "
-            + "its parts, as an SRT file has, keeps each part as one subtitle. A .srt out gives SubRip, a .vtt out "
+            + "name of each speaker, and it leaves out a track that is muted or not soloed. A transcript with a "
+            + "phrase in at least half of its parts, as an SRT file has, keeps each part as one subtitle. A .srt "
+            + "out gives SubRip, a .vtt out "
             + "gives WebVTT, and a .txt out gives plain text with paragraphs and no times. For the time of each word, "
             + "use each_word or transcript_words. The text is the warning lines, or OK.",
         [exportOut, exportTranscript, exportEachWord, exportSpeakers, exportReplace], saves: false, batch: .alone

@@ -47,7 +47,7 @@ struct PackageItemFuzzTests {
         var session = try package.read()
         try session.addFile(AudioFile(id: "s", path: "sub/n.wav", layout: .mono, length: 480_000))
         let words = try #require(FileWords.Word(file: "f", range: 0..<1000, text: "hello"))
-        try session.addTranscript(FileWords([words]), name: "T", derived: [])
+        try session.addTranscript(FileWords([words], read: ["f": [0..<1000]]), name: "T", derived: [])
         try session.write(to: package.url)
         let transcript = try #require(session.transcripts.values.first).file
         for name in ["Clips/sub", "Transcripts", "Backups", "Artwork", "Capture"] {

@@ -127,6 +127,7 @@ struct SpanMapTests {
         #expect(map.length == 60_000)
         let words = [TimedWord(text: "both", start: 45, end: 50), TimedWord(text: "late", start: 100, end: 110)]
         let result = map.fileWords([words], in: [0..<map.length])
+        #expect(result.words.read == ["h": [90_000..<130_000], "r": [30_000..<50_000]])
         try session.addTranscript(result.words, name: "t", derived: [])
         let shown = session.words().map { "\($0.text) \($0.occurrence.word.number)@\($0.occurrence.clip)" }
         #expect(Set(shown) == ["both 1@A", "both 1@B", "late 2@B"])

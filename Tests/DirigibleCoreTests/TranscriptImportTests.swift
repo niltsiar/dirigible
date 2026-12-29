@@ -62,14 +62,16 @@ struct TranscriptImportTests {
     }
 
     /// Code gate 2 item 2. A word whose start and end round to one frame keeps its text: a match
-    /// finds it.
+    /// finds it. A second import replaces it, also as the last word.
     @Test func aWordOfNoFrameIsKept() throws {
         var session = try transcriptSession()
         try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 100_000), on: "host")
-        let report = try session.importTranscript(
-            try whisper([("a", 0.1, 0.2), ("short", 1, 1.000_001)]), name: "t", track: "host", at: 0)
-        #expect(report.kept == 2 && report.untimed == 0)
-        #expect(session.words(matching: "short").map(\.text) == ["short"])
+        let words = try whisper([("a", 0.1, 0.2), ("short", 1, 1.000_001)])
+        for _ in 1...2 {
+            let report = try session.importTranscript(words, name: "t", track: "host", at: 0)
+            #expect(report.kept == 2 && report.untimed == 0)
+            #expect(session.words(matching: "short").map(\.text) == ["short"])
+        }
     }
 
     /// Code gate 1 item 6. One file under two clips of the import track: a split shows each word

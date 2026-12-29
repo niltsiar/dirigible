@@ -91,13 +91,20 @@ extension Studio {
             return await startPlay(current, from: target, number: number, end: end)
         }
         guard let next = Shuttle.after(command, current: current) else {
+            let returns = command == .stopAndReturn
+            // As a click: a play that starts before the Player answers starts there.
+            if returns { play.playhead = play.startPoint }
             var number = play.feed
             if current != nil {
                 play.playback = .stopped
                 number = await endFeed(stop: true)
+            } else if returns {
+                // The new number keeps a stop on its way from moving the playhead again.
+                number += 1
+                play.feed = number
             }
             guard play.feed == number else { return .superseded }
-            if command == .stopAndReturn { play.playhead = play.startPoint }
+            if returns { play.playhead = play.startPoint }
             return .state(.stopped(at: play.playhead))
         }
         guard next != current else { return .state(state(from: play.playhead)) }

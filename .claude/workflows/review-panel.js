@@ -112,8 +112,11 @@ const VERDICTS = {
           index: { type: 'number' },
           upheld: { type: 'boolean' },
           reason: { type: 'string' },
+          ground: { type: 'string', enum: ['handled', 'no path', 'style', 'settled', 'none'], description: 'why the finding is refuted. handled: something already handles the path; no path: the path that it describes does not exist; style: a style preference, or an abstraction with a single use; settled: it attacks a choice of the settled list; none: the finding is upheld' },
+          settledLine: { type: 'string', description: 'with the ground settled, the whole line of the settled list, copied; else empty' },
+          source: { type: 'string', description: 'what shows the ground: a file:line, a document, or a command with its output; empty when the finding is upheld. A fact about a tool, an API, or the platform needs a document or a probe: uphold a finding that you can refute only from memory' },
         },
-        required: ['index', 'upheld', 'reason'],
+        required: ['index', 'upheld', 'reason', 'ground', 'settledLine', 'source'],
       },
     },
   },
@@ -180,6 +183,16 @@ async function typedAgent(role, prompt, opts) {
   }
 }
 
+// A refutation drops a finding, so it stands only when it names a ground and a source, and a settled
+// choice is a line of args.settled. unproven gives the reason why it does not stand, or ''.
+const plain = text => String(text || '').replace(/\s+/g, ' ').trim().replace(/^- /, '')
+const settledLines = settled.map(plain).filter(Boolean)
+function unproven(verdict) {
+  if (!verdict.ground || verdict.ground === 'none') return 'the refutation names no ground'
+  if (verdict.ground === 'settled' && !settledLines.includes(plain(verdict.settledLine))) return 'the refutation names no line of the settled list'
+  return plain(verdict.source) ? '' : 'the refutation names no source'
+}
+
 const SKEPTIC = { agentType: 'skeptic', model: 'sonnet', effort: 'medium' }
 
 async function review(lens) {
@@ -212,10 +225,14 @@ const results = await pipeline(
       { label: `verify:${lens.key}`, phase: 'Verify', schema: VERDICTS },
     ).then(v => {
       const upheld = new Map(((v && v.verdicts) || []).map(x => [x.index, x]))
-      const judged = findings.map((f, i) => ({ ...f, skeptic: upheld.get(i) }))
-      const survived = judged.filter(f => !f.skeptic || f.skeptic.upheld)
+      const judged = findings.map((f, i) => {
+        const skeptic = upheld.get(i)
+        const gap = skeptic && !skeptic.upheld ? unproven(skeptic) : ''
+        return { ...f, skeptic, ...(gap ? { overruled: `${gap}; skeptic: ${skeptic.reason}` } : {}) }
+      })
+      const survived = judged.filter(f => !f.skeptic || f.skeptic.upheld || f.overruled)
       // Keep the refuted findings with the skeptic reason, so the lead can list them under Dismissed.
-      const refuted = judged.filter(f => f.skeptic && !f.skeptic.upheld)
+      const refuted = judged.filter(f => !survived.includes(f))
       return { lens: lens.key, raised: review.findings.length, survived, refuted, outOfScope, nits }
     })
   },

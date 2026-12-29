@@ -73,7 +73,10 @@ extension DeviceWriter {
     /// The second copy ends on its own queue: the finish does not wait for it.
     func finishSteps() {
         guard phase != .finished else { return }
+        // Before the detach, which can take seconds. Its drain can still give the first record.
+        let wasSilent = app == nil && input != nil && now().awake - lastValid >= silenceLimit
         detach()
+        gaveNoRecord = wasSilent && lastRecord == nil
         noteLimitedLines(at: .now, force: true)
         endSegments()
         copy?.finish()

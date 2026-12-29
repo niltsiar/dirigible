@@ -73,7 +73,8 @@ public struct TakeResult: Hashable, Sendable {
     /// The armed app tracks that showed the silence warning and got no sound in the take, each
     /// with the app name (A9).
     public var silent: [TrackID: String]
-    /// The armed device tracks that showed `.noSignal` and got no sound in the take.
+    /// The armed device tracks that showed `.noSignal` and got no sound in the take, and the ones
+    /// whose device sent no record.
     public var noSignal: Set<TrackID>
     /// The armed tracks of a pre-roll take whose first frame, less its input latency, came after
     /// H_T + 3 IO buffers of its device (decision 0070, **Late start**). A gap of the track is

@@ -226,7 +226,7 @@ extension String {
 
 extension Character {
     /// A character of Thai, Lao, Burmese, Khmer, kana, or Han, or of their punctuation.
-    fileprivate var isUnspaced: Bool {
+    var isUnspaced: Bool {
         switch unicodeScalars.first!.value {
         case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF, 0x3000...0x30FF, 0x3400...0x9FFF, 0xF900...0xFAFF,
             0xFF00...0xFFEF, 0x20000...0x323AF:

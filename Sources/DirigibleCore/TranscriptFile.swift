@@ -85,15 +85,39 @@ public struct TranscriptFile: Hashable, Sendable {
     private static func whisper(_ data: Data) throws(TranscriptFileError) -> ([(Double?, Double?, String)], Bool) {
         guard let file = try? JSONDecoder().decode(Whisper.self, from: data) else { throw .unreadable }
         // The API gives segments with no words and the words at the top level: the words win.
-        if let words = file.words, !words.isEmpty { return (words.map { ($0.start, $0.end, $0.word) }, false) }
+        if let words = file.words, !words.isEmpty { return (units(words, spaced: areSpaced(words)), false) }
         let segments = file.segments ?? []
+        let spaced = areSpaced(segments.flatMap { $0.words ?? [] })
         let units = segments.flatMap { segment in
             guard let words = segment.words, !words.isEmpty else {
                 return [(segment.start, segment.end, segment.text ?? "")]
             }
-            return words.map { ($0.start, $0.end, $0.word) }
+            return Self.units(words, spaced: spaced)
         }
         return (units, segments.contains { ($0.words ?? []).isEmpty })
+    }
+
+    /// True for the words of Whisper, which writes a space before each new word. WhisperX and the API write none.
+    private static func areSpaced(_ words: [Whisper.Word]) -> Bool {
+        2 * words.count { $0.word.first?.isWhitespace == true } >= words.count
+    }
+
+    /// The units of the words of one segment. In `spaced` words, a word with no space before it is the rest of the word
+    /// before it, as ".5" after " 3", but a word of a script that writes no spaces is not.
+    private static func units(_ words: [Whisper.Word], spaced: Bool) -> [(Double?, Double?, String)] {
+        var units: [(start: Double?, end: Double?, text: String)] = []
+        for word in words {
+            if spaced, let last = units.last, let end = last.text.last, let first = word.word.first,
+                !first.isWhitespace, !(end.isUnspaced && first.isUnspaced)
+            {
+                // A rest with no time, or with a bad one, keeps the time of its word.
+                let ends = [last.end, word.end].compactMap(\.self)
+                units[units.count - 1] = (last.start ?? word.start, ends.max(), last.text + word.word)
+            } else {
+                units.append((word.start, word.end, word.word))
+            }
+        }
+        return units
     }
 
     /// One unit per cue: the text lines joined, with each `<...>` tag removed. A NOTE, STYLE, or

@@ -44,6 +44,37 @@ struct TranscriptParseTests {
         #expect(file.units.map(\.text) == ["Hi", "there"])
     }
 
+    /// Whisper writes a space before each new word, so a word with no space is the rest of the word before it. One
+    /// time is enough for the two parts, and the first word of a segment is never a rest. Half of the words have a space.
+    @Test func whisperRestOfAWordJoinsItsWord() throws {
+        let words =
+            #"{"word":" 3","start":0,"end":0.2},{"word":".5","start":0.2,"end":0.6},{"word":" well","start":1,"end":1.2},"#
+            + #"{"word":"-known","start":1.2,"end":1.5},{"word":" 20","start":2,"end":2.2},{"word":"%"},"#
+            + #"{"word":" 1"},{"word":"st","start":2.5,"end":2.7}"#
+        let expected: [TranscriptFile.Unit] = [
+            .init(start: 0, end: 0.6, text: "3.5"), .init(start: 1, end: 1.5, text: "well-known"),
+            .init(start: 2, end: 2.2, text: "20%"), .init(start: 2.5, end: 2.7, text: "1st"),
+        ]
+        let segments = try parse(
+            #"{"segments":[{"words":[\#(words)]},{"words":[{"word":"So","start":3,"end":4},{"word":" we","start":4,"end":5}]}]}"#
+        )
+        #expect(
+            segments.units == expected + [.init(start: 3, end: 4, text: "So"), .init(start: 4, end: 5, text: "we")]
+                && segments.untimed == 0)
+        #expect(try parse(#"{"words":[\#(words)]}"#).units == expected)
+    }
+
+    /// Words with no space before most of them are whole words, and so is each unit of a script that writes no
+    /// spaces, also in a file with spaces.
+    @Test(arguments: [
+        ["In", "2024", "we", "met"], ["今日", "は", "晴れ", "。"], [" In", "2024", "we"],
+        [" We", " say", " 今日", "は", " here"],
+    ]) func whisperWholeWordsStayApart(words: [String]) throws {
+        let items = words.enumerated().map { "{\"word\":\"\($1)\",\"start\":\($0),\"end\":\($0 + 1)}" }
+        let file = try parse("{\"segments\":[{\"words\":[\(items.joined(separator: ","))]}]}")
+        #expect(file.units.map(\.text) == words.map { $0.trimmingCharacters(in: .whitespaces) })
+    }
+
     /// T1. WhisperX leaves an unaligned word (a numeral) with no start and end: it is dropped and
     /// counted, and the other words stay.
     @Test func whisperXWordWithNoTimeIsSkipped() throws {

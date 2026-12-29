@@ -200,7 +200,7 @@ import Testing
 
         let window = try #require(session.window)
         #expect(app.start == nil && app.uncleanNotice.shows(in: window), "the session window has the notice")
-        await session.close()
+        await app.closeAsQuit()
         app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     }
 }

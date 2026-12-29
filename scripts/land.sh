@@ -42,13 +42,15 @@
 # cite that holds a space is not found.
 # Before the push, it writes one flake row (phase 7) for each dirigible-flakes line of
 # run-checks.sh whose commit is an ancestor of HEAD before or after the rebase, and removes those
-# lines. Then it pushes the branch, creates the pull request,
-# refuses the merge when origin/main moved after the checks, merges with a rebase, and prints
-# the PR URL and the commit range on main, and appends the done row of the run to the run log with
+# lines. It pushes nothing when HEAD or the working tree changed after the rebase. Then it pushes the
+# commit that the checks tested, by its hash, creates the pull request,
+# refuses the merge when origin/main moved after the checks, merges that commit with a rebase (GitHub
+# refuses another head), and prints the PR URL and the commit range on main. A commit that came after
+# the push stays off main, and one line gives its hash. It appends the done row of the run to the run log with
 # scripts/wiki.py (a warning on stderr, not a failure, when the write is refused). A failed merge
 # call is tried again, 3 calls in all, after LAND_MERGE_WAIT seconds (default 10); before each call it checks origin/main again, and a state
 # read of the PR that says MERGED ends the loop. A retry that finds origin/main not an ancestor of
-# HEAD reads the state again: MERGED (GitHub finished the merge during the wait) ends the loop with
+# the pushed commit reads the state again: MERGED (GitHub finished the merge during the wait) ends the loop with
 # the range of the first attempt; any other state stops with the moved text. After the third failure the message names this
 # script, to run again with the same arguments. Then it updates main: in this worktree, or with a
 # fast-forward in the worktree that holds main when its status is clean; with changes there, it
@@ -244,6 +246,8 @@ if ! git rebase origin/main; then
     git rebase --abort
     die "the rebase on origin/main stopped on a conflict; the rebase is aborted, so the branch is as before; resolve the conflict with a rebase on a fresh branch"
 fi
+# The checks test this commit, and only this commit is pushed and merged.
+checked="$(git rev-parse HEAD)"
 # GOVERNANCE_LAND: the taken-item check runs also when the run has no reflect row.
 GOVERNANCE_LAND=1 "$here/check-governance.sh" origin/main "$run" || die "the governance check failed; nothing is pushed"
 "$here/check-commits.sh" origin/main || die "check-commits.sh failed; nothing is pushed"
@@ -324,7 +328,12 @@ if [[ -s "$flakes" ]]; then
 fi
 # A merge during the checks deletes the remote branch, and a push would make it again.
 [[ "$pr_state" != OPEN ]] || finish_if_merged "$pr_url"
-git push -u origin "$branch"
+dirty="$(git status --porcelain)"
+[[ "$(git rev-parse HEAD)" == "$checked" && -z "$dirty" ]] ||
+    die "HEAD or the working tree changed during the checks, so they did not test it; commit the change or move it out of the repo, then run scripts/land.sh again; nothing is pushed"
+git push origin "$checked:refs/heads/$branch"
+# git push -u sets no upstream for a hash. The land does not need the upstream, so a failure stops nothing.
+git branch --set-upstream-to="origin/$branch" "$branch" || true
 if [[ "$pr_state" == OPEN ]]; then
     url="$pr_url"
     gh pr edit "$url" --title "$title" --body-file "$body"
@@ -335,10 +344,12 @@ echo "pr: $url"
 # The merge can fail at GitHub, or finish behind an error. Each attempt follows an ancestry check,
 # so GitHub never rebases the PR on a main that the checks did not test. A failed state read is
 # unknown. The stamp file stays until the tail, so a later call resumes.
-attempt=1
+# tip is the last known head of the branch. The merge can delete the local branch, so the loop reads
+# it before each merge call, and a failed read keeps the value.
+attempt=1 tip="$checked"
 while :; do
     git fetch origin
-    if ! git merge-base --is-ancestor origin/main HEAD; then
+    if ! git merge-base --is-ancestor origin/main "$checked"; then
         # A merge that GitHub finished during the wait puts rebased copies of the commits on
         # origin/main. Then `old` of the first attempt is the start of the range.
         state=unknown
@@ -347,7 +358,8 @@ while :; do
         break
     fi
     old="$(git rev-parse origin/main)"
-    gh pr merge "$url" --rebase --delete-branch && break
+    now="$(git rev-parse -q --verify "refs/heads/$branch")" && tip="$now"
+    gh pr merge "$url" --rebase --delete-branch --match-head-commit "$checked" && break
     state="$(gh pr view "$url" --json state --jq .state)" || state=unknown
     [[ "$state" != MERGED ]] || break
     ((attempt < 3)) ||
@@ -355,4 +367,7 @@ while :; do
     attempt=$((attempt + 1))
     sleep "${LAND_MERGE_WAIT:-10}"
 done
+now="$(git rev-parse -q --verify "refs/heads/$branch")" && tip="$now"
+[[ "$tip" == "$checked" ]] ||
+    echo "land.sh: $branch moved to $tip after the push; that commit is not on main, so land it from a fresh branch"
 finish_land "$url" "$old"

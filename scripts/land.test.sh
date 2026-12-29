@@ -30,6 +30,9 @@
 # GitHub finishes during the wait (the retry sees the rebased copies on origin/main, reads MERGED,
 # and runs the tail), three failures (the message names the resume and the stamp file stays), a
 # state read that fails, and an origin/main that moves between two attempts.
+# Only the tested commit lands: an edit, a new file, or a commit during the checks, and a cherry-pick
+# after a reused stamp, stop the land before the push. A commit after the push stays off main, and
+# the land prints its hash, also when the merge deletes the local branch.
 # The last cases test teardown-run.sh: the scope, the merged and clean worktree, the scratch move, the
 # file rules (delete, trash, keep), and the trash sweep.
 # Run by `make test-hooks`.
@@ -56,7 +59,8 @@ mkdir "$bin"
 # The fake make logs its arguments and whether origin/main is in HEAD (the rebase came first).
 # FAKE_MAKE=red fails the check; FAKE_MAKE=move moves origin/main while the check runs;
 # FAKE_MAKE=changed logs the output of the real check-changed.sh origin/main, as the recipe runs it;
-# FAKE_MAKE=merge has GitHub merge the PR while the check runs (github-merge).
+# FAKE_MAKE=merge has GitHub merge the PR while the check runs (github-merge);
+# FAKE_MAKE=edit changes a tracked file, stray adds a file, and commit adds a commit (late-commit).
 cat > "$bin/make" <<'EOF'
 #!/bin/bash
 echo "make $*" >> "$LAND_LOG"
@@ -68,6 +72,9 @@ case "${FAKE_MAKE:-ok}" in
   move) git -C "$FAKE_OTHER" commit -q --allow-empty -m moved && git -C "$FAKE_OTHER" push -q origin main ;;
   changed) "$FAKE_CHANGED" origin/main >> "$LAND_LOG" ;;
   merge) "$(dirname "$0")/github-merge" ;;
+  edit) echo late >> x.txt ;;
+  stray) echo late > late.txt ;;
+  commit) "$(dirname "$0")/late-commit" ;;
 esac
 exit 0
 EOF
@@ -75,16 +82,19 @@ EOF
 # to $LAND_LOG. The state file $LAND_LOG.pr has one line per PR, newest first: state, url, head,
 # merge commit or -, commit count, separated by tabs. `pr create` fails while a PR is OPEN; else it
 # logs whether the branch is on origin (the push came first), adds an OPEN line, and prints its URL
-# (the first PR is 7). `pr merge` puts HEAD on origin/main, as a rebase merge does, and sets the
-# OPEN line to MERGED. FAKE_GH=move moves origin/main in `pr create`, for a land that runs no make.
+# (the first PR is 7). `pr merge` puts the pushed head on origin/main, as a rebase merge does, and
+# sets the OPEN line to MERGED. FAKE_GH=move moves origin/main in `pr create`, for a land that runs
+# no make, and FAKE_GH=sync then also merges it in the local branch. FAKE_GH=commit adds a commit
+# after the push (late-commit, in `pr create`), and `pr merge` then switches to main and deletes the
+# local branch, as gh does with --delete-branch. FAKE_MERGE=commit adds the commit in `pr merge`.
 # FAKE_MERGE=fail:<n> fails the first n `pr merge` calls (counted in $LAND_LOG.merges) with a 502
 # text, and moves origin/main in each when FAKE_MERGE_MOVE is set. FAKE_MERGE=late merges in the
 # first call and then fails it with "Merge already in progress". FAKE_MERGE=slow fails the first
 # call with a 502 text and merges as GitHub does (github-merge) right after the next state read.
 # FAKE_WIKI_GONE=1 removes the wiki in `pr merge`. FAKE_LOOKUP=502 fails `pr list`, and FAKE_STATE=502 fails `pr view`, with a GitHub 502 text.
 # FAKE_LIST=merge merges the PR right after `pr list` prints. `pr view` with more than the state in
-# --json prints the whole line of the PR. `pr merge`, `pr edit`, and `pr view` fail when their
-# selector is not the URL of the PR of this land (the OPEN line, else the newest line whose head
+# --json prints the whole line of the PR; FAKE_VIEW=pick cherry-picks the branch side before it.
+# `pr merge`, `pr edit`, and `pr view` fail when their selector is not the URL of the PR of this land (the OPEN line, else the newest line whose head
 # is HEAD or an ancestor of HEAD), as a branch name can select the PR of an earlier run.
 cat > "$bin/gh" <<'EOF'
 #!/bin/bash
@@ -112,7 +122,11 @@ case "$1 $2" in
     [[ "${FAKE_STATE:-}" != 502 ]] || { echo "$bad" >&2; exit 1; }
     # The whole line of the PR (the fields of `pr list`) for a read of more than the state.
     sel "$3" 'pr view'
-    [[ "$5" == state ]] || { awk -F'\t' -v u="$3" '$2 == u' "$prs"; exit; }
+    if [[ "$5" != state ]]; then
+      [[ "${FAKE_VIEW:-}" != pick ]] || git cherry-pick side >&2
+      awk -F'\t' -v u="$3" '$2 == u' "$prs"
+      exit
+    fi
     state="$(awk -F'\t' -v u="$3" '$2 == u { print $1 }' "$prs")"
     echo "$state"
     # FAKE_MERGE=slow: GitHub finishes the merge right after this read, while the land waits.
@@ -123,10 +137,12 @@ case "$1 $2" in
       exit 1
     fi
     git ls-remote --exit-code --heads origin "$(git branch --show-current)" > /dev/null && echo "gh: branch on origin" >> "$LAND_LOG"
-    [[ "${FAKE_GH:-}" == move ]] && git -C "$FAKE_OTHER" commit -q --allow-empty -m moved && git -C "$FAKE_OTHER" push -q origin main
+    [[ "${FAKE_GH:-}" == move || "${FAKE_GH:-}" == sync ]] && git -C "$FAKE_OTHER" commit -q --allow-empty -m moved && git -C "$FAKE_OTHER" push -q origin main
     url="https://github.com/o/r/pull/$((7 + $(cat "$prs" 2>/dev/null | grep -c .)))"
     { printf 'OPEN\t%s\t%s\t-\t%s\n' "$url" "$(git rev-parse HEAD)" "$(git rev-list --count origin/main..HEAD)"; cat "$prs" 2>/dev/null; } > "$prs.new"
     mv "$prs.new" "$prs"
+    [[ "${FAKE_GH:-}" != sync ]] || git pull -q --no-rebase --no-edit origin main >&2
+    [[ "${FAKE_GH:-}" != commit ]] || "$(dirname "$0")/late-commit"
     echo "$url" ;;
   "pr edit") sel "$3" 'pr edit' ;;
   "pr merge")
@@ -137,15 +153,20 @@ case "$1 $2" in
     echo "$calls" > "$LAND_LOG.merges"
     case "${FAKE_MERGE:-}" in
       slow) echo "$bad" >&2; exit 1 ;;
+      commit) "$(dirname "$0")/late-commit" ;;
       fail:*) if ((calls <= ${FAKE_MERGE#fail:})); then
         [[ -z "${FAKE_MERGE_MOVE:-}" ]] || { git -C "$FAKE_OTHER" commit -q --allow-empty -m moved && git -C "$FAKE_OTHER" push -q origin main; }
         echo "$bad" >&2
         exit 1
       fi ;;
     esac
-    git push -q origin HEAD:main
-    awk -F'\t' -v OFS='\t' -v mc="$(git rev-parse HEAD)" '$1 == "OPEN" && !done { $1 = "MERGED"; $4 = mc; done = 1 } { print }' "$prs" > "$prs.new"
+    head="$(git rev-parse "origin/$(git branch --show-current)")"
+    git push -q origin "$head:refs/heads/main"
+    awk -F'\t' -v OFS='\t' -v mc="$head" '$1 == "OPEN" && !done { $1 = "MERGED"; $4 = mc; done = 1 } { print }' "$prs" > "$prs.new"
     mv "$prs.new" "$prs"
+    if [[ "${FAKE_GH:-}" == commit && "$(git branch --show-current)" != main ]]; then
+      git switch -q main && git pull -q --ff-only origin main && git branch -q -D feat/x
+    fi
     if [[ "${FAKE_MERGE:-}" == late && $calls -eq 1 ]]; then echo "Merge already in progress" >&2; exit 1; fi ;;
 esac
 EOF
@@ -161,6 +182,12 @@ git push -q origin --delete "$(git branch --show-current)"
 awk -F'\t' -v OFS='\t' -v mc="$copy" '$1 == "OPEN" && !done { $1 = "MERGED"; $4 = mc; done = 1 } { print }' "$LAND_LOG.pr" > "$LAND_LOG.pr.new"
 mv "$LAND_LOG.pr.new" "$LAND_LOG.pr"
 EOF
+# late-commit adds a commit to the current branch of the clone and writes its hash to $LAND_LOG.late.
+cat > "$bin/late-commit" <<'EOF'
+#!/bin/bash
+echo late > late.txt
+git add late.txt && git commit -q -m late && git rev-parse HEAD > "$LAND_LOG.late"
+EOF
 # The fake sysctl logs its arguments and gives 8 cores and a load of 1.00, for the load wait.
 cat > "$bin/sysctl" <<'EOF'
 #!/bin/bash
@@ -170,7 +197,7 @@ EOF
 # The fake pgrep finds no test of another tree (no output, exit 1, as the real pgrep), so a test
 # run of another worktree does not make the load wait go on.
 printf '#!/bin/bash\nexit 1\n' > "$bin/pgrep"
-chmod +x "$bin/make" "$bin/gh" "$bin/github-merge" "$bin/sysctl" "$bin/pgrep"
+chmod +x "$bin/make" "$bin/gh" "$bin/github-merge" "$bin/late-commit" "$bin/sysctl" "$bin/pgrep"
 
 # A new case: a remote with one commit on main, a clone on the branch feat/x with one commit,
 # and one more commit on origin/main after the branch, so the land must rebase.
@@ -218,7 +245,7 @@ want="make check-changed BASE=origin/main
 make: rebased
 gh pr create --base main --head feat/x --title Add x --body-file $c/pr.md
 gh: branch on origin
-gh pr merge https://github.com/o/r/pull/7 --rebase --delete-branch"
+gh pr merge https://github.com/o/r/pull/7 --rebase --delete-branch --match-head-commit $(git -C "$c/origin.git" rev-parse feat/x)"
 [[ "$(cat "$c/log")" == "$want" ]] || fail "happy: calls differ: $(cat "$c/log")"
 [[ "$(git -C "$c/work" config branch.feat/x.remote)" == origin ]] || fail 'happy: the push did not set the upstream'
 [[ "$(git -C "$c/work" branch --show-current)" == main ]] || fail 'happy: not on main at the end'
@@ -227,6 +254,7 @@ new="$(git -C "$c/origin.git" rev-parse main)"
 grep -qx 'pr: https://github.com/o/r/pull/7' "$c/out" || fail "happy: no PR URL: $(cat "$c/out")"
 grep -qx "range: $old..$new" "$c/out" || fail "happy: no commit range $old..$new: $(cat "$c/out")"
 grep -qx 'stamp: none (no stamp)' "$c/out" || fail "happy: no stamp line: $(cat "$c/out")"
+! grep -q 'after the push' "$c/out" || fail "happy: a line on a later commit: $(cat "$c/out")"
 [[ "$(cat "$c/log.view")" == 'gh pr list --head feat/x --state all --json state,url,headRefOid,mergeCommit,commits --jq .[]|[.state,.url,.headRefOid,(.mergeCommit.oid // "-"),(.commits|length)]|@tsv' ]] ||
   fail "happy: the lookup differs: $(cat "$c/log.view")"
 
@@ -795,7 +823,7 @@ land_in "Add x" "$c/pr.md"
 code=$?
 [[ $code -eq 0 ]] || fail "open PR resumes: exit $code: $(cat "$c/out")"
 [[ "$(grep -E '^gh pr (create|edit|merge)' "$c/log")" == "gh pr edit https://github.com/o/r/pull/7 --title Add x --body-file $c/pr.md
-gh pr merge https://github.com/o/r/pull/7 --rebase --delete-branch" ]] || fail "open PR resumes: calls differ: $(cat "$c/log")"
+gh pr merge https://github.com/o/r/pull/7 --rebase --delete-branch --match-head-commit $(git -C "$c/origin.git" rev-parse feat/x)" ]] || fail "open PR resumes: calls differ: $(cat "$c/log")"
 new="$(git -C "$c/origin.git" rev-parse main)"
 grep -qx 'pr: https://github.com/o/r/pull/7' "$c/out" || fail "open PR resumes: no PR URL: $(cat "$c/out")"
 grep -qx "range: $old..$new" "$c/out" || fail "open PR resumes: no commit range $old..$new: $(cat "$c/out")"
@@ -1072,6 +1100,74 @@ FAKE_MERGE=fail:3 FAKE_STATE=502 land_in "Add x" "$c/pr.md"
 code=$?
 [[ $code -eq 1 ]] || fail "merge state unknown, three failures: exit $code: $(cat "$c/out")"
 grep -q 'is not merged or its state is unknown' "$c/out" || fail "merge state unknown, three failures: no reason: $(cat "$c/out")"
+
+# Only the tested commit lands. A change of the tree or of HEAD during the checks stops the land
+# before the push. late_refused <name> <hash of the branch on origin, or none>: the asserts.
+late_refused() {
+  [[ $code -eq 1 ]] || fail "$1: exit $code, want 1: $(cat "$c/out")"
+  grep -q 'changed during the checks' "$c/out" || fail "$1: no reason: $(cat "$c/out")"
+  ! grep -qE '^gh pr (create|edit|merge)' "$c/log" || fail "$1: gh wrote: $(cat "$c/log")"
+  [[ "$(git -C "$c/origin.git" rev-parse -q --verify refs/heads/feat/x)" == "$2" ]] || fail "$1: the push changed the branch on origin"
+}
+for late in edit stray commit; do
+  setup
+  FAKE_MAKE=$late land_in "Add x" "$c/pr.md"
+  code=$?
+  late_refused "$late during the checks" ''
+done
+# A reused stamp runs no check. The cherry-pick comes in the state read right before the push.
+setup
+git -C "$c/work" fetch -q
+stamp origin/main
+resume_start
+git -C "$c/work" switch -q -c side
+commit_file side.txt
+git -C "$c/work" switch -q feat/x
+pushed="$(git -C "$c/origin.git" rev-parse feat/x)"
+FAKE_VIEW=pick land_in "Add x" "$c/pr.md"
+code=$?
+grep -q '^stamp: reuse ' "$c/out" || fail "cherry-pick after a reused stamp: the stamp is not reused: $(cat "$c/out")"
+[[ -f "$c/work/side.txt" ]] || fail 'cherry-pick after a reused stamp: no cherry-pick ran'
+late_refused 'cherry-pick after a reused stamp' "$pushed"
+
+# A commit after the push stays off main: the merge names the pushed commit, and the land prints the
+# hash of the later one, writes the done row, and exits 0. late_kept_off <name>: the asserts.
+late_kept_off() {
+  late="$(cat "$c/log.late")"
+  [[ -n "$late" ]] || fail "$1: no late commit"
+  [[ $code -eq 0 ]] || fail "$1: exit $code: $(cat "$c/out")"
+  [[ "$(grep -c "moved to $late after the push" "$c/out")" == 1 ]] || fail "$1: no one line with $late: $(cat "$c/out")"
+  ! git -C "$c/origin.git" cat-file -e main:late.txt 2>/dev/null || fail "$1: the later commit is on main"
+}
+FAKE_GH=commit row_case late
+late_kept_off 'a commit after the push'
+[[ "$rows" == *"| case | demo-goal | done | https://github.com/o/r/pull/7 ($old..$new) |"* ]] ||
+  fail "a commit after the push: the done row is missing: [$rows]"
+grep -qx "gh pr merge .* --match-head-commit $new" "$c/log" || fail "a commit after the push: the merge does not name $new: $(cat "$c/log")"
+! git -C "$c/work" show-ref -q --verify refs/heads/feat/x || fail 'a commit after the push: the merge did not delete the local branch'
+export DIRIGIBLE_WIKI="$tmp/wiki"
+# The first merge call deletes the local branch and then fails, so the read before the second call
+# finds no branch: the land keeps the hash of the first read and goes on.
+setup
+FAKE_GH=commit FAKE_MERGE=late FAKE_STATE=502 land_in "Add x" "$c/pr.md"
+code=$?
+[[ "$(merges)" == 2 ]] || fail "a commit after the push, no branch at the retry: $(merges) merge calls, want 2: $(cat "$c/log")"
+late_kept_off 'a commit after the push, no branch at the retry'
+# The commit comes during the merge call, and the local branch stays.
+setup
+FAKE_MERGE=commit land_in "Add x" "$c/pr.md"
+code=$?
+late_kept_off 'a commit during the merge'
+
+# origin/main moves after the push, and the local branch merges it: the pushed commit does not hold
+# that main, so the land stops before the merge.
+setup
+FAKE_GH=sync land_in "Add x" "$c/pr.md"
+code=$?
+[[ $code -eq 1 ]] || fail "main merged in the branch after the push: exit $code, want 1: $(cat "$c/out")"
+git -C "$c/work" merge-base --is-ancestor origin/main HEAD || fail 'main merged in the branch after the push: HEAD does not hold origin/main'
+grep -q 'origin/main moved' "$c/out" || fail "main merged in the branch after the push: no reason: $(cat "$c/out")"
+! grep -q '^gh pr merge' "$c/log" || fail "main merged in the branch after the push: the merge ran: $(cat "$c/log")"
 
 # The flake rows: before the push, each dirigible-flakes line of a commit of the branch (an
 # ancestor of HEAD before or after the rebase) gives one flake row in the decisions.tsv of the run

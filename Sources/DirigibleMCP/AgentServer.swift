@@ -217,11 +217,13 @@ package final class AgentServer {
     }
 
     /// `reply` with the text of a failed save under it, for work that can change the session. A short
-    /// edit replies before its own save, so the text names the last save.
+    /// edit replies before its own save, so the text names the last save. An error gets it only from a job over
+    /// all tracks (`keepsFinishedTracks`).
     private func withSaveFault(_ reply: AgentReply, of call: AgentCall, in studio: Studio) -> AgentReply {
-        guard call.work.canChangeSession, let error = studio.saveError, case .result(let text, isError: false) = reply
+        guard call.work.canChangeSession, let error = studio.saveError,
+            case .result(let text, isError: let isError) = reply, !isError || call.work.keepsFinishedTracks
         else { return reply }
-        return .result(text: "\(text)\n\(notSavedMessage(error, package: call.path))", isError: false)
+        return .result(text: "\(text)\n\(notSavedMessage(error, package: call.path))", isError: isError)
     }
 
     private enum Opened {

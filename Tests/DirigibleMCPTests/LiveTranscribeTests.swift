@@ -223,6 +223,57 @@ import os
             await studio.settle()
         }
 
+        enum JobEnd: CaseIterable { case last, take, cancel, fault, badFile, server }
+
+        /// Each end of a call with no `track` after track 1 got its words, while no save works: the reply ends
+        /// with the fault of the save.
+        @Test(arguments: JobEnd.allCases) func eachEndSaysThatTheWordsAreNotSaved(end: JobEnd) async throws {
+            let gate = Gate(at: 2)
+            defer { gate.open() }
+            let studio = try await openTwoTracks(gate: gate)
+            studio.environment.saveSession = { _, _ throws(SessionFileError) in
+                throw .writeFailed(step: "test", errno: EIO)
+            }
+            let engine = studio.environment.transcribe
+            studio.environment.transcribe = {
+                model, language, count, log, read, stop, progress throws(TranscribeError) in
+                let result = try engine(model, language, count, log, read, stop, progress)
+                if end == .fault, gate.isHeld { throw .engine(code: 7) }
+                return result
+            }
+            if end == .badFile {
+                try FileManager.default.removeItem(at: package.url.appending(path: "Clips/music.wav"))
+            }
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+            let (socket, path) = (folder.socket, package.path)
+            let call = Task { await send(socket, "transcribe", ["package": path]) }
+            await gate.entered()
+
+            switch end {
+            case .last, .fault, .badFile: break
+            case .take:
+                let stop = try #require(studio.exportEnd(), "a take start does not end the job")
+                await stop()
+            case .cancel: studio.cancelTranscription()
+            case .server:
+                server.stop()
+                await until("the stop did not cancel the job") {
+                    studio.transcribing?.run.cancelled.withLock { $0 } == true
+                }
+            }
+            gate.open()
+
+            guard case .reply(.result(let text, isError: let isError)) = await call.value else {
+                Issue.record("the call gave no result")
+                return
+            }
+            #expect(isError == (end != .last), "\(text)")
+            #expect(text.hasSuffix("\n\(LiveSaveTests.note(package))"), "\(text)")
+            #expect(studio.session.words(on: ["t1"]).map(\.text) == ["hola"])
+            await studio.settle()
+        }
+
         /// The argument `replace` reaches the job: track 1 has a word, and track 2 has none.
         @Test func replaceTakesATrackThatHasWords() async throws {
             let studio = try await openTwoTracks()

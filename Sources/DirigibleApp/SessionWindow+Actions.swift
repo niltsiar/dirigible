@@ -1,6 +1,7 @@
 import DirigibleAudio
 import DirigibleCore
 import DirigibleMCP
+import Foundation
 import Observation
 
 /// The actions of the session window and the rules that turn them on (decision 0014). Each

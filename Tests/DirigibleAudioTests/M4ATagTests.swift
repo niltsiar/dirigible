@@ -73,7 +73,8 @@ struct M4ATagTests {
         let atoms = try await Self.atoms(url)
         let expected = [
             "itsk/%A9nam": "Episodio 12: Café ñandú", "itsk/%A9alb": "The Show", "itsk/%A9ART": "Ana Pérez",
-            "itsk/aART": "Ana Pérez", "itsk/tves": "12", "itsk/tvsn": "3", "itsk/%A9day": "2026-10-09",
+            "itsk/aART": "Ana Pérez", "itsk/%A9wrt": "Iñaki Trío", "itsk/%A9too": "Dirigible", "itsk/tves": "12",
+            "itsk/tvsn": "3", "itsk/%A9day": "2026-10-09",
             "itsk/%A9gen": "Podcast", "itsk/cprt": "© 2026 Ana", "itsk/rtng": "1", "itsk/desc": "Short description",
             "itsk/ldes": episode.notes!.text, "itsk/purl": "https://example.com/feed.xml", "itsk/pcst": "1",
             "itsk/egid": "urn:uuid:1234",
@@ -89,6 +90,7 @@ struct M4ATagTests {
         }
         let gapless = "itlk/com.apple.iTunes.iTunSMPB"
         let plainAtoms = try await Self.atoms(plain)
+        #expect(plainAtoms["itsk/%A9too"] != "Dirigible", "an empty episode gives no encoder atom")
         #expect(atoms[gapless] != nil && atoms[gapless] == plainAtoms[gapless], "iTunSMPB changed")
         let lengths = (try AVAudioFile(forReading: url).length, try AVAudioFile(forReading: plain).length)
         #expect(lengths.0 == lengths.1, "tagged \(lengths.0) frames, plain \(lengths.1)")

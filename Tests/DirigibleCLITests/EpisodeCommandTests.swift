@@ -14,8 +14,8 @@ struct EpisodeCommandTests {
     }
 
     static let allOptions = [
-        "--title", "Episodio 12: Café", "--show", "The Show", "--author", "Ana Pérez", "--episode", "12", "--season",
-        "3",
+        "--title", "Episodio 12: Café", "--show", "The Show", "--author", "Ana Pérez", "--composer",
+        "Iñaki Trío", "--episode", "12", "--season", "3",
         "--date", "2026-10-09", "--language", "fre", "--copyright", "© 2026 Ana", "--explicit", "true", "--summary",
         "Short", "--notes", "Line 1\n\tLine 2", "--episode-url", "https://example.com/ep12", "--feed-url",
         "https://example.com/feed.xml", "--guid", "urn:uuid:1234",
@@ -26,6 +26,7 @@ struct EpisodeCommandTests {
         episode.title = try EpisodeLine("Episodio 12: Café")
         episode.show = try EpisodeLine("The Show")
         episode.author = try EpisodeLine("Ana Pérez")
+        episode.composer = try EpisodeLine("Iñaki Trío")
         episode.number = try EpisodeNumber(12)
         episode.season = try EpisodeNumber(3)
         episode.date = try CalendarDate("2026-10-09")
@@ -52,6 +53,7 @@ struct EpisodeCommandTests {
             shown.stdout == """
                 {
                   "author" : "Ana Pérez",
+                  "composer" : "Iñaki Trío",
                   "copyright" : "© 2026 Ana",
                   "date" : "2026-10-09",
                   "episode" : 12,
@@ -70,16 +72,19 @@ struct EpisodeCommandTests {
                 """, "show printed: \(shown.stdout)")
         let info = try await package.run("info", "PKG", "--json")
         #expect(
-            info.stdout.contains("\"episode\" : {") && info.stdout.contains("\"version\" : 6"), "info: \(info.stdout)")
+            info.stdout.contains("\"episode\" : {") && info.stdout.contains("\"version\" : 29"), "info: \(info.stdout)")
     }
 
     @Test func anEmptyValueClearsOnlyItsField() async throws {
         _ = try await package.run(["episode", "set", "PKG"] + Self.allOptions)
         #expect(
-            try await package.run("episode", "set", "PKG", "--title", "", "--episode", "", "--explicit", "false").status
-                == 0)
+            try await package.run(
+                "episode", "set", "PKG", "--title", "", "--composer", "", "--episode", "", "--explicit", "false"
+            )
+            .status == 0)
         var expected = try Self.expected()
         expected.title = nil
+        expected.composer = nil
         expected.number = nil
         expected.explicit = false
         #expect(try package.read().episode == expected)
@@ -108,13 +113,18 @@ struct EpisodeCommandTests {
         let pkg = package.path
         let answers = try await mcp([
             toolCall(
-                1, "episode_set", ["package": pkg, "title": "Episodio 12: Café", "episode": "12", "explicit": true]),
+                1, "episode_set",
+                [
+                    "package": pkg, "title": "Episodio 12: Café", "composer": "Iñaki Trío", "episode": "12",
+                    "explicit": true,
+                ]),
             toolCall(2, "episode_set", ["package": pkg, "season": "0"]),
         ])
         #expect(toolResult(answer(answers, id: 1)) == ("OK", false))
         #expect(toolResult(answer(answers, id: 2)) == ("An episode or season number is from 1 to 99999, not 0.", true))
         var expected = Episode()
         expected.title = try EpisodeLine("Episodio 12: Café")
+        expected.composer = try EpisodeLine("Iñaki Trío")
         expected.number = try EpisodeNumber(12)
         expected.explicit = true
         #expect(try package.read().episode == expected)

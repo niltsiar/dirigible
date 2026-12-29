@@ -755,6 +755,7 @@ enum L10n: String, CaseIterable {
     case episodeTitle = "episode.title"
     case episodeShow = "episode.show"
     case episodeAuthor = "episode.author"
+    case episodeComposer = "episode.composer"
     case episodeSeason = "episode.season"
     case episodeNumber = "episode.number"
     case episodeDate = "episode.date"

@@ -95,6 +95,16 @@ struct SessionTemplateTests {
         #expect(new.markers == source.markers && new.markers.count == 2)
     }
 
+    /// The composer is a field of the show, as the author.
+    @Test func aTemplateKeepsTheComposer() throws {
+        var source = try show()
+        var episode = source.episode
+        try episode.set(.composer, text: "The Composer")
+        source.setEpisode(episode)
+
+        #expect(try source.newEpisode().session.episode.composer?.text == "The Composer")
+    }
+
     /// T2: the transcripts, each file outside `filesInUse`, and each capture that no kept file
     /// names go; the copy list names each kept file in `Clips/`, the artwork, and the marker image.
     @Test func aNewEpisodeDropsTheTranscriptsAndTheUnusedFiles() throws {

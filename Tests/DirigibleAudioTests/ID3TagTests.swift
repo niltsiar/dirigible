@@ -16,6 +16,7 @@ struct ID3TagTests {
         episode.title = try EpisodeLine("Episodio 12: Café ñandú")
         episode.show = try EpisodeLine("The Show")
         episode.author = try EpisodeLine("Ana Pérez")
+        episode.composer = try EpisodeLine("Iñaki Trío")
         episode.number = try EpisodeNumber(12)
         episode.season = try EpisodeNumber(3)
         episode.date = try CalendarDate("2026-10-09")
@@ -71,7 +72,8 @@ struct ID3TagTests {
         let frames = try await Self.frames(tagged)
         let expected: [String: String] = [
             "id3/TIT2": "Episodio 12: Café ñandú", "id3/TALB": "The Show", "id3/TPE1": "Ana Pérez",
-            "id3/TPE2": "Ana Pérez", "id3/TRCK": "12", "id3/TPOS": "3", "id3/TYER": "2026", "id3/TDAT": "0910",
+            "id3/TPE2": "Ana Pérez", "id3/TCOM": "Iñaki Trío", "id3/TENC": "Dirigible", "id3/TRCK": "12",
+            "id3/TPOS": "3", "id3/TYER": "2026", "id3/TDAT": "0910",
             "id3/TCON": "Podcast", "id3/TLAN": "spa", "id3/TCOP": "© 2026 Ana", "id3/TXXX": "1",
             "id3/COMM": "Short description", "id3/TDES": episode.notes!.text, "id3/TGID": "urn:uuid:1234",
             "id3/WOAF": "https://example.com/ep12", "id3/WXXX": "https://example.com/ep12",

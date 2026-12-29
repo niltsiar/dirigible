@@ -12,6 +12,7 @@ public struct Episode: Hashable, Sendable {
     public var title: EpisodeLine?
     public var show: EpisodeLine?
     public var author: EpisodeLine?
+    public var composer: EpisodeLine?
     public var number: EpisodeNumber?
     public var season: EpisodeNumber?
     public var date: CalendarDate?
@@ -40,6 +41,7 @@ public struct Episode: Hashable, Sendable {
         case .title: title?.text ?? ""
         case .show: show?.text ?? ""
         case .author: author?.text ?? ""
+        case .composer: composer?.text ?? ""
         case .season: season?.description ?? ""
         case .number: number?.description ?? ""
         case .date: date?.description ?? ""
@@ -63,6 +65,7 @@ public struct Episode: Hashable, Sendable {
         case .title: title = try EpisodeLine(text)
         case .show: show = try EpisodeLine(text)
         case .author: author = try EpisodeLine(text)
+        case .composer: composer = try EpisodeLine(text)
         case .season: season = blank ? nil : try EpisodeNumber(text: trimmed)
         case .number: number = blank ? nil : try EpisodeNumber(text: trimmed)
         case .date: date = blank ? nil : try CalendarDate(trimmed)
@@ -79,7 +82,8 @@ public struct Episode: Hashable, Sendable {
 
 /// A text field of an episode: all fields except explicit and the artwork.
 public enum EpisodeField: CaseIterable, Sendable {
-    case title, show, author, season, number, date, language, copyright, summary, notes, episodeURL, feedURL, guid
+    case title, show, author, composer, season, number, date, language, copyright, summary, notes, episodeURL, feedURL
+    case guid
 }
 
 /// An episode or season number: a whole number from 1 to `maximum`.
@@ -180,7 +184,8 @@ public struct EpisodeLine: Hashable, Sendable {
     public init?(_ text: String) throws(EpisodeFieldError) {
         guard !text.allSatisfy(\.isWhitespace) else { return nil }
         if text.contains(where: { $0.isNewline || $0 == "\t" }) {
-            throw EpisodeFieldError(message: "A title, show, author, copyright, or GUID is one line, with no tab.")
+            throw EpisodeFieldError(
+                message: "A title, show, author, composer, copyright, or GUID is one line, with no tab.")
         }
         // XML 1.0 cannot hold the other control characters (`Session.checkText`).
         guard text.unicodeScalars.allSatisfy(\.isStorableInSession) else {

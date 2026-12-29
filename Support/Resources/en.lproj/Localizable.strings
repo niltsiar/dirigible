@@ -235,6 +235,7 @@
 "episode.title" = "Title";
 "episode.show" = "Show";
 "episode.author" = "Author";
+"episode.composer" = "Composer";
 "episode.season" = "Season";
 "episode.number" = "Episode";
 "episode.date" = "Date";

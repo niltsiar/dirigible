@@ -49,7 +49,7 @@ extension Session {
 
 - `<recording>`: a session with a pending take throws `.pendingTake` (no copy of a take that is not finalized).
 - The transcripts (0055): the words are of one episode.
-- The episode fields of one episode: `title`, `number`, `date`, `summary`, `notes`, `episodeURL`, `guid`. It keeps the show fields: `show`, `author`, `season`, `language`, `copyright`, `explicit`, `feedURL`, `artwork` (Hindenburg show and episode metadata, inference from [HM]).
+- The episode fields of one episode: `title`, `number`, `date`, `summary`, `notes`, `episodeURL`, `guid`. It keeps the show fields: `show`, `author`, `composer`, `season`, `language`, `copyright`, `explicit`, `feedURL`, `artwork` (Hindenburg show and episode metadata, inference from [HM]).
 - The pool files `Set(files.keys).subtracting(filesInUse)`, through `removeFiles` (0057), and then each capture that no kept file names. `Session.filesInUse` is the one rule of the files that a session holds (Remove Unused Files, 0047 and 0057). A later data kind that references a file extends `filesInUse` (favorites-bins: a bin clip), so the template keeps its file with no change here.
 
 The rule is a list of removals, so a later data kind stays in the copy (R5). A later kind that references a file must also be in `filesInUse`, or Remove Unused Files would remove its file too.

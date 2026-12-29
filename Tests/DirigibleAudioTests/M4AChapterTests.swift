@@ -200,6 +200,7 @@ struct M4AChapterTests {
     @Test func aLateFirstChapterReadsBackAtItsStart() async throws {
         var episode = Episode()
         episode.title = try EpisodeLine("Ep")
+        episode.composer = try EpisodeLine("Iñaki Trío")
         let image = try artwork(300)
         try await export(
             [Self.chapter("One", at: 44_100), Self.chapter("Two", at: 88_200)], episode: episode,
@@ -208,6 +209,8 @@ struct M4AChapterTests {
         #expect(groups.map(\.title) == ["Ep", "One", "Two"], "titles \(groups.map(\.title))")
         #expect(groups.map(\.start) == ["0/1", "44100/44100", "88200/44100"], "starts \(groups.map(\.start))")
         #expect(groups.first?.artwork == (try bytes(image)), "the added chapter shows the image of One")
+        let atoms = try await M4ATagTests.atoms(url)
+        #expect(atoms["itsk/%A9wrt"] == "Iñaki Trío" && atoms["itsk/%A9too"] == "Dirigible", "atoms \(atoms)")
     }
 
     /// Export Selection: a range from frame N gives a chapter at N + k the start k / rate.

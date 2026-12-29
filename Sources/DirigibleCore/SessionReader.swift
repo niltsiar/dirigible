@@ -68,7 +68,7 @@ extension Session {
         }
         let episode = try root.sessionElements("episode").first.map { node throws(SessionFileError) in
             guard version >= 6 else { throw .invalidValue(element: "episode", attribute: "version") }
-            return try Episode(node)
+            return try Episode(node, version: version)
         }
         var transcripts: [Transcript] = []
         if let list = root.sessionElements("transcripts").first {
@@ -271,8 +271,9 @@ extension Marker {
 }
 
 extension Episode {
-    /// Each field parses through its type, so the reader and the edits keep one rule.
-    fileprivate init(_ node: XMLElement) throws(SessionFileError) {
+    /// Each field parses through its type, so the reader and the edits keep one rule. `composer` is from
+    /// `composerSessionVersion` on.
+    fileprivate init(_ node: XMLElement, version: Int) throws(SessionFileError) {
         self.init()
         func parse<T>(_ name: String, _ make: (String) throws(EpisodeFieldError) -> T?) throws(SessionFileError) -> T? {
             guard let text = node.optionalString(name) else { return nil }
@@ -286,6 +287,10 @@ extension Episode {
         title = try parse("title", EpisodeLine.init)
         show = try parse("show", EpisodeLine.init)
         author = try parse("author", EpisodeLine.init)
+        composer = try parse("composer", EpisodeLine.init)
+        guard composer == nil || version >= composerSessionVersion else {
+            throw .invalidValue(element: "episode", attribute: "composer")
+        }
         number = try parse("number") { text throws(EpisodeFieldError) in try EpisodeNumber(text: text) }
         season = try parse("season") { text throws(EpisodeFieldError) in try EpisodeNumber(text: text) }
         date = try parse("date", CalendarDate.init)

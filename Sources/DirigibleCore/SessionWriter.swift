@@ -51,7 +51,7 @@ package let artworkFolderName = "Artwork"
 package func temporaryArtwork(of name: ArtworkName) -> String { ".\(name.name).tmp" }
 /// The newest `session.xml` version that this build reads (decision 0024). A save writes
 /// `Session.fileVersion`.
-package let sessionVersion = noiseGateSessionVersion
+package let sessionVersion = composerSessionVersion
 /// The `session.xml` version of a pre-roll `<recording>` (decision 0070 **Format**): the next free
 /// number on main at the land.
 package let preRollSessionVersion = 15
@@ -92,6 +92,9 @@ package let debleedSessionVersion = 27
 /// The `session.xml` version of a track noise gate (`<noisegate>` in `<track>`, decision 0088 D8): the
 /// next free number on main at the build.
 package let noiseGateSessionVersion = 28
+/// The `session.xml` version of the `composer` of an `<episode>` (decision 0045): the next free number on
+/// main at the build.
+package let composerSessionVersion = 29
 
 extension Session {
     /// Writes `session.xml` in the package, and makes the package and its `Clips/` folder if

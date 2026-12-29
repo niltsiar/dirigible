@@ -83,6 +83,8 @@ private func m4aItems(_ episode: Episode, artwork: Data?) -> [AVMetadataItem] {
     add("©alb", episode.show?.text as NSString?)
     add("©ART", episode.author?.text as NSString?)
     add("aART", episode.author?.text as NSString?)
+    add("©wrt", episode.composer?.text as NSString?)
+    add("©too", encoderName as NSString)
     add("tves", episode.number.map { NSNumber(value: $0.value) }, type: int32)
     add("tvsn", episode.season.map { NSNumber(value: $0.value) }, type: int32)
     add("©day", episode.date?.description as NSString?)

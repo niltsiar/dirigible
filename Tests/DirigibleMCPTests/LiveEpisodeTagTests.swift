@@ -52,6 +52,7 @@ struct LiveEpisodeTagTests {
         let number = ID3Frame(id: "TRCK", body: [0] + Array("1/3".utf8))
         try (Data(id3Tag([number], version: .v3)) + silentMP3).write(to: mp3)
         try studio.edit(ripple: false) { session throws(SessionError) in session.setEpisode(unsaved) }
+        let revision = studio.sessionRevision
 
         let outcome = await send(folder.socket, "episode_tag", arguments)
 
@@ -60,6 +61,7 @@ struct LiveEpisodeTagTests {
             + "call the tool again with track_number."
         #expect(outcome == .reply(.result(text: line, isError: false)), "\(outcome)")
         #expect(try Data(contentsOf: mp3) == tagged(unsaved))
+        #expect(studio.sessionRevision == revision, "a tag write is no edit")
         #expect(try Session(contentsOf: package.url).episode.title?.text == "Saved", "the autosave waits")
         gate.open()
         await held.value

@@ -113,6 +113,8 @@ struct WordEndsTests {
         ("voice at the end only, 2.50 s", "long", [60..<130, 345..<385, 640..<700], 135..<385, 345..<385),
         ("voice at the end only, 2.51 s", "long", [60..<130, 345..<386, 640..<700], 135..<386, 135..<145),
         ("0.10 s of voice at the start", "long", [60..<130, 300..<309, 340..<400], 120..<309, 120..<130),
+        ("two pauses, the end is nearer", "long", [60..<130, 220..<260, 350..<480], 100..<380, 350..<380),
+        ("two pauses, the start is nearer", "long", [60..<130, 220..<260, 350..<380, 700..<750], 100..<380, 100..<130),
         ("a number, half of it pause", "612", [60..<130, 230..<310], 100..<300, 100..<300),
         ("a number, over half of it pause", "612", [60..<130, 231..<310], 100..<300, 231..<300),
     ]
@@ -137,7 +139,11 @@ struct WordEndsTests {
         let first = WordEnds.place(
             [Self.word("long", 0, 450), Self.word("two", 700, 750)],
             samples: Self.samples([400..<450, 700..<750], ticks: 800), language: "en")
-        #expect(first[0] == Self.word("long", 400, 450))
+        #expect(first[0] == Self.word("long", 400, 450), "the first word starts in the silence")
+        let voiced = WordEnds.place(
+            [Self.word("long", 100, 450), Self.word("two", 700, 750)],
+            samples: Self.samples([100..<130, 400..<450, 700..<750], ticks: 800), language: "en")
+        #expect(voiced[0] == Self.word("long", 100, 130), "the first word starts with voice")
         for (start, voice) in [(195, 195..<230), (196, 400..<450)] {
             let last = WordEnds.place(
                 [Self.word("one", 60, 95), Self.word("long", start, 450)],

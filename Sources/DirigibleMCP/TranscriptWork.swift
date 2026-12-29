@@ -256,6 +256,11 @@ package struct TranscriptExportWork: Sendable {
         do throws(SessionFileError) { session = try Session(contentsOf: package) } catch {
             throw ToolError(error.message(package: path))
         }
+        return try export(session)
+    }
+
+    /// Writes the file of `session`, and gives the text of the tool.
+    func export(_ session: Session) throws(ToolError) -> String {
         let (text, warnings) = try render(session)
         try checkTarget()
         try write(text)

@@ -22,9 +22,9 @@ Do each pass once, in order, over the whole text.
 2. **Skim layer.** The opening sentences follow the Summary lines of the **pr** template.
 3. **Actors and actions.** Find each abstract noun that hides a verb behind an empty verb (make, perform, occur). Then:
    1. Change the noun to its verb.
-   2. Make the actor the subject of that verb (the Active voice rule of the **unslop** skill).
+   2. Make the actor the subject of that verb (the active voice rule of the **technical-writing** skill).
 4. **Old before new.** Start each sentence with what the reader already knows, and end it on the new point. Check that the subjects of a paragraph are one short set of actors.
-5. **Unpack and cut.** Apply the Over-compression, Filler phrases, and Prefer the plain word rules of **unslop**, and the noun-string rule of **technical-writing**. Keep a hedge that carries evidence.
+5. **Unpack and cut.** Apply the Over-compression and Filler phrases rules of **unslop**, and the everyday-word and noun-string rules of **technical-writing**. Keep a hedge that carries evidence.
 6. **Facts.** Run `scripts/pr-terms.sh --lost <run>/logs/pr-draft.md <run>/pr.md`, the check of `scripts/land.sh`, and restore each number that it prints.
 7. **Cold reader.** Paste the body into the prompt of a new general-purpose subagent. Tell it to use no tool and to read no file. It returns four labelled lines: what changed, why (the problem it solves), the risk, and what the user must do. Revise each sentence that it misreads. Do at most two rounds. After round two, stop, and list each misread point under the manual checks of the Review section.
 

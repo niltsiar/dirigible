@@ -23,18 +23,13 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 
 ### Ways to construct one, in roughly this order
 
-1. **Failing test** at the seam that reaches the bug: unit, integration, or e2e.
-2. **Offline render**: feed a generated fixture (sine, noise, silence) through the DSP or file path with no device; assert the output samples, level, or length.
-3. **Audio file facts**: run `afinfo`, `ffprobe`, or `ffmpeg -af astats`/`ebur128` on the output file; diff against a known-good value.
-4. **App run**: `scripts/with-lock.sh make run`, drive the case, capture it with `scripts/screenshot.sh`. A case that plays audio runs on `scripts/verify-copy.sh start` (`--audible` for a case of device output).
-5. **Replay a capture.** Replay a saved device event log, session file, or `dirigible` command through the code path.
-6. **Throwaway harness.** Call the bug code path in one function call, with the rest faked.
-7. **Property / fuzz loop.** For "sometimes wrong output", run 1000 random inputs and find the failure mode.
-8. **Bisection harness.** For a bug between two known states (commits, versions), script one check for `git bisect run`.
-9. **Differential loop.** Run one input through old-version vs new-version (or two configs) and diff outputs.
-10. **HITL bash script.** Last resort: a human clicks, driven by `.claude/skills/diagnosing-bugs/scripts/hitl-loop.template.sh`, so the loop keeps its structure.
-
-Build the right feedback loop, and the bug is 90% fixed.
+1. A failing test at the seam that reaches the bug.
+2. An offline render of a generated fixture (sine, noise, silence), with no device.
+3. File facts from `afinfo`, `ffprobe`, or `ffmpeg -af astats`/`ebur128`, against a known-good value.
+4. An app run: `scripts/with-lock.sh make run`, with `scripts/screenshot.sh`. A case that plays audio runs on `scripts/verify-copy.sh start` (`--audible` for a case of device output).
+5. A replay of a saved event log, session file, or `dirigible` command, or a throwaway harness that calls the code path with the rest faked.
+6. A loop over 1000 random inputs, `git bisect run`, or one input through the old and the new version.
+7. Last, a human who clicks, driven by `.claude/skills/diagnosing-bugs/scripts/hitl-loop.template.sh`.
 
 ### Tighten the loop
 

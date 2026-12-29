@@ -57,20 +57,29 @@ import Testing
         return (model, studio, package)
     }
 
-    /// The file of `dirigible transcript export <package> --out <out> [--transcript <n>]`.
-    func commandFile(_ package: URL, _ out: String, transcript: Int? = nil) throws -> Data {
+    /// The file of `dirigible transcript export <package> --out <out> [--each-word]`.
+    func commandFile(_ package: URL, _ out: String, eachWord: Bool) throws -> Data {
         let url = folder.url.appending(path: out)
         let work = try TranscriptExportWork(
-            out: url.path, transcript: transcript, eachWord: false, replace: false, spelling: .cli)
+            out: url.path, transcript: nil, eachWord: eachWord, replace: false, spelling: .cli)
         _ = try work.run(package, path: package.path)
         return try Data(contentsOf: url)
     }
 
     /// C16, the first test. An agent inserts 1 s at 0 while the panel shows: the file has the
-    /// session of the Save click. Control: the session of the panel open gives the old times.
-    @Test func theMenuWritesTheFileOfTheCommand() async throws {
+    /// session of the Save click. Control: the session of the panel open gives the old times. Each
+    /// answer of the panel gives the file of the command with the same choice.
+    @Test(arguments: [
+        (TranscriptForm.subtitles(.srt, eachWord: false), "1\n00:00:01,010 --> 00:00:01,120\none two\n"),
+        (
+            TranscriptForm.subtitles(.srt, eachWord: true),
+            "1\n00:00:01,010 --> 00:00:01,020\none\n\n2\n00:00:01,110 --> 00:00:01,120\ntwo\n"
+        ),
+        (TranscriptForm.text, "one two\n"),
+    ])
+    func theMenuWritesTheFileOfTheCommand(form: TranscriptForm, expected: String) async throws {
         let (model, studio, package) = try await window()
-        let file = folder.url.appending(path: "chosen.srt")
+        let file = folder.url.appending(path: "chosen.\(form.pathExtension)")
         model.run(.exportTranscript)
         let call = try #require(panel.calls.first, "the panel showed")
         #expect(call.name == "timeline" && call.transcripts == ["1 Host"])
@@ -78,13 +87,14 @@ import Testing
         try studio.edit(ripple: true, agent: agent) { session throws(SessionError) in
             try session.rippleInsert(48_000, at: 0, on: ["t1"], naming: [])
         }
-        call.answer(TranscriptTarget(url: file, form: Self.srt, transcript: 1))
+        call.answer(TranscriptTarget(url: file, form: form, transcript: 1))
         await until("the file is written") { FileManager.default.fileExists(atPath: file.path) }
         await studio.serialized {}
-        let (written, command) = (try Data(contentsOf: file), try commandFile(package, "command.srt"))
+        let eachWord = form == .subtitles(.srt, eachWord: true)
+        let command = try commandFile(package, "command.\(form.pathExtension)", eachWord: eachWord)
+        let written = try Data(contentsOf: file)
         #expect(written == command, "the bytes of transcript export")
-        let text = String(decoding: written, as: UTF8.self)
-        #expect(text == "1\n00:00:01,010 --> 00:00:01,120\none two\n")
+        #expect(String(decoding: written, as: UTF8.self) == expected)
         #expect(model.exportStep == nil && model.alert == nil)
         await model.close()
     }

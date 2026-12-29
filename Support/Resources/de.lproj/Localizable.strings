@@ -895,6 +895,8 @@
 "panel.transcript.choice" = "Transkript";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.text" = "Text";
+"panel.transcript.each.word" = "Ein Untertitel pro Wort";
 "menu.tools.transcribe" = "Spur transkribieren …";
 "sheet.transcribe.title" = "Spur transkribieren";
 "sheet.transcribe.track" = "Spur";

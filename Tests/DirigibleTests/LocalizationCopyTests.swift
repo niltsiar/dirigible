@@ -52,7 +52,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "export.chapter.intro", "sheet.unused.name", "toolbar.tooltip", "toolbar.tooltip.record", "banner.kind.info",
         "start.version",
         "start.name", "sheet.duck.attack", "sheet.duck.release", "sheet.take.time.take", "sheet.take.time.item",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.text", "inspector.hertz",
     ],
     "es": [
         "track.eq.title", "track.eq.q",

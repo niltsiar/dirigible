@@ -895,6 +895,8 @@
 "panel.transcript.choice" = "Transcrição";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.text" = "Texto";
+"panel.transcript.each.word" = "Uma legenda por palavra";
 "menu.tools.transcribe" = "Transcrever Pista…";
 "sheet.transcribe.title" = "Transcrever Pista";
 "sheet.transcribe.track" = "Pista";

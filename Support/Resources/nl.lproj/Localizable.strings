@@ -895,6 +895,8 @@
 "panel.transcript.choice" = "Transcript";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.text" = "Tekst";
+"panel.transcript.each.word" = "Eén ondertitel per woord";
 "menu.tools.transcribe" = "Transcribeer spoor…";
 "sheet.transcribe.title" = "Transcribeer spoor";
 "sheet.transcribe.track" = "Spoor";

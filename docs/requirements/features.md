@@ -130,7 +130,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F116 | Record (input) gain for each device track | user 2026-10-14 | Later | R3 |
 | F117 | The agent log of a session in the app | user 2026-10-14 | Later | R16 |
 | F118 | Transcript import of SRT and Podcasting 2.0 JSON | Podcasting 2.0 | done, Release 4 run 11; Later: Podcasting 2.0 JSON, VTT word time tags | R7 |
-| F119 | Transcript speakers: names, and a speaker-to-track map | Descript | Release 10 | R7 |
+| F119 | Transcript speakers: names, and a speaker-to-track map | Descript | done, Release 10 run 3 (File > Export Transcript, `dirigible transcript export`, and the tool `transcript_export`: the transcripts of all tracks in one file, in timeline order, with the track name as the speaker; the names are an option); Later: a speaker-to-track map | R7 |
 | F120 | Transcript text corrections, shown cut words, and find | Hindenburg PRO, Descript | Release 10 | R7 |
 | F121 | Transcript export: VTT, SRT, and JSON | Podcasting 2.0, Apple Podcasts, Spotify | done, Release 4 run 11; Later: JSON | R10 |
 | F122 | Chapters import from chapters.json | Podcasting 2.0 | done, Release 4 run 4 | R10 |

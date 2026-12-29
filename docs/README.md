@@ -17,7 +17,7 @@ This file lists every doc of the repo, by group. The [README](../README.md) link
 
 ## Glossary and principles
 
-- [Glossary](../CONTEXT.md): the terms of transcripts. When a change settles a term of the project, write it there at once: what the term is, in one or two sentences, with the words to avoid and no implementation detail.
+- [Glossary](../CONTEXT.md): the terms of transcripts.
 - [Engineering principles](principles.md): the rules that skills and reviewers cite.
 
 ## Rules for agents and developers

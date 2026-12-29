@@ -112,22 +112,22 @@ run
 
 # The pins: a Needs line of an open run, a git worktree, and a process.
 fixture pins
-for name in path slash tick text first second spoken unpinned by-closed used unused; do mk "$name" done "$old"; done
+for name in path slash tick text first second third spoken by-closed used unused; do mk "$name" done "$old"; done
+mkdir "$r/spoken/eval" && echo k > "$r/spoken/eval/keys.md"
 mk reader open "$old" "It speaks of spoken and of $r/spoken."
-printf -- '- Needs: %s\n' "$t/$r/path" 'slash/' '`tick`' 'text (its model, still read)' 'first, second' unknown Unpinned >> "$r/reader/run.md"
+printf -- '- Needs: %s\n' "$t/$r/path" 'slash/' '`tick`' 'text (its model, still read)' 'first, second (and `third`).' >> "$r/reader/run.md"
 mk ended closed "$today" '- Needs: by-closed'
 mk tree-in done "$old" && git worktree add -q -b in "$r/tree-in/wt"
 git worktree add -q -b whole "$r/tree-whole" && mk tree-whole done "$old"
 sleep 3600 < "$r/used/logs/a.log" & holder=$!
 run
 [[ $code -eq 0 ]] || fail "pins: exit $code: $(cat "$t/out")"
-for name in path slash tick text first; do
+for name in path slash tick text first second third; do
   ok "pins: $name went" stays "$name"
   ok "pins: no line for $name" said "old run stays: $name (an open run needs it)"
   ok "pins: $name counts as no pin" silent "'$name'"
 done
-for name in second spoken unused by-closed; do ok "pins: $name stays" moved "$name"; done
-for name in second unknown Unpinned; do ok "pins: no message for $name" said "'$name' in a Needs line of reader pins nothing"; done
+for name in spoken unused by-closed; do ok "pins: $name stays" moved "$name"; done
 ok 'pins: the folder of a worktree went' stays tree-in
 ok 'pins: no line for tree-in' said 'old run stays: tree-in (a git worktree is in it)'
 ok 'pins: a folder that is a worktree went' stays tree-whole
@@ -135,10 +135,27 @@ ok 'pins: a folder in use went' stays used
 ok 'pins: no line for used' said 'old run stays: used (a process uses it)'
 kill "$holder" && wait "$holder" 2> /dev/null
 holder=""
-printf -- '- Needs: second\n' >> "$r/reader/run.md"
+# A name that moved before gives a message only: spoken left a small
+# folder in runs/, and packed has only an archive.
+echo x > "$A/packed.tar.xz"
+printf -- '- Needs: %s\n' spoken 'first packed' >> "$r/reader/run.md"
 run
+[[ $code -eq 0 ]] || fail "pins: a name that moved before: exit $code: $(cat "$t/out")"
 ok 'pins: a free folder stays' moved used
-ok 'pins: no message for a folder that moved before' said "'second' in a Needs line of reader pins nothing"
+for name in spoken packed; do ok "pins: no message for $name" said "'$name' in a Needs line of reader pins nothing"; done
+
+# A line whose first word names no run folder stops the call before a move.
+fixture pins-unknown
+for name in due unpinned; do mk "$name" done "$old"; done
+mkdir "$A"
+mkdir -p "$s/trash/$(ago 3)/unknown-too" && echo x > "$A/unknown-too.tar.xz"
+for name in unknown Unpinned; do
+  mk reader open "$old" "- Needs: $name due"
+  run
+  [[ $code -eq 1 ]] && said "'$name' in a Needs line of reader" || fail "pins, $name: exit $code: $(cat "$t/out")"
+  ok "pins, $name: a folder went" stays due
+  ok "pins, $name: the folder with the other case went" stays unpinned
+done
 
 # The recordings. X is a package of two armed tracks and a render, and Y is its copy. The corpus has
 # Q with no sidecar, only the audio of M, and all of O, whose session a probe edited. V has only a render.
@@ -151,6 +168,12 @@ for n in take1-1-1.sidecar take1-2-1.sidecar take1.anchor; do echo "$n" > "$x/Ca
 echo '<session/>' > "$x/session.xml"
 bytes 7000 "$x/Clips/take1-1-1 RB.wav"; cp -R "$x" "$r/a/probes/Y.dirigible"
 bytes 7000 "$r/a/my-mic.wav"; bytes 7000 "$r/a/export.wav"
+for n in $types; do bytes 3000 "$r/a/named.$n"; bytes 3000 "$r/a/other.$n"; done
+for n in .build ModuleCache module-cache; do bytes 3000 "$r/a/m/$n/cached.raw"; done
+# Each .md and .tsv file at the top of the folder can name a recording, and a deeper file cannot.
+for n in ledger plan deep; do bytes 3000 "$r/a/$n.wav"; done
+printf '%sT10:00\t9\tledger.wav\n' "$old" >> "$r/a/decisions.tsv"
+echo 'The voice is in plan.wav.' > "$r/a/plan.md"; echo deep.wav > "$r/a/logs/deep.md"
 mkfifo "$x/Clips/take9-1-1.wav" "$x/Capture/take9.anchor"
 q="$r/a/probes/Q.dirigible"
 bytes 5000 "$q/Clips/take2-1-1.wav"; echo '<session q/>' > "$q/session.xml"
@@ -168,12 +191,6 @@ bytes 5200 "$w/Clips/take4-1-1.wav"; mkdir -p "$C/app-takes/a/probes/W.dirigible
 cp "$w/Clips/take4-1-1.wav" "$C/app-takes/a/probes/W.dirigible/Clips/take4-1-1.wav.part"
 # N: a take in a folder of a package, with its own session.
 bytes 5100 "$r/a/N.dirigible/old/Clips/take5-1-1.wav"; echo '<session n/>' > "$r/a/N.dirigible/old/session.xml"
-for n in $types; do bytes 3000 "$r/a/named.$n"; bytes 3000 "$r/a/other.$n"; done
-for n in .build ModuleCache module-cache; do bytes 3000 "$r/a/m/$n/cached.raw"; done
-# Each .md and .tsv file at the top of the folder can name a recording, and a deeper file cannot.
-for n in ledger plan deep; do bytes 3000 "$r/a/$n.wav"; done
-printf '%sT10:00\t9\tledger.wav\n' "$old" >> "$r/a/decisions.tsv"
-echo 'The voice is in plan.wav.' > "$r/a/plan.md"; echo deep.wav > "$r/a/logs/deep.md"
 ( cd "$r/a" && find . -type f -exec shasum {} + | sort ) > "$t/sums"
 run
 [[ $code -eq 0 ]] || fail "recordings: exit $code: $(cat "$t/out")"

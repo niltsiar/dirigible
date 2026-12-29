@@ -19,9 +19,20 @@ A trial modeled the end of a take: Record, Stop, Close, Quit, the prompt, the de
 
 The agents suspected most of the orders while they read the code for the model. The search then proved them, and it showed that the limits of the model hold no other bad order.
 
+The same method then covered each place of the app and of the build scripts where a model can help.
+
+| Measure | Result |
+|---|---|
+| Places, and models | 16 places, 15 models |
+| Faults | about 65 faults, nearly all from the list of states, steps, and waits |
+| Faults that only the search found | 10, half of them small or of no value to a user |
+| The place with the most everyday harm: typed text that is lost | no model; a list of all commands found it |
+
 ## Decision
 
-- Write a model when a change adds or changes a rule about the order of events, three or more independent sources send these events, and a wrong order loses audio or edits. Write it in the plan phase, before the code.
+- When a plan changes the order of events, and a wrong order can lose audio or edits, write a step list first: each state, each step with its `file:line`, and each wait where another event can come in.
+- Write a model from the list when three or more sources meet at waits. Write both in the plan phase, before the code.
+- When each path must make the same call, write no model. Write one test over all paths.
 - Give the model one rule in words of the user, for example "each frame before the stop is in a file, or the user agreed to lose it".
 - For a bad order that the code permits, write a failing test of the app, then the fix. The test stays.
 - The model does not go into the repository. It copies the code by hand, so it is wrong after the next change of that code.

@@ -1495,6 +1495,9 @@ To let the agent record more takes with no sheet, turn on "Don't ask again until
 - 1 hour after your click.
 - After 2 hours of takes with no sheet. The take of your click does not count.
 - When the agent connects again, for example in a new agent session or after a cancel of a call.
+- When you turn off Let agents edit open sessions.
+
+A take with no sheet stops when the agent goes away before Dirigible tells it that the take started.
 
 While an agent take records:
 

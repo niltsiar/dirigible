@@ -38,11 +38,14 @@ import Testing
             }
         }
 
-        func open(_ engine: @escaping TranscribeEngine = engine(), withModel: Bool = true) async throws -> (
-            SessionWindow, Studio
-        ) {
-            let package = try await timelinePackage(in: folder.url, tracks: 2, seconds: 3, audio: true)
+        /// With `hal`, the tracks have its device, so a real take can record.
+        func open(
+            _ engine: @escaping TranscribeEngine = engine(), withModel: Bool = true, hal: CountingHAL? = nil
+        ) async throws -> (SessionWindow, Studio) {
+            let package = try await timelinePackage(
+                in: folder.url, tracks: 2, seconds: 3, audio: true, device: hal == nil ? "mic" : "duo")
             let (model, studio, _, _) = try await openLanes(app, package)
+            if let hal { studio.environment = hal.environment }
             let models = folder.url.appending(path: "Models")
             try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
             if withModel {

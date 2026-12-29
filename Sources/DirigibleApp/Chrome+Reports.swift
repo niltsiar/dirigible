@@ -2,7 +2,7 @@ import DirigibleAudio
 
 extension ChromeState {
     /// The report banners, in order. Each report shows only while the session is at the revision
-    /// of its stamp, so the next change of the session hides it.
+    /// of its stamp, so the next change of the session hides it. A take does not hide the stop banner.
     @MainActor static func reportBanners(_ model: SessionWindow, _ studio: Studio) -> [WindowBanner] {
         var banners: [WindowBanner] = []
         if let shown = model.exportReport, shown.revision == studio.sessionRevision {
@@ -54,7 +54,7 @@ extension ChromeState {
             if !shown.damaged.isEmpty { banners.append(.archiveDamaged(shown.damaged)) }
         }
         switch model.transcribe.notice {
-        case .stopped(let request, let revision, let press) where revision == studio.sessionRevision:
+        case .stopped(let request, let revision, let press) where studio.onlyTakes(since: revision):
             banners.append(.transcriptionStopped(request, press: press))
         case .noWords(let revision, let press) where revision == studio.sessionRevision:
             banners.append(.noWordsFound(press: press))

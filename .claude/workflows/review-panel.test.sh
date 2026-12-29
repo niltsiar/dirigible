@@ -365,7 +365,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
       'premortem: raised 4, survived 2, refuted 1, nits 1, out of scope 0',
       'survived [warning, read] warn with suggestion | suggestion: use the other path',
       'survived [warning, read] warn with no suggestion',
-      'refuted [warning, read] warn refuted | suggestion: drop it | skeptic: stub',
+      'refuted [warning, read] warn refuted | suggestion: drop it | ground: handled, source: a.sh:1 | skeptic: stub',
       'nit [nit, read] nit one',
       'missing: none',
     ]

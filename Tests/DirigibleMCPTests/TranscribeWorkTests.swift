@@ -44,8 +44,20 @@ struct TranscribeWorkTests {
     /// What the engine part does before it gives its word: the track, the package, and the passed record.
     typealias Script = (TrackID, URL, inout PassedModelFile?) throws(TranscribeFailure) -> Void
 
-    /// Runs the command with no `--track`. Each track gets the word "hola" at 0.1 s of its file after `script`.
-    /// `after` runs when a track has its result. Gives the output lines.
+    /// A `TranscribeOne` that runs `script`, reports half of the track, and gives the word "hola" at 0.1 s of
+    /// the file of the track.
+    static func one(_ script: @escaping Script) -> TranscribeOne {
+        { track, _, package, passed, progress, _ throws(TranscribeFailure) in
+            try script(track.id, package, &passed)
+            progress(0.5)
+            let file = track.clips[0].file
+            let word = FileWords.Word(file: file, range: 4_800..<9_600, text: "hola")
+            return TranscribedWords(
+                words: FileWords([word].compactMap { $0 }, read: [file: [0..<48_000]]), untimed: 0, language: "es")
+        }
+    }
+
+    /// Runs the command with no `--track`, with `script` at the start of each track. `after` runs when a track has its result. Gives the output lines.
     func run(script: @escaping Script, after: (TrackID) -> Void = { _ in }) throws -> (
         stdout: [String], stderr: [String]
     ) {
@@ -53,14 +65,7 @@ struct TranscribeWorkTests {
             track: nil, language: "es", model: nil, modelFile: nil, name: nil, spelling: .cli)
         var (stdout, stderr): ([String], [String]) = ([], [])
         try work.run(
-            package.url, log: { .disabled },
-            one: { track, _, package, passed, _, _ throws(TranscribeFailure) in
-                try script(track.id, package, &passed)
-                let file = track.clips[0].file
-                let word = FileWords.Word(file: file, range: 4_800..<9_600, text: "hola")
-                return TranscribedWords(
-                    words: FileWords([word].compactMap { $0 }, read: [file: [0..<48_000]]), untimed: 0, language: "es")
-            },
+            package.url, log: { .disabled }, one: Self.one(script),
             each: { track, result in
                 let output = work.output(track, result)
                 (stdout, stderr) = (stdout + output.stdout, stderr + output.stderr)
@@ -160,5 +165,28 @@ struct TranscribeWorkTests {
             throw Self.unreadable
         }
         #expect(given == [nil, record, record])
+    }
+
+    /// C13: the tool on the files gives the lines of the command, with the skipped track last and the options
+    /// of the tool in its line. A bad audio file makes the result an error. The progress is that of the job.
+    @Test func theToolGivesTheLinesOfTheCommand() throws {
+        try importCue(on: "t1")
+        let work = try TranscribeWork(track: nil, language: "es", model: nil, modelFile: nil, name: nil)
+        let sent = Sent()
+        let control = CallControl(token: 1, interval: .zero, send: sent.send, poll: { _ in false }, step: {})
+        let one = Self.one { track, _, _ throws(TranscribeFailure) in if track == "t3" { throw Self.unreadable } }
+
+        let error = #expect(throws: ToolError.self) {
+            try work.run(package.url, path: package.path, control: control, one: one)
+        }
+
+        let lines = try #require(error).message.split(separator: "\n").map(String.init)
+        #expect(lines.count == 4, "\(lines)")
+        #expect(lines.prefix(2) == ["t2: 2", "t2: Imported 1 word."])
+        #expect(lines.dropFirst(2).first?.hasPrefix("t3: Error: f.wav: cannot read the audio files: ") == true)
+        #expect(
+            lines.last == "t1: Skipped: the track has words. To transcribe it again, also for new audio, give replace "
+                + "or track t1.")
+        #expect(sent.progress(token: 1) == [25])
     }
 }

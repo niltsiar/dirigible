@@ -38,6 +38,11 @@ public struct TranscribePlan: Hashable, Sendable {
 }
 
 extension Session {
+    /// The frames that a job reads for the track `id`: the weight of the track in the progress of the job.
+    package func transcribeLength(_ id: TrackID) -> Int {
+        track(id).map { SpanMap(clips: $0.clips, session: self).length.count } ?? 0
+    }
+
     /// Why a job passes over the track `id` at its turn: it is gone, it has no clip, or, with no `replace`, its
     /// audio has a word of a transcript that is not of `job` (`hasOtherWords`). Else nil.
     package func transcribeSkip(_ id: TrackID, replace: Bool, job: JobTranscripts) -> TranscribeSkip? {

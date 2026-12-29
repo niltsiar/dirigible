@@ -29,7 +29,12 @@ private let occurrences = Param.required(
     "occurrences", "The word occurrences to cut: the first column of transcript_words. Give all in one call.",
     .strings(minItems: 1))
 
-private let transcribeTrack = Param.required("track", "The track whose clips to transcribe.", .string)
+private let transcribeTrack = Param<String?>.optional(
+    "track", "The track whose clips to transcribe. Leave it out to transcribe all tracks in one call.", .string)
+private let transcribeReplace = Param.defaulted(
+    "replace",
+    "With no track, also transcribe the tracks that have words. The new words replace the old words. Not with track.",
+    .boolean, false)
 private let language = Param.defaulted(
     "language", "auto, or a whisper language code, for example es. auto detects it from the first 30 s of speech.",
     .string, "auto")
@@ -43,7 +48,7 @@ private let modelFile = Param<String?>.optional(
     "The absolute path of a ggml whisper model file, in place of model. Dirigible checks it in a helper process "
         + "first.", .string)
 private let transcribeName = Param<String?>.optional(
-    "name", "The transcript name. The default is the track name.", .string)
+    "name", "The transcript name, only with track. The default is the track name.", .string)
 
 private let exportOut = Param.required(
     "out",
@@ -127,18 +132,20 @@ let transcriptTools = [
     Tool(
         "transcribe",
         "Transcribe the clips of a track with whisper.cpp on this Mac, as dirigible transcribe, and add the words as "
-            + "a transcript, with the lines of transcript_import. No kept word changes nothing and gives only "
+            + "a transcript, with the lines of transcript_import. With no track, transcribe each track in order: each "
+            + "line starts with the track ID, and the last lines name the skipped tracks: muted or not soloed, with no "
+            + "clip, or, with no replace, with words. No kept word changes nothing and gives only "
             + "\"Imported 0 words.\" and the skip lines. In the app, a missing model downloads first; on the files, "
-            + "the model must be in the model folder. With model_file, the text ends with the SHA-256 of the file."
-            + editCancelNote("no words are added"),
-        [transcribeTrack, language, model, modelFile, transcribeName], batch: .alone
+            + "the model must be in the model folder. With model_file, the lines of a track end with the SHA-256 of "
+            + "the file." + editCancelNote("finished tracks keep their words, and the running track adds none"),
+        [transcribeTrack, transcribeReplace, language, model, modelFile, transcribeName], batch: .alone
     ) { a throws(ToolError) in
         let file = try a[modelFile]
         if let file, !file.hasPrefix("/") { throw ToolError("The argument \"model_file\" must be an absolute path.") }
         return .transcribe(
             try TranscribeWork(
-                track: try a[transcribeTrack], language: try a[language], model: try a[model], modelFile: file,
-                name: try a[transcribeName]))
+                track: try a[transcribeTrack], replace: try a[transcribeReplace], language: try a[language],
+                model: try a[model], modelFile: file, name: try a[transcribeName]))
     },
     Tool(
         "transcript_export",

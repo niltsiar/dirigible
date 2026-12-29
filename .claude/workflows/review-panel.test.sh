@@ -8,7 +8,8 @@
 # fallback of the model and effort of that file, the fallback for an agent file that a worktree diff
 # changes, the lens effort of each risk and round, and that the result lists the nits of each lens
 # under `nits`, and that each finding has a required weight (demonstrated, read, or enumerated) in the
-# lens schema and in the skeptic list. Check that .claude/skills/interrogate/scripts/panel-read.py
+# lens schema and in the skeptic list. Check that a refutation drops a finding only with a ground, a
+# source, and, for the ground settled, a line of the settled list. Check that .claude/skills/interrogate/scripts/panel-read.py
 # prints the raw result of a run in each file shape, with exit 1 for a missing lens, exit 3 for a run
 # that wrote no result, and exit 2 for a fault of the shape. Run by `make test-hooks`.
 set -euo pipefail
@@ -23,9 +24,10 @@ let agentCalls = 0
 
 // The stub agent returns the file list for the diff scope step (label 'scope'), the findings of
 // `found[lens]` (none by default) with one checked entry for each lens, and a skeptic verdict that
-// upholds each finding, except the findings at the indexes of `refuted` (reason "stub"). The stub
+// upholds each finding, except the findings at the indexes of `refuted` (reason "stub"), which get the
+// fields of `refutation`. The stub
 // pipeline passes the lens to each stage. `raw` is the result object that the workflow returns.
-async function run(args, files = ['a.sh'], found = {}, typedFails = false, refuted = []) {
+async function run(args, files = ['a.sh'], found = {}, typedFails = false, refuted = [], refutation = { ground: 'handled', settledLine: '', source: 'a.sh:1' }) {
   const prompts = [], labels = [], options = [], logs = []
   const agent = async (prompt, opts) => {
     agentCalls++
@@ -34,7 +36,7 @@ async function run(args, files = ['a.sh'], found = {}, typedFails = false, refut
     options.push(opts)
     if (opts.label === 'scope') return { files }
     if (typedFails && opts.agentType) throw new Error('no agent type')
-    if (opts.label.startsWith('verify:')) return { verdicts: [0, 1, 2].map(index => ({ index, upheld: !refuted.includes(index), reason: 'stub' })) }
+    if (opts.label.startsWith('verify:')) return { verdicts: [0, 1, 2].map(index => ({ index, upheld: !refuted.includes(index), reason: 'stub', ...(refuted.includes(index) ? refutation : { ground: 'none', settledLine: '', source: '' }) })) }
     return { findings: found[opts.label.slice('review:'.length)] || [], checked: ['stub'] }
   }
   const pipeline = (items, ...stages) => Promise.all(items.map(async item => {
@@ -304,6 +306,37 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
   } catch (error) {
     fail(`weight: threw ${error.message}`)
   }
+  // A refutation drops a finding only when the script can check it. Else the finding survives, and
+  // `overruled` tells the lead why. [name, settled list, fields of the refutation, text of `overruled` or null for a dropped finding]
+  const LIST = ['no vertical scroll', 'we accept  one more file in exchange for speed']
+  const refutations = [
+    ['settled with an empty list', [], { ground: 'settled', settledLine: 'no vertical scroll', source: 'd.tsv:4' }, 'settled list'],
+    ['settled with a line that is not in the list', LIST, { ground: 'settled', settledLine: 'no horizontal scroll', source: 'd.tsv:4' }, 'settled list'],
+    ['settled with a part of a line', LIST, { ground: 'settled', settledLine: 'scroll', source: 'd.tsv:4' }, 'settled list'],
+    ['settled with no line', LIST, { ground: 'settled', settledLine: '', source: 'd.tsv:4' }, 'settled list'],
+    ['settled with a line of the list and no source', LIST, { ground: 'settled', settledLine: LIST[0], source: '' }, 'no source'],
+    ['handled with a blank source', [], { ground: 'handled', settledLine: '', source: ' \n' }, 'no source'],
+    ['a refutation with no ground', [], { ground: 'none', settledLine: '', source: 'a.sh:1' }, 'no ground'],
+    ['settled with a line of the list', LIST, { ground: 'settled', settledLine: LIST[0], source: 'd.tsv:4' }, null],
+    ['settled with the bullet and the line of the list', LIST, { ground: 'settled', settledLine: '- we accept one more file in exchange for speed', source: 'd.tsv:4' }, null],
+    ['handled with a source', [], { ground: 'handled', settledLine: '', source: 'a.sh:1' }, null],
+  ]
+  for (const [name, list, refutation, why] of refutations) {
+    try {
+      const got = await run({ target: 'diff', lenses: ['premortem'], settled: list }, ['a.sh'], { premortem: [finding('warning', 'warn one'), finding('warning', 'warn two')] }, false, [0], refutation)
+      const { survived, refuted } = got.panel[0]
+      if (titles(survived) !== JSON.stringify(why ? ['warn one', 'warn two'] : ['warn two'])) fail(`${name}: survived ${titles(survived)}`)
+      if (titles(refuted) !== JSON.stringify(why ? [] : ['warn one'])) fail(`${name}: refuted ${titles(refuted)}`)
+      const first = survived.find(f => f.title === 'warn one')
+      if (why && !(first?.overruled || '').includes(why)) fail(`${name}: overruled [${first?.overruled}], want ${why}`)
+      if (why && !(first?.overruled || '').includes('skeptic: stub')) fail(`${name}: overruled [${first?.overruled}] has no skeptic reason`)
+      if (survived.find(f => f.title === 'warn two')?.overruled) fail(`${name}: an upheld finding has overruled`)
+      const verdict = got.options[got.labels.indexOf('verify:premortem')].schema.properties.verdicts.items
+      for (const key of ['ground', 'settledLine', 'source']) if (!verdict.required.includes(key)) fail(`${name}: ${key} is not required in the verdict`)
+    } catch (error) {
+      fail(`${name}: threw ${error.message}`)
+    }
+  }
   // panel-read.py reads the raw result of a run in each file shape of a Workflow output file.
   const READ = require('path').join(require('path').dirname(process.env.PANEL), '../skills/interrogate/scripts/panel-read.py')
   const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'panel-read-'))
@@ -353,6 +386,10 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
       const got = read(name, text)
       if (got.status !== 0 || got.stdout !== base.stdout) fail(`panel-read ${name}: exit ${got.status}, stdout differs from the result object shape: ${got.stderr || got.stdout}`)
     }
+    // The line of a finding that came back shows why.
+    const back = (await run({ target: 'diff', lenses: ['premortem'] }, ['a.sh'], { premortem: [finding('warning', 'warn back')] }, false, [0], { ground: 'handled', settledLine: '', source: '' })).raw
+    const overruled = read('an overruled refutation', JSON.stringify({ ...task, result: back }))
+    if (overruled.status !== 0 || !lines(overruled).includes('survived [warning, read] warn back | overruled: the refutation names no source; skeptic: stub')) fail(`panel-read an overruled refutation: exit ${overruled.status}, stdout ${JSON.stringify(overruled.stdout)}`)
     // A missing lens is exit 1 with the key; nothing else gives exit 1.
     const gone = read('a missing lens', JSON.stringify({ ...task, result: { ...raw, missing: ['premortem'] } }))
     if (gone.status !== 1 || !lines(gone).includes('missing: premortem')) fail(`panel-read a missing lens: exit ${gone.status}, want 1 with missing: premortem`)

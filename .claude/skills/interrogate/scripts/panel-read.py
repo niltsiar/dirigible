@@ -15,7 +15,8 @@ Output, one line each (a line break inside a finding text becomes a space):
   out of scope <lens> [<severity>, <weight>] <title>
   missing: none | missing: <lens keys>
 A finding line ends with " | suggestion: <text>" when the finding has a suggestion that is not
-blank, and a refuted line then with " | skeptic: <reason>".
+blank, and a refuted line then with " | skeptic: <reason>". A survived line ends with
+" | overruled: <why>; skeptic: <reason>" when review-panel.js did not accept the refutation.
 Exit 0: no lens is missing. Exit 1: a lens is missing, and nothing else (the line "missing: <keys>":
 run each missing lens again). Exit 3: the run wrote no result, with the stderr line "panel-read: the
 run wrote no result: <error text, or: read the error of the task notification>". Exit 2: a defect of
@@ -101,7 +102,7 @@ def render(result):
             "%s: raised %d, survived %d, refuted %d, nits %d, out of scope %d"
             % (lens, entry["raised"], len(survived), len(refuted), len(nits), len(outside))
         )
-        out += [line("survived", f) for f in survived]
+        out += [line("survived", f, " | overruled: %s" % flat(f["overruled"]) if f.get("overruled") else "") for f in survived]
         out += [line("refuted", f, " | skeptic: %s" % flat(f["skeptic"]["reason"])) for f in refuted]
         out += [line("nit", f) for f in nits]
         out += [line("out of scope %s" % lens, f) for f in outside]

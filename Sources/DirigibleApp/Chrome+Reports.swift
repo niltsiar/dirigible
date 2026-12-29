@@ -56,8 +56,8 @@ extension ChromeState {
         switch model.transcribe.notice {
         case .stopped(let request, let revision, let press) where studio.onlyTakes(since: revision):
             banners.append(.transcriptionStopped(request, press: press))
-        case .noWords(let revision, let press) where revision == studio.sessionRevision:
-            banners.append(.noWordsFound(press: press))
+        case .result(let result, let revision, let press) where revision == studio.sessionRevision:
+            banners.append(.transcriptionResult(result, press: press))
         default: break
         }
         if let shown = model.consentExpired, shown.revision == studio.sessionRevision {

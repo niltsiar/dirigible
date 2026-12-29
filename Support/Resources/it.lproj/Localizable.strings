@@ -916,6 +916,7 @@
 "sheet.transcribe.note.download" = "Dirigible scarica questo modello una sola volta. Il tuo audio non lascia mai questo Mac.";
 "sheet.transcribe.note.replace.one" = "Questa traccia ha 1 parola di trascrizione.";
 "sheet.transcribe.note.replace.many" = "Questa traccia ha %lld parole di trascrizione.";
+"sheet.transcribe.note.skipped" = "Ignorate (contengono già parole): %@";
 "sheet.transcribe.choose" = "Scegli file…";
 "sheet.transcribe.missing" = "%@ (mancante)";
 "sheet.transcribe.note.file" = "Un modello fuori dall\U2019elenco di Dirigible può variare in velocità e precisione. Il tuo audio non lascia mai questo Mac.";
@@ -934,13 +935,17 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Individua…";
+"alert.transcribe.tracks" = "Alcune tracce non hanno nuove parole:";
 "transcribe.banner.download" = "Download del modello vocale… %lld %%";
 "transcribe.banner.running" = "Trascrizione di %1$@… %2$lld %%";
+"transcribe.banner.tracks" = "Trascrizione di %1$@ (%2$lld di %3$lld)… %4$lld %%";
 "transcribe.banner.firewall" = "Ancora nessun dato da %@. Controlla il firewall.";
 "transcribe.stopped" = "Una registrazione ha fermato la trascrizione.";
 "transcribe.again" = "Trascrivi di nuovo";
 "transcribe.nowords" = "Nessuna parola trovata. La traccia non è cambiata.";
+"transcribe.nowords.tracks" = "Nessuna parola trovata in %@.";
 "transcribe.canceled" = "Trascrizione annullata. La traccia non è cambiata.";
+"transcribe.canceled.tracks" = "Trascrizione annullata. Le tracce completate mantengono le loro parole.";
 "error.transcribe.load" = "Il modello vocale non è stato caricato. Elimina il suo file in ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.download" = "Il download del modello non è riuscito. Controlla la connessione a internet e riprova.";
 "error.transcribe.download.nodata" = "Il download del modello non ha ricevuto dati da %@. Controlla il firewall e riprova.";

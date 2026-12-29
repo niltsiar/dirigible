@@ -16,14 +16,19 @@ struct TranscribeJobShown: Equatable {
     /// The second line of the banner: "No data from huggingface.co yet. Check your firewall."
     var hintText: String? { hint.map { L10n.transcribeBannerFirewall.format($0) } }
 
-    /// "Downloading the speech model... 42 %" or "Transcribing Host... 42 %".
-    var text: String {
+    /// "Downloading the speech model... 42 %", "Transcribing Host... 42 %", or, for a job over several
+    /// tracks, "Transcribing Host (2 of 4)... 42 %". `table` gives the format of a key.
+    func text(table: (L10n) -> String = { $0.text }) -> String {
+        let (index, percent): (Int, Int)
         switch stage {
-        case .download(let fraction): L10n.transcribeBannerDownload.format(Self.percent(fraction))
-        case .transcribe(let fraction, _, _, _):
-            L10n.transcribeBannerRunning.format(request.trackName, Self.percent(fraction))
-        case .check, .checked, nil: L10n.transcribeBannerRunning.format(request.trackName, 0)
+        case .download(let fraction):
+            return String(format: table(.transcribeBannerDownload), locale: .current, Self.percent(fraction))
+        case .transcribe(let fraction, _, let number, _): (index, percent) = (number - 1, Self.percent(fraction))
+        case .check, .checked, nil: (index, percent) = (0, 0)
         }
+        let (name, count) = (request.tracks[index].name, request.tracks.count)
+        guard count > 1 else { return String(format: table(.transcribeBannerRunning), locale: .current, name, percent) }
+        return String(format: table(.transcribeBannerTracks), locale: .current, name, index + 1, count, percent)
     }
 
     var fraction: Double {
@@ -38,10 +43,54 @@ struct TranscribeJobShown: Equatable {
 
 /// What a finished job leaves in the window until the next edit (decision 0065, UI council C-7).
 enum TranscribeNotice: Equatable {
-    /// A take started. Transcribe Again runs `request` again.
+    /// A take started. Transcribe Again runs the request, the tracks that are not done.
     case stopped(TranscribeRequest, revision: Int, press: Int)
-    /// The job kept no word, so the track is unchanged.
-    case noWords(revision: Int, press: Int)
+    case result(TranscribeResult, revision: Int, press: Int)
+}
+
+/// The tracks that got no words from a job. It has at least one track.
+struct TranscribeResult: Hashable {
+    /// The names of the tracks in whose audio the engine found no words.
+    let noWords: [String]
+    /// The names of the tracks that the job passed over, because their audio has words of another transcript.
+    let skipped: [String]
+    /// False for a job on one track: its text names no track.
+    let isList: Bool
+
+    /// Nil when each track of `request` got words. A track that has no clip at its turn gets no line, except
+    /// when it is the one track that the user picked.
+    init?(_ outcome: TranscribeOutcome, of request: TranscribeRequest) {
+        isList = request.tracks.count > 1 || !request.noWords.isEmpty
+        var without = Set(outcome.done.filter { $0.id == nil }.map(\.track))
+        if !isList { without.formUnion(outcome.skipped.filter { $0.reason == .noClip }.map(\.track)) }
+        let passed = Set(outcome.skipped.filter { $0.reason == .hasWords }.map(\.track))
+        noWords = request.noWords + request.tracks.filter { without.contains($0.id) }.map(\.name)
+        skipped = request.tracks.filter { passed.contains($0.id) }.map(\.name)
+        if noWords.isEmpty, skipped.isEmpty { return nil }
+    }
+
+    /// One line for each kind. `table` gives the format of a key.
+    func lines(locale: Locale = .current, table: (L10n) -> String = { $0.text }) -> [String] {
+        func line(_ key: L10n, _ names: [String]) -> String? {
+            names.isEmpty ? nil : String(format: table(key), names.formatted(.list(type: .and).locale(locale)))
+        }
+        let words = isList || noWords.isEmpty ? line(.transcribeNoWordsTracks, noWords) : table(.transcribeNoWords)
+        return [words, line(.sheetTranscribeNoteSkipped, skipped)].compactMap { $0 }
+    }
+}
+
+extension TranscribeRequest {
+    /// The request of the tracks that are not done after a job of this request, also those that the job
+    /// passed over or could not read.
+    func rest(after outcome: TranscribeOutcome) -> TranscribeRequest {
+        let done = Set(outcome.done.map(\.track))
+        let without = Set(outcome.done.filter { $0.id == nil }.map(\.track))
+        var rest = self
+        rest.tracks.removeAll { done.contains($0.id) }
+        rest.noWords += tracks.filter { without.contains($0.id) }.map(\.name)
+        rest.written = outcome.written
+        return rest
+    }
 }
 
 /// The Transcribe state of a window. Its own object, so a progress tick wakes only the banner.
@@ -155,8 +204,8 @@ extension SessionWindow {
         transcribe.task = Task { [weak self] in
             do throws(StudioError) {
                 let outcome = try await studio.transcribe(
-                    tracks: [request.track], replace: true, language: request.language, model: request.model,
-                    download: download
+                    tracks: request.tracks.map(\.id), replace: request.replace, language: request.language,
+                    model: request.model, written: request.written, download: download
                 ) { [weak self] stage in
                     self?.transcribe.job?.stage = stage
                     if case .download = stage { self?.waitForHint() }
@@ -165,15 +214,7 @@ extension SessionWindow {
                         self?.keepModelFile(url, record, for: request.choice)
                     }
                 }
-                if let error = outcome.end ?? outcome.failed.first?.error { throw error }
-                // A track with no clip has no words too.
-                if !outcome.skipped.isEmpty || outcome.done.contains(where: { $0.id == nil }) {
-                    self?.notify(in: studio) { .noWords(revision: $0, press: $1) }
-                }
-            } catch .transcriptionYielded {
-                self?.notify(in: studio) { .stopped(request, revision: $0, press: $1) }
-            } catch .transcriptionCancelled {
-                self?.chrome?.announce(L10n.transcribeCanceled.text, .medium)
+                self?.show(outcome, of: request, in: studio)
             } catch {
                 self?.alert = .transcribe(error, request)
             }
@@ -182,6 +223,26 @@ extension SessionWindow {
             self?.transcribe.download = nil
             self?.transcribe.job = nil
             self?.transcribe.task = nil
+        }
+    }
+
+    /// The end of a job that started. A take gives the stop banner alone, and its request keeps the tracks
+    /// that failed. Each other end gives one alert with its errors, and the banner of the tracks with no words.
+    private func show(_ outcome: TranscribeOutcome, of request: TranscribeRequest, in studio: Studio) {
+        let rest = request.rest(after: outcome)
+        var errors = outcome.failed.map(\.error)
+        switch outcome.end {
+        case .transcriptionYielded?: return notify(in: studio) { .stopped(rest, revision: $0, press: $1) }
+        case .transcriptionCancelled?:
+            let key = request.tracks.count > 1 ? L10n.transcribeCanceledTracks : .transcribeCanceled
+            chrome?.announce(key.text, .medium)
+        case let fault?: errors.insert(fault, at: 0)
+        case nil: break
+        }
+        // A close cancels the job too, and its window shows only the alerts of the close.
+        if case .open = phase, let failure = WindowAlert.transcribe(errors, rest) { alert = failure }
+        if let result = TranscribeResult(outcome, of: request) {
+            notify(in: studio) { .result(result, revision: $0, press: $1) }
         }
     }
 

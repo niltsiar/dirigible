@@ -38,12 +38,15 @@ import Testing
             }
         }
 
-        /// With `hal`, the tracks have its device, so a real take can record.
+        /// With `hal`, the tracks have its device, so a real take can record. `change` edits the session on
+        /// the disk before the window opens.
         func open(
-            _ engine: @escaping TranscribeEngine = engine(), withModel: Bool = true, hal: CountingHAL? = nil
+            _ engine: @escaping TranscribeEngine = engine(), withModel: Bool = true, hal: CountingHAL? = nil,
+            change: @escaping @Sendable (URL) throws -> Void = { _ in }
         ) async throws -> (SessionWindow, Studio) {
             let package = try await timelinePackage(
                 in: folder.url, tracks: 2, seconds: 3, audio: true, device: hal == nil ? "mic" : "duo")
+            try await Task.detached { try change(package) }.value
             let (model, studio, _, _) = try await openLanes(app, package)
             if let hal { studio.environment = hal.environment }
             let models = folder.url.appending(path: "Models")
@@ -94,7 +97,9 @@ import Testing
             try transcribe(model)
             await until("the engine holds") { entered.value }
             let job = try #require(model.transcribe.job)
-            #expect(model.transcribe.draft == nil && job.request.track == "t2" && job.request.language == .code("es"))
+            #expect(
+                model.transcribe.draft == nil && job.request.tracks.map(\.id) == ["t2"]
+                    && job.request.language == .code("es"))
             #expect(spoken(studio).isEmpty, "the words come at the end")
             hold.open()
             await until("the job ends") { model.transcribe.job == nil }
@@ -146,7 +151,8 @@ import Testing
                 Issue.record("notice \(String(describing: model.transcribe.notice))")
                 return
             }
-            #expect(request.track == "t2" && request.language == .code("es") && request.model == .catalog(.base))
+            #expect(request.tracks.map(\.id) == ["t2"] && request.language == .code("es"))
+            #expect(request.model == .catalog(.base))
 
             studio.transport = .recording(take: 1)
             model.transcribeAgain()

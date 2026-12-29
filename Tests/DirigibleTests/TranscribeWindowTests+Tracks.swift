@@ -1,0 +1,204 @@
+import DirigibleTimeline
+import Foundation
+import Testing
+import os
+
+@testable import DirigibleApp
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+#if DEBUG
+    /// A job over several tracks in the session window (decision 0065 D5, C7, C15): the banner, the requests
+    /// after a take and a model fault, the banner at the end, and the alert.
+    extension TranscribeWindowTests {
+        typealias EngineResults = [Int: Result<[TimedWord], TranscribeError>]
+
+        /// An engine part whose call n gives `results[n]`, else `words`, or nil when the stop flag is set.
+        static func engine(calls: EngineCalls, results: EngineResults = [:], hold: Gate? = nil) -> TranscribeEngine {
+            let words = Self.words
+            return { _, language, count, _, _, stop, _ throws(TranscribeError) in
+                let call = calls.withLock { seen in
+                    seen.append(language)
+                    return seen.count
+                }
+                hold?.waitOnce()
+                if stop.isSet { return nil }
+                let given = try (results[call] ?? .success(words)).get()
+                return Transcription(pieces: [given] + Array(repeating: [], count: max(0, count - 1)), language: "es")
+            }
+        }
+
+        /// t1 plays 0 s to 2 s of the recording f1, t2 plays 1 s to 3 s of it, and t3 has a file of its own.
+        nonisolated static func threeTracks(_ package: URL) throws {
+            var session = try Session(contentsOf: package)
+            try session.removeClips(["c1", "c2"])
+            try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 96_000), on: "t1")
+            try session.place(Clip(id: "c2", file: "f1", start: 0, offset: 48_000, length: 96_000), on: "t2")
+            try writeClip("f2.wav", Array(repeating: 0, count: 144_000), in: package)
+            try session.addFile(AudioFile(id: "f2", path: "f2.wav", layout: .mono, length: 144_000))
+            try session.addTrack("t3", name: "T3", layout: .mono)
+            try session.place(Clip(id: "c3", file: "f2", start: 0, offset: 0, length: 144_000), on: "t3")
+            try session.write(to: package)
+        }
+
+        /// A request on `tracks`, "T1" for t1, with Replace off.
+        static func request(_ tracks: [TrackID], model: WhisperModelChoice = .catalog(.base)) -> TranscribeRequest {
+            TranscribeRequest(
+                tracks: tracks.map { TranscribeRequest.Item(id: $0, name: $0.rawValue.uppercased()) }, replace: false,
+                language: .code("es"), choice: .code("es"), model: model)
+        }
+
+        func jobEnds(_ model: SessionWindow) async {
+            await until("the job ends") { model.transcribe.job == nil }
+        }
+
+        /// C15: the take stops track 2. Transcribe Again runs tracks 2 and 3, also with the words that track 1
+        /// has in the shared part of the recording.
+        @Test(.tags(.goodTest)) func aTakeInTheSecondTrackLeavesTheRestForTranscribeAgain() async throws {
+            let (hal, hold, calls) = (CountingHAL(), Gate(at: 2), EngineCalls(initialState: []))
+            defer { hold.open() }
+            let (model, studio) = try await open(
+                Self.engine(calls: calls, hold: hold), hal: hal, change: Self.threeTracks)
+            model.armed = ["t1"]
+            let window = TakeWindow(model: model, studio: studio, hal: hal, hold: hold, entered: LockedFlag())
+            model.start(Self.request(["t1", "t2", "t3"]))
+            await until("the engine holds in track 2") { hold.isHeld }
+            try await startTake(window, 1)
+            hold.open()
+            await jobEnds(model)
+            try await stopTake(window, 1)
+            try #require(showsStop(window))
+            #expect(!spoken(studio, "t1").isEmpty && spoken(studio, "t2").isEmpty)
+
+            model.transcribeAgain()
+            #expect(model.transcribe.job?.request.tracks.map(\.id) == ["t2", "t3"])
+            await jobEnds(model)
+            #expect(calls.withLock { $0 }.count == 4)
+            #expect(spoken(studio, "t2") == ["uno", "dos", "tres"] && spoken(studio, "t3") == ["uno", "dos", "tres"])
+            #expect(model.alert == nil && model.transcribe.notice == nil)
+            await model.close()
+        }
+
+        /// C15: the name, the number, and the percent of the whole job; a job on one track has no number.
+        @Test func theBannerNamesTheTrackAndItsNumber() throws {
+            let table = try stringsTable("en")
+            func text(_ tracks: [TrackID], _ stage: TranscribeProgress) -> String {
+                TranscribeJobShown(request: Self.request(tracks), stage: stage, since: .now)
+                    .text { table[$0.rawValue] ?? $0.rawValue }
+            }
+            #expect(
+                text(["t1", "t2", "t3"], .transcribe(0.5, track: "t2", number: 2, count: 3))
+                    == "Transcribing T2 (2 of 3)\u{2026} 50 %")
+            #expect(text(["t2"], .transcribe(0.5, track: "t2", number: 1, count: 1)) == "Transcribing T2\u{2026} 50 %")
+        }
+
+        /// C15: track 2 has no words, and track 3 gets an import while track 1 runs. One banner names both.
+        @Test(.tags(.goodTest)) func oneBannerNamesTheTracksWithNoNewWords() async throws {
+            let (hold, calls) = (Gate(), EngineCalls(initialState: []))
+            defer { hold.open() }
+            let (model, studio) = try await open(
+                Self.engine(calls: calls, results: [2: .success([])], hold: hold), change: Self.threeTracks)
+            model.start(Self.request(["t1", "t2", "t3"]))
+            await until("the engine holds in track 1") { hold.isHeld }
+            let file = try TranscriptFile(data: Data(#"{"words":[{"word":"cue","start":0.5,"end":0.6}]}"#.utf8))
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                _ = try session.importTranscript(file, name: "import", track: "t3", at: 0)
+            }
+            hold.open()
+            await jobEnds(model)
+
+            #expect(spoken(studio, "t3") == ["cue"] && calls.withLock { $0 }.count == 2 && model.alert == nil)
+            guard case .result(let result, _, _)? = model.transcribe.notice else {
+                Issue.record("notice \(String(describing: model.transcribe.notice))")
+                return
+            }
+            let table = try stringsTable("en")
+            let lines = result.lines(locale: Locale(identifier: "en")) { table[$0.rawValue] ?? $0.rawValue }
+            #expect(lines == ["No words found on T2.", "Skipped (already has words): T3"])
+            let rows = banners(model)
+            #expect(rows.count == 1 && rows.first?.detail == L10n.sheetTranscribeNoteSkipped.text)
+            await model.close()
+        }
+
+        /// C15: the model file changes before track 2. The picked file runs track 2 only, whose audio has the
+        /// words of track 1.
+        @Test(.tags(.goodTest)) func chooseFileRunsTheTracksThatAreNotDone() async throws {
+            let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
+            let (calls, picks) = (EngineCalls(initialState: []), Picks([]))
+            let window = try await openFile(
+                { try Self.passing($0, ran: ran) }, picks: picks,
+                engine: Self.engine(calls: calls, results: [2: .failure(.modelChanged)]))
+            picks.urls = [window.file]
+            window.model.start(Self.request(["t1", "t2"], model: .file(window.file, passed: nil)))
+            let alert = try await jobAlert(window)
+            let request = try #require(Self.pickRequest(of: alert))
+            #expect(request.tracks.map(\.id) == ["t2"] && calls.withLock { $0 }.count == 2)
+            await press(window, request, picks: picks)
+
+            #expect(calls.withLock { $0 }.count == 3 && spoken(window.studio) == Self.words.map(\.text))
+            #expect(window.model.alert == nil && window.model.transcribe.notice == nil)
+            await window.model.close()
+        }
+
+        nonisolated static let badFile = TranscribeError.audioRead(file: "a.wav", errno: 5)
+        nonisolated static let otherFile = TranscribeError.audioRead(file: "b.wav", errno: 2)
+
+        /// C7: the results of the engine calls, the count of the calls, and the errors of the alert in order.
+        struct Faults: Sendable {
+            let results: EngineResults
+            let calls: Int
+            let errors: [TranscribeError]
+        }
+
+        nonisolated static let faultCases = [
+            Faults(results: [1: .failure(badFile), 2: .failure(otherFile)], calls: 3, errors: [badFile, otherFile]),
+            Faults(
+                results: [1: .failure(badFile), 2: .failure(.engine(code: 7))], calls: 2,
+                errors: [.engine(code: 7), badFile]),
+            Faults(results: [2: .failure(badFile)], calls: 3, errors: [badFile]),
+        ]
+
+        @Test(arguments: Self.faultCases) func oneAlertHasEachError(_ faults: Faults) async throws {
+            let calls = EngineCalls(initialState: [])
+            let (model, _) = try await open(
+                Self.engine(calls: calls, results: faults.results), change: Self.threeTracks)
+            model.start(Self.request(["t1", "t2", "t3"]))
+            await jobEnds(model)
+
+            let errors = faults.errors.map { StudioError.transcription($0) }
+            let alert = try #require(model.alert)
+            if errors.count == 1 {
+                #expect(alert == .error(errors[0]))
+            } else {
+                guard case .transcribeTracks(errors, _) = alert else {
+                    Issue.record("alert \(alert)")
+                    return
+                }
+                let lines = [L10n.alertTranscribeTracks.text] + errors.map { L10n.message(for: $0) }
+                #expect(alert.text == lines.joined(separator: "\n") && alert.pickButton == nil)
+            }
+            #expect(calls.withLock { $0 }.count == faults.calls)
+            await model.close()
+        }
+
+        /// C7, C15: a Cancel in track 2 gives the alert of the file that did not read, or no alert.
+        @Test(arguments: [true, false]) func aCancelKeepsTheErrorOfABadFile(bad: Bool) async throws {
+            let (hold, calls, heard) = (Gate(at: 2), EngineCalls(initialState: []), Heard())
+            defer { hold.open() }
+            let (model, studio) = try await open(
+                Self.engine(calls: calls, results: bad ? [1: .failure(Self.badFile)] : [:], hold: hold),
+                change: Self.threeTracks)
+            model.chrome?.announce = { text, _ in heard.texts.append(text) }
+            model.start(Self.request(["t1", "t2", "t3"]))
+            await until("the engine holds in track 2") { hold.isHeld }
+            model.cancelTranscribe()
+            hold.open()
+            await jobEnds(model)
+
+            #expect(model.alert == (bad ? .error(.transcription(Self.badFile)) : nil))
+            #expect(heard.texts.contains(L10n.transcribeCanceledTracks.text))
+            #expect(spoken(studio, "t1").isEmpty == bad && spoken(studio, "t2").isEmpty)
+            await model.close()
+        }
+    }
+#endif

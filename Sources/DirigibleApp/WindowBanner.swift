@@ -139,10 +139,10 @@ enum WindowBanner: Equatable {
     /// no name. `revision` is the session revision of the edit, which its Undo button undoes.
     case takeSyncBroken(take: Int, from: Frames, rate: Int, agent: String?, revision: Int)
     /// A take started during a transcription job (decision 0065, UI council C-7). Its button runs
-    /// the same job again. The press number makes a new key for each stop.
+    /// the tracks that are not done. The press number makes a new key for each stop.
     case transcriptionStopped(TranscribeRequest, press: Int)
-    /// A transcription job kept no word, so the track is unchanged.
-    case noWordsFound(press: Int)
+    /// The tracks that got no words from a transcription job that ended.
+    case transcriptionResult(TranscribeResult, press: Int)
     /// The muted call tracks and the left out markers of File > Import Session (decision 0075, C16). The
     /// window announces the whole result line itself.
     case sessionImported(String, press: Int)
@@ -213,7 +213,7 @@ enum WindowBanner: Equatable {
         case .syncNoMatch(_, _, _, _, _, let press): "syncNoMatch.\(press)"
         case .takeSyncBroken(let take, _, _, _, _): "takeSyncBroken.\(take)"
         case .transcriptionStopped(_, let press): "transcriptionStopped.\(press)"
-        case .noWordsFound(let press): "noWordsFound.\(press)"
+        case .transcriptionResult(_, let press): "transcriptionResult.\(press)"
         case .sessionImported(_, let press): "sessionImported.\(press)"
         }
     }
@@ -226,7 +226,7 @@ enum WindowBanner: Equatable {
             .syncNoMatch, .syncCut, .stemsClipped, .stemsMixClipped, .stemsStopped, .sessionImported, .leveledOverTime:
             .warning
         case .missingMedia, .unusedFilesFailed, .archiveDamaged: .error
-        case .archived, .archiveSaved, .consentExpired, .noiseUnchanged, .noWordsFound, .stemsDone: .info
+        case .archived, .archiveSaved, .consentExpired, .noiseUnchanged, .transcriptionResult, .stemsDone: .info
         case .syncMoved(let moved, _, _): moved.needsCheck ? .warning : .info
         case .levelReport(let report, _): report.atLimit > 0 || report.unmeasured > 0 ? .warning : .info
         case .soundRepaired(let result, _): result.drop > 0 ? .warning : .info
@@ -282,15 +282,19 @@ enum WindowBanner: Equatable {
         case .syncNoMatch(_, _, let clipName, let trackName, _, _): syncNoMatchText(clip: clipName, track: trackName)
         case .takeSyncBroken(let take, _, _, let agent, _): takeSyncBreakText(take: take, agent: agent)
         case .transcriptionStopped: L10n.transcribeStopped.text
-        case .noWordsFound: L10n.transcribeNoWords.text
+        case .transcriptionResult(let result, _): result.lines()[0]
         case .sessionImported(let text, _): text
         }
     }
 
-    /// The second line of the row: the file names of a missing media banner.
+    /// The second line of the row: the file names of a missing media banner, or the skipped tracks of a
+    /// transcription job that also has tracks with no words.
     var detail: String? {
-        if case .missingMedia(let paths) = self { return paths.joined(separator: ", ") }
-        return nil
+        switch self {
+        case .missingMedia(let paths): paths.joined(separator: ", ")
+        case .transcriptionResult(let result, _): result.lines().dropFirst().first
+        default: nil
+        }
     }
 
     /// What VoiceOver reads: the text, then the detail line.
@@ -309,7 +313,7 @@ enum WindowBanner: Equatable {
             .levelReport, .noiseUnchanged, .soundRepaired, .debleedResult, .leveledOverTime, .voiceMatchRefused,
             .transcriptImported, .archived, .archiveSaved, .archiveDamaged, .unusedFilesFailed, .consentExpired,
             .duckNoSpeech, .duckUnread, .takeSyncBroken,
-            .transcriptionStopped, .noWordsFound, .syncMoved, .syncCut, .syncNoMatch:
+            .transcriptionStopped, .transcriptionResult, .syncMoved, .syncCut, .syncNoMatch:
             .medium
         case .sessionImported: nil
         }

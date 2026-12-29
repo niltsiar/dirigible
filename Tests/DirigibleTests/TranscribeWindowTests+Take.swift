@@ -63,7 +63,7 @@ import Testing
             #expect(showsStop(window) && spoken(window.studio).isEmpty)
 
             window.model.transcribeAgain()
-            #expect(window.model.transcribe.job?.request.track == "t2")
+            #expect(window.model.transcribe.job?.request.tracks.map(\.id) == ["t2"])
             await until("the second job ends") { window.model.transcribe.job == nil }
             #expect(spoken(window.studio) == ["uno", "dos", "tres"] && !showsStop(window))
             await window.model.close()

@@ -115,7 +115,7 @@ struct TranscribeBanner: View {
     var body: some View {
         if let job = model.transcribe.job {
             TimelineView(.periodic(from: .now, by: model.bannerTick)) { _ in
-                let text = job.text + "  " + TakeBanner.elapsed(since: job.since)
+                let text = job.text() + "  " + TakeBanner.elapsed(since: job.since)
                 BannerRow(kind: .info, text: text, detail: job.hintText) {
                     ProgressView(value: job.fraction).frame(width: 160).accessibilityLabel(Text(verbatim: text))
                     Button(L10n.importCancel.key) { model.cancelTranscribe() }.keyboardShortcut(

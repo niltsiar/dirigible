@@ -4,13 +4,25 @@ import SwiftUI
 
 /// What a transcription job needs. The window keeps it for Transcribe Again.
 struct TranscribeRequest: Hashable {
-    let track: TrackID
-    let trackName: String
+    /// A track of the job, with its name at the start.
+    struct Item: Hashable {
+        let id: TrackID
+        let name: String
+    }
+
+    /// In the order of the job.
+    var tracks: [Item]
+    /// False: the job passes over a track that has words of a transcript that is not of `written`.
+    let replace: Bool
     let language: WhisperLanguage
     /// The language choice of the sheet, which the kept file and the model memory follow. It is
     /// `language` unless an English-only file locked the language.
     let choice: WhisperLanguage
-    let model: WhisperModelChoice
+    var model: WhisperModelChoice
+    /// The transcripts of the jobs before a stop or a fault, so their words do not stop a track that is left.
+    var written = JobTranscripts()
+    /// The names of the tracks that finished with no words in those jobs, for the banner at the end.
+    var noWords: [String] = []
 }
 
 /// The values of the Tools > Transcribe Track... sheet (decision 0065, UI council C-2 to C-6).
@@ -161,8 +173,9 @@ struct TranscribeDraft: Equatable {
             model = .file(kept.url, passed: kept.passed)
         case .choose: return nil
         }
+        let name = tracks.first { $0.id == track }?.name ?? track.rawValue
         return TranscribeRequest(
-            track: track, trackName: tracks.first { $0.id == track }?.name ?? track.rawValue, language: language,
+            tracks: [TranscribeRequest.Item(id: track, name: name)], replace: true, language: language,
             choice: choice, model: model)
     }
 

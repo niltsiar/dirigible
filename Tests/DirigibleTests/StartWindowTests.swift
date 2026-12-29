@@ -6,9 +6,9 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// The start window and its triggers (decision 0027), with real windows and real packages. Only
-/// this suite gives the app delegate a default folder, so only it shows start windows. It runs
-/// serialized, because a start window takes the key window, which is a shared resource.
+/// The start window and its triggers (decision 0027), with real windows and real packages. It runs
+/// serialized, because a start window takes the key window, which is a shared resource. Another
+/// suite whose app has a default folder closes with `closeAsQuit()` to show no start window.
 @Suite(.serialized) @MainActor struct StartWindowTests {
     let folder: TemporaryFolder
     /// The preferences of a test that makes its own app. `app` has none.
@@ -53,7 +53,7 @@ import Testing
         let model = try #require(app.start?.model)
         let window = try #require(app.start?.window)
         if focus == .name {
-            await until("the name field has the focus") { nameEditor(in: window) != nil }
+            try await waitForStartNameFocus(in: window)
         } else {
             await model.rowsTask?.value
             await model.scanTask?.value

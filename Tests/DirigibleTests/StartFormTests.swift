@@ -84,3 +84,17 @@ extension StartWindowTests {
     else { return nil }
     return editor
 }
+
+/// Waits until the app gives the name field the focus, then takes the focus again when a field of a parallel
+/// suite has the shared field editor. No await comes between the return and the keys of the caller.
+@MainActor func waitForStartNameFocus(in window: NSWindow) async throws {
+    var hadFocus = false
+    let observation = watchFieldFocus(in: window) { _, _ in hadFocus = true }
+    defer { observation.invalidate() }
+    await until("the name field has the focus") { nameEditor(in: window) != nil || hadFocus }
+    if nameEditor(in: window) == nil {
+        // The name field is the only text field of the start window.
+        window.makeFirstResponder(window.contentView.flatMap(firstEditableField))
+    }
+    try #require(nameEditor(in: window) != nil, "the name field takes the focus again")
+}

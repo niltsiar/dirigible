@@ -73,6 +73,15 @@ extension SessionWindow {
     }
 }
 
+extension AppDelegate {
+    /// Closes each session window as a quit does. With a default folder, the last close of a running app
+    /// shows a start window, and that window takes the field editor from the tests of other suites.
+    func closeAsQuit() async {
+        beginQuit()
+        for window in windows.values { await window.close() }
+    }
+}
+
 /// A key event from `CGEvent`: its key code matches a menu item as a real key does (probe E4).
 /// Backspace is 51, Return 36, Left 123, Right 124, Page Down 121.
 func cgKey(_ code: UInt16, _ flags: CGEventFlags = []) throws -> NSEvent {
@@ -126,6 +135,23 @@ func cgKey(_ code: UInt16, _ flags: CGEventFlags = []) throws -> NSEvent {
     let field = try #require(found)
     #expect(window.makeFirstResponder(field))
     return try #require(window.fieldEditor(false, for: field) as? NSTextView)
+}
+
+/// Calls `body` just before each first responder change of `window` that comes while a text field has the
+/// field editor. All windows of the test process share one SwiftUI field editor, and a field of a parallel
+/// suite can take it between two polls, so a wait for a focus also reads what `body` saw.
+@MainActor func watchFieldFocus(
+    in window: NSWindow, _ body: @escaping @MainActor (NSTextView, NSTextField) -> Void
+) -> NSKeyValueObservation {
+    window.observe(\.firstResponder, options: [.prior]) { window, change in
+        MainActor.assumeIsolated {
+            if change.isPrior, let editor = window.firstResponder as? NSTextView,
+                let field = editor.delegate as? NSTextField
+            {
+                body(editor, field)
+            }
+        }
+    }
 }
 
 @MainActor func firstEditableField(in view: NSView) -> NSTextField? {

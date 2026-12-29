@@ -29,8 +29,7 @@ extension SaveTemplateTests {
         #expect(model.alert == .templateOpen("Show"), "a window with the key and no lock keeps Replace off")
         #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty, "nothing went to the Trash")
         #expect(FileManager.default.contents(atPath: old.appending(path: "session.xml").path) == unreadable)
-        await model.close()
-        await holder.close()
+        await app.closeAsQuit()
     }
 
     /// A save that stops after Replace keeps the old template, and nothing goes to the Trash.
@@ -55,7 +54,7 @@ extension SaveTemplateTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty, "nothing went to the Trash")
         #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
         #expect(model.alert == nil, "Cancel shows no alert")
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// The claim rename fails too: the new template stays in its folder, and the alert names the Trash and the
@@ -73,7 +72,7 @@ extension SaveTemplateTests {
 
         guard case .templateNewKept(let name, let path) = model.alert else {
             Issue.record("the alert is \(String(describing: model.alert))")
-            return await model.close()
+            return await app.closeAsQuit()
         }
         let kept = URL(filePath: path)
         defer { try? FileManager.default.removeItem(at: kept.deletingLastPathComponent()) }
@@ -82,7 +81,7 @@ extension SaveTemplateTests {
         #expect(try Session(contentsOf: kept).tracks.map(\.id.rawValue) == ["t1", "t2", "t3"], "the new one stays")
         #expect(try Session(contentsOf: trash.appending(path: "Show.dirigible")).tracks.map(\.id.rawValue) == ["t1"])
         #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == [], "no claim stays")
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// The Trash move and the swap back fail: the new template is at the name, and the alert gives the path of
@@ -108,13 +107,13 @@ extension SaveTemplateTests {
 
         guard case .templateOldKept(let name, let path) = model.alert else {
             Issue.record("the alert is \(String(describing: model.alert))")
-            return await model.close()
+            return await app.closeAsQuit()
         }
         let kept = URL(filePath: path)
         defer { try? FileManager.default.removeItem(at: kept.deletingLastPathComponent()) }
         #expect(name == "Show")
         #expect(try templateTracks("Show") == ["t1", "t2", "t3"], "the name holds the new template")
         #expect(try Session(contentsOf: kept).tracks.map(\.id.rawValue) == ["t1"], "the old one stays")
-        await model.close()
+        await app.closeAsQuit()
     }
 }

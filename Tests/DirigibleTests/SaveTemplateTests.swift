@@ -82,7 +82,7 @@ import os
             try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"],
             "no staging folder or lock file")
         #expect(model.alert == nil)
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// T10: a name that 0027 refuses, or over `templateNameLimit` in the bytes of the URL component, turns Save
@@ -150,7 +150,7 @@ import os
         #expect(panels.replaceAsked == ["Show"], "the alert is for the existing name")
         let alert = templateReplaceAlert(name: "Show")
         #expect(alert.messageText == L10n.templateReplaceTitle.format("Show"))
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// T17: no button takes Return, Esc runs Cancel, and Replace is the destructive button.
@@ -176,7 +176,7 @@ import os
         #expect(try templateTracks("Show") == ["t1"])
         #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty, "nothing went to the Trash")
         #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// T17: Replace moves the old package to the Trash, and the name holds the new one.
@@ -194,7 +194,7 @@ import os
             try Session(contentsOf: trash.appending(path: "Show.dirigible")).tracks.map(\.id.rawValue) == ["t1"],
             "the Trash holds the old content")
         #expect(try templateTracks("Show") == ["t1", "t2", "t3"], "the name holds the new package")
-        await model.close()
+        await app.closeAsQuit()
     }
 
     /// T17: a failed move saves nothing, and the old template stays.
@@ -211,7 +211,7 @@ import os
         #expect(try Data(contentsOf: old.appending(path: "session.xml")) == before, "the old template stays")
         #expect(model.alert == .templateTrash("Show"), "the window shows the error")
         #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
-        await model.close()
+        await app.closeAsQuit()
     }
 
     // MARK: T12 and T7
@@ -235,6 +235,6 @@ import os
 
         #expect(model.alert == .error(.templateYielded), "a take stop shows its alert")
         #expect(!FileManager.default.fileExists(atPath: templates.appending(path: "Show.dirigible").path))
-        await model.close()
+        await app.closeAsQuit()
     }
 }

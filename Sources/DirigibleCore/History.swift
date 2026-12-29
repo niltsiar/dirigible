@@ -24,6 +24,8 @@ public struct History: Hashable, Sendable {
     public private(set) var session: Session
     private var undoStack: [Entry] = []
     private var redoStack: [Entry] = []
+    /// The count of undo entries that no undo removes (`holdUndo`).
+    private var floor = 0
     /// One more for each recorded edit, undo, and redo, so a reader can tell that the session
     /// changed since a moment (the export report banner).
     public private(set) var revision = 0
@@ -32,14 +34,17 @@ public struct History: Hashable, Sendable {
         self.session = session
     }
 
-    public var canUndo: Bool { !undoStack.isEmpty }
+    /// The entry that `undo` reverts, or nil at the floor.
+    private var last: Entry? { undoStack.count > floor ? undoStack.last : nil }
+
+    public var canUndo: Bool { last != nil }
     public var canRedo: Bool { !redoStack.isEmpty }
     /// The agent of the change that `undo` reverts, or nil for a user change or no entry.
-    public var undoAgent: AgentName? { undoStack.last?.agent }
+    public var undoAgent: AgentName? { last?.agent }
     /// The agent of the change that `redo` makes again, or nil for a user change or no entry.
     public var redoAgent: AgentName? { redoStack.last?.agent }
     /// The name of the change that `undo` reverts, or nil.
-    public var undoName: Name? { undoStack.last?.name }
+    public var undoName: Name? { last?.name }
     /// The name of the change that `redo` makes again, or nil.
     public var redoName: Name? { redoStack.last?.name }
 
@@ -93,9 +98,9 @@ public struct History: Hashable, Sendable {
 
     /// Runs `body` as a part of the last recorded edit, with no new entry: the reset of a fader
     /// double-click joins the edit of its first click. When the result equals the state before
-    /// that edit, its entry goes. With no entry, it is `edit`. The entry keeps its agent.
+    /// that edit, its entry goes. With no entry over the floor, it is `edit`. The entry keeps its agent.
     public mutating func amend<Failure: Error>(_ body: (inout Session) throws(Failure) -> Void) throws(Failure) {
-        guard let before = undoStack.last?.session else { return try edit(body) }
+        guard let before = last?.session else { return try edit(body) }
         var copy = session
         try body(&copy)
         // As in `edit`, a change of only the recording or the archive state is no change of the entry.
@@ -118,13 +123,17 @@ public struct History: Hashable, Sendable {
     /// Throws `.trackInRecording` and changes nothing if the entry removes a track that the
     /// current recording arms, or changes its route or layout (decision 0012).
     public mutating func undo() throws(SessionError) {
-        guard let entry = undoStack.last else { return }
+        guard let entry = last else { return }
         let restored = try session.reverted(to: entry.session)
         undoStack.removeLast()
         redoStack.append(Entry(session: session, agent: entry.agent, name: entry.name))
         session = restored
         revision += 1
     }
+
+    /// With `on`, no undo removes an entry of now, so `canUndo` is false until a later edit. Else each
+    /// entry can go again. A transcription job holds the entries of its finished tracks (decision 0065 D5).
+    public mutating func holdUndo(_ on: Bool) { floor = on ? undoStack.count : 0 }
 
     public mutating func redo() throws(SessionError) {
         guard let entry = redoStack.last else { return }

@@ -154,7 +154,8 @@ extension SessionWindow {
         transcribe.task = Task { [weak self] in
             do throws(StudioError) {
                 let outcome = try await studio.transcribe(
-                    tracks: [request.track], language: request.language, model: request.model, download: download
+                    tracks: [request.track], replace: true, language: request.language, model: request.model,
+                    download: download
                 ) { [weak self] stage in
                     self?.transcribe.job?.stage = stage
                     if case .download = stage { self?.waitForHint() }
@@ -164,7 +165,8 @@ extension SessionWindow {
                     }
                 }
                 if let end = outcome.end { throw end }
-                if outcome.done.contains(where: { $0.id == nil }) {
+                // A track with no clip has no words too.
+                if !outcome.skipped.isEmpty || outcome.done.contains(where: { $0.id == nil }) {
                     self?.notify(in: studio) { .noWords(revision: $0, press: $1) }
                 }
             } catch .transcriptionYielded {

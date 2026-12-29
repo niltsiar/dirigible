@@ -26,24 +26,30 @@ import Testing
             }
         }
 
-        /// An engine part that gives its words also after a stop, so only the end turn can drop them.
-        static func engine(gate: Gate? = nil, record: EngineRecord = EngineRecord()) -> TranscribeEngine {
+        /// An engine part that gives its words also after a stop, so only the end turn can drop them. Its
+        /// second call gives `second`.
+        static func engine(
+            gate: Gate? = nil, record: EngineRecord = EngineRecord(),
+            second: Result<[TimedWord], TranscribeError> = .success(words)
+        ) -> TranscribeEngine {
             let words = Self.words
             return { _, _, _, _, read, _, _ throws(TranscribeError) in
                 record.add(qos: qos_class_self(), samples: try read(0).count)
                 gate?.waitOnce()
-                return Transcription(pieces: [words], language: "es")
+                let given = record.calls == 2 ? second : .success(words)
+                return Transcription(pieces: [try given.get()], language: "es")
             }
         }
 
-        /// Runs one job on `t1`, `t2`, and `t3` and gives its outcome.
-        static func job(_ studio: Studio, model: WhisperModelChoice = .catalog(.base))
-            -> Task<Result<TranscribeOutcome, StudioError>, Never>
-        {
+        /// Runs one job on `tracks` with Replace off and gives its outcome.
+        static func job(
+            _ studio: Studio, _ tracks: [TrackID] = ["t1", "t2", "t3"], model: WhisperModelChoice = .catalog(.base)
+        ) -> Task<Result<TranscribeOutcome, StudioError>, Never> {
             Task {
                 do throws(StudioError) {
                     return .success(
-                        try await studio.transcribe(tracks: ["t1", "t2", "t3"], language: .code("es"), model: model))
+                        try await studio.transcribe(
+                            tracks: tracks, replace: false, language: .code("es"), model: model))
                 } catch {
                     return .failure(error)
                 }

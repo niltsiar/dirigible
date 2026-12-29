@@ -10,13 +10,18 @@ func liveTranscribe(
 ) async -> AgentReply {
     do throws(StudioError) {
         let outcome = try await studio.transcribe(
-            tracks: [work.track], language: work.language, model: work.model, name: work.name, agent: call.agent
+            tracks: [work.track], replace: true, language: work.language, model: work.model, name: work.name,
+            agent: call.agent
         ) { stage in report(toolFraction(stage)) }
         if let end = outcome.end { throw end }
-        let lines = outcome.done.flatMap { done in
+        var lines = outcome.done.flatMap { done in
             TranscribeWork.lines(
                 id: done.id, kept: done.kept, skipped: done.skipped, untimed: done.untimed, dropped: done.dropped,
                 modelFile: done.modelFile)
+        }
+        // A track with no clip has no report. Its text is that of a track with no words.
+        lines += outcome.skipped.flatMap { _ in
+            TranscribeWork.lines(id: nil, kept: 0, skipped: 0, untimed: 0, dropped: [], modelFile: nil)
         }
         return .result(text: lines.joined(separator: "\n"), isError: false)
     } catch .transcriptionYielded {

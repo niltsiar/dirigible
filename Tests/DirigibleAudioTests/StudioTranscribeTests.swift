@@ -24,7 +24,7 @@ import os
             progress: @escaping @MainActor @Sendable (TranscribeProgress) -> Void = { _ in }
         ) async throws(StudioError) -> TranscribeReport {
             let outcome = try await transcribe(
-                tracks: [id], language: language, model: model, agent: agent, progress: progress)
+                tracks: [id], replace: true, language: language, model: model, agent: agent, progress: progress)
             if let end = outcome.end { throw end }
             return outcome.done[0]
         }

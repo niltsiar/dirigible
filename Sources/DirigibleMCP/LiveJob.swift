@@ -81,6 +81,8 @@ func liveJob(_ call: AgentCall, target: AgentTarget, report: @escaping @Sendable
         return await liveTranscribe(work, studio: studio, call: call, report: report)
     case .stems(let work):
         return await liveStems(work, target: target, path: call.path, report: report)
+    case .episodeTag(let work):
+        return await liveEpisodeTag(work, target: target, path: call.path)
     // `AgentServer` sends only long work here.
     case .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .revert, .episode, .marker,
         .episodeInfo, .prune, .archive, .record, .transport, .words,
@@ -344,9 +346,10 @@ private let noClip = "No clip was added."
 let noTrack = "No track was added."
 private let noChange = "No clip changed."
 
-/// The busy cause of an export that `Studio.export` refuses: a running export or a take that is
-/// not finalized.
+/// The busy cause of an export that `Studio.export` refuses: a running export, a tag write, or a take
+/// that is not finalized.
 @MainActor
 func exportBusy(_ studio: Studio) -> AgentBusy? {
-    studio.exportProgress != nil ? .export : studio.pendingTake != nil ? .pendingTake : nil
+    if studio.writesTags { return .task }
+    return studio.exportProgress != nil ? .export : studio.pendingTake != nil ? .pendingTake : nil
 }

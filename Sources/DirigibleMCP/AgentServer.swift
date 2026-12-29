@@ -34,7 +34,7 @@ package struct AgentTarget {
 
 /// Why the app refuses a live agent edit (C4). The CLI keeps the text of `StudioError.busy`.
 package enum AgentBusy: Sendable {
-    /// The studio is not idle: a take, an import, a level, or the settle of a close.
+    /// The studio is not idle: a take, an import, a level, a tag write, or the settle of a close.
     case task
     case drag
     case closing
@@ -52,7 +52,7 @@ package enum AgentBusy: Sendable {
         let later = "Try again later."
         let (cause, step) =
             switch self {
-            case .task: ("a take, an import, a level, or a close runs", later)
+            case .task: ("a take, an import, a level, a tag write, or a close runs", later)
             case .drag: ("a drag runs in its window", later)
             case .closing: ("its window closes", later)
             case .quit: ("Dirigible quits", later)

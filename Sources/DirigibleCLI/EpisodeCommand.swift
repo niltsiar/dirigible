@@ -7,7 +7,7 @@ import Foundation
 struct EpisodeCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "episode", abstract: "Set and show the episode metadata of the MP3 and M4A exports.",
-        subcommands: [SetEpisode.self, Show.self])
+        subcommands: [SetEpisode.self, Show.self, Tag.self])
 
     struct SetEpisode: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -79,6 +79,43 @@ struct EpisodeCommand: ParsableCommand {
 
         func run() throws {
             print(try EpisodeView(try readPackage(package).episode).json(pretty: true))
+        }
+    }
+
+    struct Tag: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Write the episode fields to the tags of an MP3 file that exists.",
+            discussion: """
+                The audio and the session do not change. A field with no value keeps the tag of the file. A file \
+                with no encoder tag gets Dirigible, and a file with one keeps it.
+                """)
+        @OptionGroup var package: PackageArgument
+        @Argument(help: "The MP3 file. The command replaces it.") var mp3: String
+        @Option(help: "The title for this file, not the episode title.") var title: String?
+        @Option(help: "The track number for this file, from 1 to \(EpisodeNumber.maximum), not the episode number.")
+        var trackNumber: Int?
+
+        func run() throws {
+            let work: EpisodeTagWork
+            do throws(ToolError) {
+                work = try EpisodeTagWork(path: mp3, title: title, trackNumber: trackNumber, spelling: .cli)
+            } catch {
+                throw ValidationError(error.message)
+            }
+            let session = try readPackage(package)
+            let interrupt = cancelOnInterrupt()
+            defer { interrupt.source.cancel() }
+            do throws(EpisodeTagFailure) {
+                warn(try work.run(session, package: package.url, isCancelled: interrupt.isCancelled))
+            } catch {
+                switch error {
+                case .usage(let message): throw ValidationError(message)
+                case .refused(let message): throw fail(message, code: editRefused)
+                case .fault(let message): throw fail(message, code: packageError)
+                // Control-C: the exit status of the default action, with no message.
+                case .cancelled: throw ExitCode(128 + SIGINT)
+                }
+            }
         }
     }
 }

@@ -108,11 +108,11 @@ extension SessionWindow {
                 revision: revision, faulty: !result.faults.isEmpty)
             stemsShown = shown
             if let text = shown.doneText { chrome?.announce(text, .medium) }
-            if !result.faults.isEmpty { alert = .exported(paths(of: result.faults, in: session), nil) }
+            if !result.faults.isEmpty { exportAlert = .exported(paths(of: result.faults, in: session), nil) }
         } catch .exportStems(.stopped(.cancelled)) {
             stemsShown = StemsShown(outcome: .stopped, revision: revision)
         } catch {
-            alert = .error(error)
+            exportAlert = .error(error)
         }
     }
 }

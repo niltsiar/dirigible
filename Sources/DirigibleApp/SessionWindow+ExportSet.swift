@@ -116,7 +116,7 @@ extension SessionWindow {
             exportSet = ExportSetShown(
                 files: stop.written.map(\.url), count: count, loudness: [], old: [], revision: revision)
         } catch {
-            alert = .error(error)
+            exportAlert = .error(error)
         }
     }
 
@@ -139,7 +139,7 @@ extension SessionWindow {
                 faulty: !faulty.isEmpty, warnings: warnings, dropped: result.dropped, revision: revision))
         guard !faulty.isEmpty else { return }
         let faults = faulty.reduce(into: [FileID: MediaFault]()) { $0.merge($1.result.faults) { first, _ in first } }
-        alert = .exportedSet(media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
+        exportAlert = .exportedSet(media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
     }
 }
 
@@ -195,13 +195,14 @@ extension SessionWindow {
             let faults = faulty.reduce(into: [FileID: MediaFault]()) {
                 $0.merge($1.result.faults) { first, _ in first }
             }
-            alert = .exportedSet(media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
+            exportAlert = .exportedSet(
+                media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
         } catch .exportPresets(.stopped(let stop)) where stop.error == .cancelled {
             exportSet = ExportSetShown(
                 files: stop.written.map(\.url), count: stop.written.count + stop.remaining.count, loudness: [],
                 old: [], revision: revision)
         } catch {
-            alert = .error(error)
+            exportAlert = .error(error)
         }
     }
 }

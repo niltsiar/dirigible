@@ -293,14 +293,14 @@ extension SessionWindow {
     /// commits; a refused draft holds until the user corrects it or presses Esc. Then the pane
     /// shows the Episode tab, the focus goes back to the field, and a draft that was refused
     /// before beeps (`commitEpisode` beeps for a new refusal). Another field, the Clip tab, Hide
-    /// Inspector, Close, and Quit call it, and stop when it gives true. A disabled pane (a take
-    /// or a blocking run) cannot take a correction, so there the refused draft goes and nothing
-    /// stops: Stop and Close and Stop and Quit always go on.
+    /// Inspector, Archive Session, Close, and Quit call it, and stop when it gives true. A pane that
+    /// takes no text (a take, a blocking run, or an archived session) cannot take a correction, so
+    /// there the refused draft goes and nothing stops: Stop and Close and Stop and Quit always go on.
     func holdsRefusedEpisode() -> Bool {
         let wasRefused = episodeDraft?.refused == true
         commitEpisode()
         guard let draft = episodeDraft, draft.refused else { return false }
-        guard canEdit else {
+        guard canType else {
             episodeDraft = nil
             return false
         }

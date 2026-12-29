@@ -241,13 +241,13 @@ extension SessionWindow {
     }
 
     /// The rule of `holdsRefusedEpisode()` for a refused marker draft: the pane shows the marker of the
-    /// draft with the focus in the field. Close and Quit call it; a tab change and Hide Inspector drop
-    /// the draft.
+    /// draft with the focus in the field. Archive Session, Close, and Quit call it; a tab change and Hide
+    /// Inspector drop the draft.
     func holdsRefusedMarker() -> Bool {
         let wasRefused = markerDraft?.refused == true
         commitMarker()
         guard let draft = markerDraft, draft.refused else { return false }
-        guard canEdit else {
+        guard canType else {
             markerDraft = nil
             return false
         }

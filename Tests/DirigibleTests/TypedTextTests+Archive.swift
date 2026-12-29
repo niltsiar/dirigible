@@ -68,6 +68,71 @@ extension TypedTextTests {
         await model.close()
     }
 
+    enum RefusedText: CaseIterable { case number, link }
+
+    /// Types a text that its field refuses, and ends the edit.
+    func refuse(_ text: RefusedText, _ model: SessionWindow) {
+        if !model.showsInspector { model.toggleInspector() }
+        switch text {
+        case .number:
+            model.selectInspectorTab(.episode)
+            model.typeEpisode("0", in: .number)
+            model.commitEpisode()
+        case .link:
+            model.timeline.marker = "h1"
+            model.selectInspectorTab(.marker)
+            model.typeMarker("nope", in: .url, of: "h1")
+            model.commitMarker()
+        }
+    }
+
+    func isRefused(_ text: RefusedText, _ model: SessionWindow) -> Bool {
+        switch text {
+        case .number: model.episodeDraft?.text == "0" && model.episodeDraft?.refused == true
+        case .link: model.markerDraft?.text == "nope" && model.markerDraft?.refused == true
+        }
+    }
+
+    @Test(arguments: RefusedText.allCases) func aRefusedTextStopsAnArchive(_ text: RefusedText) async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        refuse(text, model)
+        model.inspectorTab = .clip
+        var ended = false
+        let archiving = Task {
+            await model.confirmArchive(studio)
+            ended = true
+        }
+
+        await until("the command stops or asks") { ended || window.attachedSheet != nil }
+
+        #expect(window.attachedSheet == nil, "the archive question shows")
+        #expect(model.inspectorTab == (text == .number ? .episode : .marker), "the pane does not show the field")
+        #expect(isRefused(text, model) && !studio.isArchived)
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        await archiving.value
+        (model.episodeDraft, model.markerDraft) = (nil, nil)
+        await model.close()
+    }
+
+    /// The text comes while the question shows, after the check of the command.
+    @Test(arguments: RefusedText.allCases)
+    func aRefusedTextDoesNotStopACloseAfterAnArchive(_ text: RefusedText) async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        let archiving = Task { await model.confirmArchive(studio) }
+        await until("the archive question shows") { window.attachedSheet != nil }
+        refuse(text, model)
+        try await ArchiveWindowTests().confirm(in: window)
+        await archiving.value
+        try #require(studio.isArchived && isRefused(text, model), "no archive with a refused text")
+
+        await model.close()
+
+        #expect(app.windows.isEmpty, "the refused text of a field that is off holds the close")
+        #expect(model.episodeDraft == nil && model.markerDraft == nil)
+    }
+
     @Test func aFavoriteRenameNeedsNoUnarchive() async throws {
         let (app, _) = try await favoritesApp()
         let (model, studio, window) = try await open(in: app)

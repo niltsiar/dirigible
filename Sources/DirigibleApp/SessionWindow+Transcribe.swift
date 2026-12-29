@@ -153,8 +153,8 @@ extension SessionWindow {
         transcribe.download = download
         transcribe.task = Task { [weak self] in
             do throws(StudioError) {
-                let report = try await studio.transcribe(
-                    track: request.track, language: request.language, model: request.model, download: download
+                let outcome = try await studio.transcribe(
+                    tracks: [request.track], language: request.language, model: request.model, download: download
                 ) { [weak self] stage in
                     self?.transcribe.job?.stage = stage
                     if case .download = stage { self?.waitForHint() }
@@ -163,7 +163,10 @@ extension SessionWindow {
                         self?.keepModelFile(url, record, for: request.choice)
                     }
                 }
-                if report.id == nil { self?.notify(in: studio) { .noWords(revision: $0, press: $1) } }
+                if let end = outcome.end { throw end }
+                if outcome.done.contains(where: { $0.id == nil }) {
+                    self?.notify(in: studio) { .noWords(revision: $0, press: $1) }
+                }
             } catch .transcriptionYielded {
                 self?.notify(in: studio) { .stopped(request, revision: $0, press: $1) }
             } catch .transcriptionCancelled {

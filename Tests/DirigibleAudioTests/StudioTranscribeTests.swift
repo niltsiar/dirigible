@@ -17,6 +17,19 @@ import os
         var samples: [Int] { lock.withLock { seen.map(\.samples) } }
     }
 
+    extension Studio {
+        /// A job on the one track `id`, as the window and the tool run it: its report, or its `end` as a throw.
+        func transcribe(
+            track id: TrackID, language: WhisperLanguage, model: WhisperModelChoice, agent: AgentName? = nil,
+            progress: @escaping @MainActor @Sendable (TranscribeProgress) -> Void = { _ in }
+        ) async throws(StudioError) -> TranscribeReport {
+            let outcome = try await transcribe(
+                tracks: [id], language: language, model: model, agent: agent, progress: progress)
+            if let end = outcome.end { throw end }
+            return outcome.done[0]
+        }
+    }
+
     /// `Studio.transcribe` (decision 0065 D5): the words anchor to the files, so edits during the job
     /// keep their place (C8); one undo entry (C9).
     @MainActor

@@ -11,7 +11,7 @@ func liveTranscribe(
 ) async -> AgentReply {
     let plan = TranscribePlan(studio.session, replace: work.replace)
     let (tracks, replacing): ([TrackID], Set<TrackID>) =
-        work.track.map { ([$0], [$0]) } ?? (plan.tracks, plan.replacing)
+        if let track = work.track { ([track], [track]) } else { (plan.tracks, plan.replacing) }
     let outcome: TranscribeOutcome
     do throws(StudioError) {
         outcome = try await studio.transcribe(

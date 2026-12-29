@@ -113,14 +113,14 @@ struct ID3FileTagTests {
     /// Each frame that a full episode replaces, and a near frame that stays.
     @Test func theFramesThatGo() throws {
         let language = Array("eng".utf8)
-        func picture(_ type: UInt8) -> Raw {
-            Raw(id: "APIC", body: [0] + Self.text("image/png", 0) + [type] + Self.text("cover", 0) + [9, 9])
+        func picture(_ type: UInt8, _ description: String = "cover") -> Raw {
+            Raw(id: "APIC", body: [0] + Self.text("image/png", 0) + [type] + Self.text(description, 0) + [9, 9])
         }
         let gone: [Raw] = [
             Raw(id: "COMM", body: [0] + language + [0] + Array("old".utf8)),
             Raw(id: "WXXX", body: [0, 0] + Array("https://example.com/old".utf8)),
             Raw(id: "TXXX", body: [0] + Self.text("ITUNESADVISORY", 0) + Array("2".utf8)),
-            picture(3),
+            picture(3), picture(0, ""),
             Self.latin("TIT2", "Old"), Self.latin("TIT2", "Older"),
             Self.latin("TYER", "2020"), Self.latin("TDAT", "0101"), Self.latin("TIME", "1200"),
             Self.latin("TRDA", "Jan 1"), Self.latin("TDRC", "2020"),
@@ -129,7 +129,7 @@ struct ID3FileTagTests {
             Raw(id: "COMM", body: [0] + language + Self.text("other", 0) + Array("old".utf8)),
             Raw(id: "WXXX", body: [0] + Self.text("other", 0) + Array("https://example.com/old".utf8)),
             Raw(id: "TXXX", body: [0] + Self.text("other", 0) + Array("2".utf8)),
-            picture(4),
+            picture(4), picture(0),
             // Compressed, so its description is not readable.
             Raw(id: "COMM", body: [0] + language + [0] + Array("old".utf8), flags: [0, 0x80]),
         ]
@@ -138,7 +138,7 @@ struct ID3FileTagTests {
 
         for frame in gone { #expect(!frames.contains(frame), "\(frame.id) stays") }
         #expect(Array(frames.suffix(kept.count)) == kept)
-        #expect(frames.filter { $0.id == "TIT2" }.count == 1 && frames.filter { $0.id == "APIC" }.count == 2)
+        #expect(frames.filter { $0.id == "TIT2" }.count == 1 && frames.filter { $0.id == "APIC" }.count == 3)
     }
 
     @Test func aFieldWithNoValueKeepsTheTagOfTheFile() throws {
@@ -187,11 +187,12 @@ struct ID3FileTagTests {
                     stored("TXXX", [encoding] + Self.text(advisory, encoding) + value),
                 ]
             }
-            func picture(_ type: UInt8) -> Raw {
-                stored("APIC", [encoding] + Self.text("image/png", 0) + [type] + Self.text("cover", encoding) + [0xFF])
+            func picture(_ type: UInt8, _ description: String) -> Raw {
+                let head = [encoding] + Self.text("image/png", 0) + [type]
+                return stored("APIC", head + Self.text(description, encoding) + [0xFF])
             }
-            let gone = described("", "ITUNESADVISORY") + [picture(3)]
-            let kept = described("other", "other") + [picture(4)]
+            let gone = described("", "ITUNESADVISORY") + [picture(3, "cover"), picture(0, "")]
+            let kept = described("other", "other") + [picture(4, ""), picture(0, "cover")]
 
             let frames = try Self.merge(
                 gone + kept, with: try Self.fullEpisode(), artwork: Self.artwork, version: 4)

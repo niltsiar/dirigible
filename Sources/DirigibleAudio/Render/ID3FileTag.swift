@@ -80,9 +80,13 @@ struct ID3FileTag: Hashable, Sendable {
             default: return false
             }
         case "APIC":
-            guard ids.contains(frame.id), let content = frame.content(version) else { return false }
-            // The MIME type is ISO-8859-1 text. Picture type 3 is the front cover.
-            return id3Text(content.dropFirst(), encoding: 0)?.rest.first == 3
+            // The MIME type is ISO-8859-1 text, then the picture type and the description.
+            guard ids.contains(frame.id), let content = frame.content(version), let encoding = content.first,
+                let rest = id3Text(content.dropFirst(), encoding: 0)?.rest
+            else { return false }
+            // Type 3 is the front cover. Some apps write the cover as type 0 (other) with no description.
+            return rest.first == 3
+                || rest.first == 0 && id3Text(rest.dropFirst(), encoding: encoding)?.text == ""
         default: return ids.contains(frame.id)
         }
     }

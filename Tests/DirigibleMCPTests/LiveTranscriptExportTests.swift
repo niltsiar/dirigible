@@ -58,7 +58,7 @@ struct LiveTranscriptExportTests {
         let studio = try await LiveTakeMapTests.takePackage().open()
         let out = studio.url.deletingLastPathComponent().appending(path: "out.srt")
         let call = AgentCall(
-            path: studio.url.path, tool: "transcript_export", identity: studio.url,
+            path: studio.url.path, tool: "transcript_export", identity: studio.url, package: studio.identity,
             work: .transcriptExport(
                 try TranscriptExportWork(out: out.path, transcript: nil, eachWord: false, replace: false)),
             agent: AgentName(title: "Agent", clientName: nil), connection: AgentConnection(serial: 0))

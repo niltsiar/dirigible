@@ -5,7 +5,7 @@ import DirigibleAudio
 func stopMessage(_ stop: ExportStop?, noun: String, nothing: String = "No file was written.") -> String {
     switch stop {
     case .user: "The user cancelled the \(noun) in Dirigible. \(nothing)"
-    case .take: "A take started in Dirigible, so the \(noun) stopped. \(nothing)"
+    case .take: "Dirigible stopped the \(noun) for a take. \(nothing)"
     case .close, nil: "The session window closed, so the \(noun) stopped. \(nothing)"
     }
 }

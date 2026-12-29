@@ -14,7 +14,7 @@ struct StemsLiveTests {
     let package: LivePackage
     var out: URL { package.folder.appending(path: "Stems") }
     var arguments: [String: String] { ["package": package.path, "out": out.path] }
-    let stopText = "A take started in Dirigible, so the stem export stopped. No stem was written."
+    let stopText = "Dirigible stopped the stem export for a take. No stem was written."
 
     init() throws {
         package = try LivePackage()

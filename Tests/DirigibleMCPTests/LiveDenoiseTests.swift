@@ -74,7 +74,7 @@ struct LiveDenoiseTests {
     /// clip changed and no new WAV, and the agent gets the text of its cause.
     @Test(arguments: [
         (ExportStop.user, "The user cancelled the noise reduction in Dirigible. No clip changed."),
-        (.take, "A take started in Dirigible, so the noise reduction stopped. No clip changed."),
+        (.take, "Dirigible stopped the noise reduction for a take. No clip changed."),
     ])
     func aStopEndsTheRender(stop: ExportStop, text: String) async throws {
         let hold = Gate(at: 2)

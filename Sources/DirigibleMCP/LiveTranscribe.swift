@@ -17,7 +17,7 @@ func liveTranscribe(
             modelFile: done.modelFile)
         return .result(text: lines.joined(separator: "\n"), isError: false)
     } catch .transcriptionYielded {
-        return .result(text: "Dirigible started a take, so the transcription stopped. \(noWords)", isError: true)
+        return .result(text: "Dirigible stopped the transcription for a take. \(noWords)", isError: true)
     } catch .transcriptionCancelled {
         // A cancel of the call task: the bridge closed, or `AgentServer` gives the server stop text.
         let text =

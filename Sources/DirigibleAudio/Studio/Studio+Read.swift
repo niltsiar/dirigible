@@ -3,8 +3,8 @@ import Foundation
 import os
 
 /// The flags of one running agent read (decision 0062). A cancel of the caller sets `cancelled`;
-/// a take start or the close of the window sets `end`, the first cause, and then `cancelled`. The
-/// read sets `observed` when it sees `cancelled` at a block, so a read that completed before the
+/// a take start or the close of the window sets `end` and then `cancelled`. The first stop is the
+/// cause, so `end` stays nil after a cancel. The read sets `observed` when it sees `cancelled` at a block, so a read that completed before the
 /// end keeps its result. A transcription job (decision 0065 D5) is a read run too: `stop` is the
 /// flag that the abort callback of whisper.cpp reads, and each stop source sets it with `cancelled`.
 /// A read of a model file (decision 0065 D8) is not `joined`: its `open` or `pread` can block in the
@@ -84,7 +84,7 @@ extension Studio {
     /// Ends each running read of this studio at its next block, for a take start or `settle()`.
     func endReads(_ end: ReadRun.End) {
         for run in readRuns {
-            run.end.withLock { $0 = $0 ?? end }
+            if !run.cancelled.withLock({ $0 }) { run.end.withLock { $0 = end } }
             run.cancel()
         }
     }

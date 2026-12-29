@@ -221,7 +221,7 @@ private func liveRead(
 /// The reply of a call whose `Studio.readMix` threw `error` (decision 0062).
 private func readRefusal(_ error: StudioError, package: String) -> AgentReply {
     switch error {
-    case .readYielded: .result(text: "Dirigible started a take, so the read stopped.", isError: true)
+    case .readYielded: .result(text: "Dirigible stopped the read for a take.", isError: true)
     case .readClosed: .result(text: "The session window closed, so the read stopped.", isError: true)
     case .busy: .result(text: AgentBusy.task.message(package: package), isError: true)
     default: .refusal(error, package: package)

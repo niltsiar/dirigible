@@ -117,6 +117,25 @@ import Testing
             await takeStudio.settle()
         }
 
+        /// The user cancels the job, and a take starts before the job ends: the cause stays the cancel.
+        @Test func theFirstStopIsTheCause() async throws {
+            let fixture = try await ExportStudioFixture.make()
+            let hal = TestHAL([fixture.mic])
+            let gate = Gate()
+            defer { gate.open() }
+            let studio = try await T.open(fixture.package, hal: hal, engine: T.engine(gate: gate))
+            let job = T.job(studio)
+            await gate.entered()
+
+            studio.cancelTranscription()
+            let host = try await StudioExportTests().start(.startTake, studio, fixture)
+            gate.open()
+
+            #expect(await job.value.failure == .transcriptionCancelled)
+            try await StudioExportTests().recordAndStop(studio, hal, from: host)
+            await studio.settle()
+        }
+
         /// C11 d: a job start during a take in this studio or in a second studio throws `.busy` and
         /// starts nothing.
         @Test(arguments: [false, true]) func aJobStartDuringATakeIsBusy(second: Bool) async throws {

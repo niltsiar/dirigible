@@ -218,6 +218,26 @@ struct StudioExportYieldTests {
         return (studio, fixture, export)
     }
 
+    /// The user cancels an export, and then a take start ends it too, in the same studio or in another one. The
+    /// cause stays the cancel, and the export does not yield.
+    @Test(arguments: [false, true]) func theFirstStopIsTheCause(other: Bool) async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let (studioB, _, export) = try await exportB(gate)
+        let a = try await ExportStudioFixture.make()
+        let taking = other ? try await a.open() : studioB
+        if other { taking.otherStudios = { [studioB] } }
+
+        studioB.cancelExport()
+        let start = await startBesideTheJob(taking)
+        gate.open()
+
+        await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
+        #expect(studioB.exportStop == .user, "the reply blames the take")
+        try await start.value
+        try await taking.stopRecording()
+    }
+
     /// The free space is low while B has a temporary file next to its target. A take in A starts
     /// first; then B starts its export. The disk check of A ends the export of B, and the take
     /// records on. Control: A with no other studios stops with `.diskLow`.

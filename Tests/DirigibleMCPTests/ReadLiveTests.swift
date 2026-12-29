@@ -89,7 +89,7 @@ struct ReadLiveTests {
         hold.open()
         let outcome = await call.value
 
-        let text = "Dirigible started a take, so the read stopped."
+        let text = "Dirigible stopped the read for a take."
         #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
         #expect(studio.exportEnd() == nil, "the read still runs after its end")
         await studio.settle()

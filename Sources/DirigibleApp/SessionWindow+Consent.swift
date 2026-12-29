@@ -57,8 +57,8 @@ final class ConsentRequest {
     let seconds: Double
     /// The pre-roll in seconds that plays (`playedPreRoll`), or nil for no pre-roll.
     let preRoll: Int?
-    /// The names of the request tracks with a clip after the start (C15).
-    let over: [String]
+    /// The request tracks with a clip after the start at the ask (C15): the sheet names them.
+    let over: [Track]
     /// The bridge connection of the call, or nil (decision 0050).
     let connection: AgentConnection?
     /// True when the sheet shows the grant checkbox (C1), and the state of that checkbox.
@@ -85,7 +85,7 @@ final class ConsentRequest {
     @ObservationIgnored private var reply: CheckedContinuation<RecordAnswer, Never>?
 
     init(
-        agent: AgentName, tracks: [Track], start: Frames, seconds: Double, preRoll: Int? = nil, over: [String],
+        agent: AgentName, tracks: [Track], start: Frames, seconds: Double, preRoll: Int? = nil, over: [Track],
         connection: AgentConnection? = nil
     ) {
         (self.agent, self.start, self.seconds, self.preRoll, self.over) = (agent, start, seconds, preRoll, over)
@@ -100,8 +100,12 @@ final class ConsentRequest {
     /// Waits for the one answer. The window calls it right after the ask, with no await between.
     func wait() async -> RecordAnswer { await withCheckedContinuation { reply = $0 } }
 
-    /// True when each request track has the route of the ask in `session`.
-    func routesShown(in session: Session) -> Bool { tracks.allSatisfy { session.track($0)?.route == routes[$0] } }
+    /// True when the take is the one that the sheet showed: each request track has the route of the ask in
+    /// `session`, and the take records over no track that had no clip after the start at the ask.
+    func matchesSheet(in session: Session) -> Bool {
+        tracks.allSatisfy { session.track($0)?.route == routes[$0] }
+            && recordOverTracks(session, tracks, from: start).allSatisfy { now in over.contains { $0.id == now.id } }
+    }
 
     /// The checks passed: the sheet shows.
     func ask() { phase = .waiting }
@@ -220,13 +224,13 @@ extension SessionWindow {
         // A second guard of the click delay, after the disabled button (C8).
         guard canPressRecord(consent) else { return }
         consent.begin()
-        // Also after the microphone prompt: a route that changed after the sheet showed starts no take.
+        // Also after the microphone prompt: a take that differs from the one on the sheet does not start.
         let start = await startTake(
             armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
         ) {
             [weak self, weak consent] in
             guard let self, let consent, let session = self.studio?.session else { return .closed }
-            return windowRefusal ?? (consent.routesShown(in: session) ? nil : .grantChanged)
+            return windowRefusal ?? (consent.matchesSheet(in: session) ? nil : .grantChanged)
         }
         // A Close or a Quit during the prompt ended the request, and a new one can be there.
         guard self.consent === consent else { return }

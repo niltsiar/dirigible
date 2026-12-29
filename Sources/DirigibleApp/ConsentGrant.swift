@@ -29,7 +29,7 @@ struct ConsentGrant {
 
     /// True when the request can get a grant (C1): it has a connection, each track has a device
     /// route, no track has a clip after the start, and the length is 2 h or less.
-    static func offered(tracks: [Track], over: [String], seconds: Double, connection: AgentConnection?) -> Bool {
+    static func offered(tracks: [Track], over: [Track], seconds: Double, connection: AgentConnection?) -> Bool {
         guard connection != nil, over.isEmpty, seconds <= RecordRequest.grantTakeSeconds else { return false }
         return tracks.allSatisfy { if case .device = $0.route { true } else { false } }
     }
@@ -38,7 +38,7 @@ struct ConsentGrant {
     /// tracks in any order with the same routes now, no record-over, a length within the length
     /// left, and before the end.
     func covers(
-        _ tracks: [TrackID], seconds: Double, connection: AgentConnection?, in session: Session, over: [String],
+        _ tracks: [TrackID], seconds: Double, connection: AgentConnection?, in session: Session, over: [Track],
         now: ContinuousClock.Instant
     ) -> Bool {
         guard connection == self.connection, now < end, seconds <= secondsLeft, over.isEmpty else { return false }
@@ -117,10 +117,10 @@ func consentTracks(_ ids: [TrackID], in session: Session) throws(StudioError) ->
     return tracks
 }
 
-/// The names of `tracks` with a clip that ends after `start`, on the whole timeline: a take
+/// The tracks of `tracks` with a clip that ends after `start`, on the whole timeline: a take
 /// from `start` records over them.
-func recordOverTracks(_ session: Session, _ tracks: [TrackID], from start: Frames) -> [String] {
-    tracks.compactMap { session.track($0) }.filter { $0.clips.contains { $0.end > start } }.map(\.name)
+func recordOverTracks(_ session: Session, _ tracks: [TrackID], from start: Frames) -> [Track] {
+    tracks.compactMap { session.track($0) }.filter { $0.clips.contains { $0.end > start } }
 }
 
 extension SessionWindow {

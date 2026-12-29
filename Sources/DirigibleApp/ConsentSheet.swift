@@ -33,7 +33,7 @@ struct ConsentSheet: View {
             }
             if !consent.over.isEmpty {
                 Label {
-                    Text(verbatim: L10n.consentRecordOver.format(list(consent.over), startText))
+                    Text(verbatim: L10n.consentRecordOver.format(list(consent.over.map(\.name)), startText))
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)

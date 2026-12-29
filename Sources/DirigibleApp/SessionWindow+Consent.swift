@@ -33,7 +33,8 @@ struct ConsentAttention {
     var inform: @MainActor () -> Void = { _ = NSApp.requestUserAttention(.informationalRequest) }
 }
 
-/// The agent of a request that ended with no answer. The banner shows until the next edit.
+/// The agent of a request that ended with no answer, or with no take after a click. The banner shows
+/// until the next edit.
 struct ConsentExpiredShown: Equatable {
     let agent: String?
     let revision: Int
@@ -229,18 +230,18 @@ extension SessionWindow {
         // A second guard of the click delay, after the disabled button (C8).
         guard canPressRecord(consent) else { return }
         consent.begin()
-        // Also after the microphone prompt: a take that differs from the one on the sheet does not start.
+        // Also after the microphone prompt: a take that differs from the one on the sheet does not start. The
+        // click is a Record of the user, so the window rules of an agent take do not run.
         let start = await startTake(
             armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
         ) {
             [weak self, weak consent] in
             guard let self, let consent, let session = self.studio?.session else { return .closed }
-            return windowRefusal ?? (consent.matchesSheet(in: session) ? nil : .grantChanged)
+            return consent.matchesSheet(in: session) ? nil : .grantChanged
         }
         // A Close or a Quit during the prompt ended the request, and a new one can be there.
         guard consent.answer == nil else { return }
-        // An export sheet shows a refused start itself (`recordRefusal`).
-        if start.isBusy, alert == nil, studio?.exportProgress == nil { alert = .error(.busy) }
+        showNoTake(start, of: consent)
         var grant: GrantNote?
         if case .started = start, consent.offersGrant, consent.grantChecked, let connection = consent.connection,
             let given = ConsentGrant(
@@ -252,6 +253,18 @@ extension SessionWindow {
         }
         if case .started(let take) = start { agentTakeStarted(consent, take: take) }
         endConsent(consent, answer(start, consent, grant: grant))
+    }
+
+    /// The sign in the window that a click on Record gave no take. A start that threw has its alert, or its
+    /// text in the export sheet (`recordRefusal`). The banner also shows behind an alert or a panel.
+    private func showNoTake(_ start: RecordStart, of request: ConsentRequest) {
+        let exporting = studio?.exportProgress != nil
+        switch start {
+        case .started: return
+        case .failed(let error) where exporting || error != .busy: return
+        case .busy(.task) where alert == nil && !exporting, .failed where alert == nil: alert = .error(.busy)
+        case .busy, .closed, .refused, .failed: showExpired(request)
+        }
     }
 
     /// Ends the window grant, and the offer of the request that starts now: its take gives no grant. Always
@@ -282,7 +295,7 @@ extension SessionWindow {
     /// The guards of 0048, before and after the disk read of a request.
     private var askRefusal: RecordAnswer? { agentRecord.start == nil ? windowRefusal : .busy(.task) }
 
-    /// Why the window takes no agent take now, or nil: at the ask and at the start.
+    /// Why the window takes no agent take now, or nil: at the ask, and at the start of a grant take.
     var windowRefusal: RecordAnswer? {
         guard case .open(let studio) = phase else { return .busy(.closing) }
         if window?.isMiniaturized == true { return .minimized }
@@ -355,10 +368,15 @@ extension SessionWindow {
         }
     }
 
+    /// The info banner that the request of an agent ended with no take.
+    private func showExpired(_ request: ConsentRequest) {
+        consentExpired = ConsentExpiredShown(agent: request.agent.name, revision: studio?.sessionRevision ?? 0)
+    }
+
     /// Ends a waiting request with no answer of the user, and shows the info banner.
     private func end(_ request: ConsentRequest, _ answer: RecordAnswer) {
         guard consent === request, request.phase == .waiting else { return }
-        consentExpired = ConsentExpiredShown(agent: request.agent.name, revision: studio?.sessionRevision ?? 0)
+        showExpired(request)
         endConsent(request, answer)
     }
 

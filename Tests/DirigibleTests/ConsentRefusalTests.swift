@@ -73,6 +73,54 @@ extension ConsentTests {
         await model.close()
     }
 
+    enum WindowState: CaseIterable { case minimized, drag, export }
+
+    /// The click on Record is a Record of the user: no state of the window that refuses an agent drops its
+    /// take after the prompt. The take cancels an export, as Command-R does (decision 0019).
+    @Test(arguments: WindowState.allCases) func aClickStartsItsTakeInEachWindowState(state: WindowState) async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 20, audio: true, device: "duo")
+        let (model, studio, window, view) = try await openLanes(app, package)
+        studio.environment = hal.environment
+        model.attention = ConsentAttention(isActive: { true }, request: { 0 }, cancel: { _ in })
+        model.notice = AgentTakeNotice(authorize: {}, post: { _, _, _, _ in }, remove: { _ in })
+        model.agentRecord.clickDelay = .zero
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.exportChunk = { hold.waitOnce() }
+        let prompts = holdPrompts(model, studio)
+        defer { prompts.gate.open() }
+        let started = try await startAtThePrompt(.click, model, prompts)
+        var export: Task<Void, Never>?
+        switch state {
+        case .minimized:
+            window.miniaturize(nil)
+            await until("the window is minimized") { window.isMiniaturized }
+        case .drag:
+            await until("the sheet goes") { window.attachedSheet == nil }
+            view.viewWillMove(toWindow: nil)
+            view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 100, y: 20), in: view))
+            try #require(view.gesture.isActive, "a lane gesture")
+        case .export:
+            let source = try #require(model.source(of: .session, in: studio))
+            let out = folder.url.appending(path: "mix.wav")
+            let target = ExportTarget(url: out, options: ExportWindowTests.options, confirmed: nil)
+            export = Task { await model.run(source, target, studio) }
+            await until("the export runs") { studio.exportProgress != nil }
+        }
+
+        prompts.gate.open()
+        await until("the start does not go on") { studio.isStarting || model.consent == nil }
+        hold.open()
+
+        let answer = await started.value
+        #expect(studio.transport == .recording(take: 1), "\(state) dropped the take: \(String(describing: answer))")
+        #expect(model.consentExpired == nil && model.alert == nil)
+        await export?.value
+        _ = view.cancelGesture()
+        await model.stop()
+        await model.close()
+    }
+
     /// The sheet of a request that ended still goes away at the next call of the agent. No dialog waits
     /// then, so an edit and an export run. A second request cannot use that sheet: it waits its turn.
     @Test(arguments: [false, true]) func aCallAfterTheConsentSheetSeesNoDialog(expired: Bool) async throws {

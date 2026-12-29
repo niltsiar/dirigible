@@ -8,13 +8,18 @@ import Testing
 struct ReadableSubtitlesTests {
     typealias Unit = (start: Int, end: Int, text: String)
 
-    /// The subtitles of `units`, which have their times in milliseconds.
-    static func join(_ units: [Unit], rate: Int = 48_000) -> ReadableSubtitles {
+    /// The subtitles and the paragraphs of `units` of one transcript, which have their times in milliseconds.
+    static func join(_ units: [Unit], rate: Int = 48_000) -> (subtitles: [Cue], paragraphs: [Cue]) {
         func frames(_ milliseconds: Int) -> Frames {
             Frames(Int((Double(milliseconds) / 1000 * Double(rate)).rounded()))
         }
-        return ReadableSubtitles(
-            joining: units.map { Cue(start: frames($0.start), end: frames($0.end), text: $0.text) }, sampleRate: rate)
+        let list = SpeakerSubtitles(
+            joining: units.map { unit in
+                SpokenUnit(
+                    transcript: TranscriptID(1), voice: Voice(track: nil, speaker: nil),
+                    cue: Cue(start: frames(unit.start), end: frames(unit.end), text: unit.text))
+            }, eachWord: false, sampleRate: rate)
+        return (list.subtitles.map(\.cue), list.paragraphs.map(\.cue))
     }
 
     /// Each 48 kHz cue as "<start ms> <end ms> <text>".
@@ -156,7 +161,9 @@ struct ReadableSubtitlesTests {
         try lifted.clear(30_000..<72_000, on: ["host"])
 
         func rows(_ session: Session) throws -> [String] {
-            Self.rows(ReadableSubtitles(joining: try session.units(ofTranscript: 1), sampleRate: 48_000).subtitles)
+            let units = try session.units(ofTranscript: 1)
+            return Self.rows(
+                SpeakerSubtitles(joining: units, eachWord: false, sampleRate: 48_000).subtitles.map(\.cue))
         }
         #expect(try rows(session) == ["0 1525 one two five six"])
         #expect(try rows(lifted) == ["0 625 one two", "1600 2400 five six"])

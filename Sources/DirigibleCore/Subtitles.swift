@@ -25,7 +25,7 @@ extension Session {
     /// The units of a transcript in timeline order, also those with no length (decision 0061).
     /// `number` nil picks the only transcript. One unit at one start on two tracks (one file on
     /// both) is one cue, with the later end. An empty list throws `.noCue`.
-    func units(ofTranscript number: Int?) throws(SubtitleError) -> [Cue] {
+    func units(ofTranscript number: Int?) throws(SubtitleError) -> [SpokenUnit] {
         let ids = transcripts.keys.sorted()
         let id: TranscriptID
         if let number {
@@ -47,7 +47,11 @@ extension Session {
             }
         }
         guard !units.isEmpty else { throw .noCue }
-        return units.map { Cue(start: $0.start, end: $0.end, text: $0.text) }
+        return units.map {
+            SpokenUnit(
+                transcript: $0.word.transcript, voice: Voice(track: nil, speaker: nil),
+                cue: Cue(start: $0.start, end: $0.end, text: $0.text))
+        }
     }
 
     /// The file text of a transcript, and the count of subtitles left out because they have no
@@ -59,19 +63,12 @@ extension Session {
         let units = try units(ofTranscript: number)
         switch form {
         case .text:
-            let paragraphs = ReadableSubtitles(joining: units, sampleRate: sampleRate).paragraphs
-            return (paragraphs.map(\.text).joined(separator: "\n\n") + "\n", 0)
+            return (SpeakerSubtitles(joining: units, eachWord: false, sampleRate: sampleRate).text, 0)
         case .subtitles(let format, let eachWord):
-            let subtitles =
-                eachWord
-                ? units
-                : ReadableSubtitles(joining: units, sampleRate: sampleRate).subtitles.map { cue in
-                    let lines = ReadableSubtitles.twoLines(of: cue.text, width: format.lineWidth)
-                    return Cue(start: cue.start, end: cue.end, text: lines.joined(separator: "\n"))
-                }
-            let shown = subtitles.filter { $0.end > $0.start }
+            let subtitles = SpeakerSubtitles(joining: units, eachWord: eachWord, sampleRate: sampleRate).subtitles
+            let shown = subtitles.filter { $0.cue.end > $0.cue.start }
             guard !shown.isEmpty else { throw .noCue }
-            return (format.text(shown, sampleRate: sampleRate), subtitles.count - shown.count)
+            return (format.text(shown, eachWord: eachWord, sampleRate: sampleRate), subtitles.count - shown.count)
         }
     }
 }
@@ -126,11 +123,14 @@ public enum SubtitleFormat: Sendable, CaseIterable {
         self = format
     }
 
-    /// The file text: UTF-8 with LF line ends, cues in the order given, times in whole
-    /// milliseconds (half away from zero), hours of 2 digits or more, and an end after the start.
-    /// SRT numbers the cues from 1 and has a comma before the milliseconds. WebVTT has a `WEBVTT`
-    /// line and a dot, and escapes `&`, `<`, and `>` in the text. `-->` in a text becomes `->`.
-    func text(_ cues: [Cue], sampleRate: Int) -> String {
+    /// The file text: UTF-8 with LF line ends, subtitles in the order given, times in whole
+    /// milliseconds (half away from zero), hours of 2 digits or more, and an end after the start. A
+    /// subtitle has at most two lines; with `eachWord`, its text keeps its lines.
+    /// SRT numbers the subtitles from 1 and has a comma before the milliseconds. "Name: " starts the text at a
+    /// change of speaker, and at a text that a reader could take for a name and a colon. WebVTT has a `WEBVTT`
+    /// line, a dot, and a voice tag in each subtitle with a name, and escapes `&`, `<`, and `>` in the text and in
+    /// the name. `-->` in a text or a name becomes `->`.
+    func text(_ subtitles: [SpeakerSubtitles.Subtitle], eachWord: Bool, sampleRate: Int) -> String {
         let separator = self == .srt ? "," : "."
         func clock(_ milliseconds: Int) -> String {
             String(
@@ -140,15 +140,34 @@ public enum SubtitleFormat: Sendable, CaseIterable {
         func milliseconds(_ frames: Frames) -> Int {
             Int((Double(frames.count) * 1000 / Double(sampleRate)).rounded())
         }
+        func escaped(_ text: String) -> String {
+            text.replacing("-->", with: "->")
+                .replacing("&", with: "&amp;").replacing("<", with: "&lt;").replacing(">", with: "&gt;")
+        }
         var blocks: [String] = self == .vtt ? ["WEBVTT"] : []
-        for (index, cue) in cues.enumerated() {
+        var last: SpeakerName?
+        for (index, subtitle) in subtitles.enumerated() {
+            let (cue, speaker) = (subtitle.cue, subtitle.voice.speaker)
             let start = milliseconds(cue.start)
             let end = max(milliseconds(cue.end), start + 1)
-            var text = cue.text.replacing("-->", with: "->")
-            if self == .vtt {
-                text = text.replacing("&", with: "&amp;").replacing("<", with: "&lt;").replacing(">", with: "&gt;")
+            let times = "\(clock(start)) --> \(clock(end))\n"
+            func lines(prefix: String) -> String {
+                eachWord
+                    ? prefix + cue.text
+                    : ReadableSubtitles.twoLines(of: cue.text, width: lineWidth, prefix: prefix)
+                        .joined(separator: "\n")
             }
-            blocks.append((self == .srt ? "\(index + 1)\n" : "") + "\(clock(start)) --> \(clock(end))\n\(text)")
+            switch self {
+            case .srt:
+                let hasColon = cue.text.contains(": ") || cue.text.hasSuffix(":")
+                var name = ""
+                if let speaker, speaker != last || hasColon { name = "\(speaker.text): " }
+                blocks.append("\(index + 1)\n" + times + lines(prefix: name).replacing("-->", with: "->"))
+            case .vtt:
+                let tag = speaker.map { "<v \(escaped($0.text))>" } ?? ""
+                blocks.append(times + tag + escaped(lines(prefix: "")))
+            }
+            last = speaker
         }
         return blocks.joined(separator: "\n\n") + "\n"
     }

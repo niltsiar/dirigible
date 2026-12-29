@@ -1,82 +1,61 @@
-/// The units of a transcript joined for a reader (decision 0061). The only init joins them, so a value always has
+/// The units of one voice joined for a reader (decision 0061). The only init joins them, so a value always has
 /// each unit once and in order. A phrase has the size that its author gave it: it is a subtitle of its own, with its
 /// stored times. No subtitle of words ends after a later start.
 struct ReadableSubtitles: Hashable, Sendable {
     /// The Podcast Namespace limit of an SRT line. Two lines and their break fill its 65-character WebVTT line.
     static let lineWidth = 32
     let subtitles: [Cue]
-    private let sampleRate: Int
 
-    /// `units` in start order, as `Session.units(ofTranscript:)` gives them.
-    init(joining units: [Cue], sampleRate: Int) {
+    /// `units` in start order. `staysAlone` has one value for each unit: true for a subtitle of its own.
+    init(joining units: [Cue], staysAlone: [Bool], sampleRate: Int) {
         var subtitles: [Cue] = []
         var laterStart: Frames?
-        let joiner = Joiner(units: units, sampleRate: sampleRate)
+        let joiner = Joiner(units: units, staysAlone: staysAlone, sampleRate: sampleRate)
         for group in joiner.groups().reversed() {
             let first = units[group.lowerBound]
             if let next = subtitles.last?.start, next > first.start { laterStart = next }
             var end = units[group].reduce(first.start) { max($0, $1.end) }
-            if let laterStart, !joiner.staysAlone[group.lowerBound] { end = min(end, laterStart) }
+            if let laterStart, !staysAlone[group.lowerBound] { end = min(end, laterStart) }
             subtitles.append(Cue(start: first.start, end: end, text: joined(units[group].map(\.text))))
         }
         self.subtitles = subtitles.reversed()
-        self.sampleRate = sampleRate
-    }
-
-    /// The subtitles joined into paragraphs, for a text file. A paragraph starts after a pause of 1.5 s, after a
-    /// sentence at 600 characters, and after any subtitle at 1,200.
-    var paragraphs: [Cue] {
-        var paragraphs: [Cue] = []
-        for subtitle in subtitles {
-            guard let last = paragraphs.last else {
-                paragraphs.append(subtitle)
-                continue
-            }
-            let size = last.text.count
-            if subtitle.start - last.end >= frames(1500, at: sampleRate) || size >= 1200
-                || (size >= 600 && last.text.ends(withOneOf: sentenceMarks))
-            {
-                paragraphs.append(subtitle)
-            } else {
-                paragraphs[paragraphs.count - 1] = Cue(
-                    start: last.start, end: max(last.end, subtitle.end), text: joined([last.text, subtitle.text]))
-            }
-        }
-        return paragraphs
     }
 
     /// `text` in lines of at most `width` characters. A longer word has a line of its own, but a script that writes no
-    /// spaces breaks inside it.
-    static func lines(of text: String, width: Int) -> [String] {
+    /// spaces breaks inside it. The first line has the whole `prefix` and the start of the text, whatever its size is.
+    static func lines(of text: String, width: Int, prefix: String = "") -> [String] {
         var lines: [String] = []
         for word in text.split(separator: " ") {
-            let parts = parts(of: word, width: width)
+            let parts = parts(of: word, first: lines.isEmpty ? max(1, width - prefix.count) : width, width: width)
             if let last = lines.last, last.count + 1 + parts[0].count <= width {
                 lines[lines.count - 1] = "\(last) \(parts[0])"
             } else {
-                lines.append(String(parts[0]))
+                lines.append(lines.isEmpty ? "\(prefix)\(parts[0])" : String(parts[0]))
             }
             lines += parts.dropFirst().map(String.init)
         }
         return lines
     }
 
-    /// `text` in at most two lines. A cue has no word times to split at, so its lines get the smallest width over
-    /// `width` that holds it.
-    static func twoLines(of text: String, width: Int) -> [String] {
-        var width = max(width, text.count / 2)
+    /// `prefix` and `text` in at most two lines. A cue has no word times to split at, so its lines get the smallest
+    /// width over `width` that holds it.
+    static func twoLines(of text: String, width: Int, prefix: String = "") -> [String] {
+        var width = max(width, (prefix.count + text.count) / 2)
         while true {
-            let lines = lines(of: text, width: width)
+            let lines = lines(of: text, width: width, prefix: prefix)
             if lines.count <= 2 { return lines }
             width += 1
         }
     }
 
     /// `word` cut at the last place in each `width` characters that has a character of an unspaced script beside it.
-    private static func parts(of word: Substring, width: Int) -> [Substring] {
+    /// The first part has the room `first`.
+    private static func parts(of word: Substring, first: Int, width: Int) -> [Substring] {
         var parts: [Substring] = []
         var rest = word
-        while let edge = rest.index(rest.startIndex, offsetBy: width, limitedBy: rest.endIndex), edge < rest.endIndex {
+        while let edge = rest.index(
+            rest.startIndex, offsetBy: parts.isEmpty ? first : width, limitedBy: rest.endIndex), edge < rest.endIndex
+        {
             func canCut(_ place: Substring.Index) -> Bool {
                 place > rest.startIndex && (rest[place].isUnspaced || rest[rest.index(before: place)].isUnspaced)
             }
@@ -92,15 +71,14 @@ struct ReadableSubtitles: Hashable, Sendable {
 /// Finds the units that each subtitle joins.
 private struct Joiner {
     private let units: [Cue]
+    private let staysAlone: [Bool]
     private let sampleRate: Int
     /// The place of each unit in the joined text of all units, in characters.
     private let places: [Range<Int>]
-    /// True for each phrase. When half of the units are phrases, they are the cues of a subtitle file, and a
-    /// short cue such as "Yes." stays alone too.
-    let staysAlone: [Bool]
 
-    init(units: [Cue], sampleRate: Int) {
+    init(units: [Cue], staysAlone: [Bool], sampleRate: Int) {
         self.units = units
+        self.staysAlone = staysAlone
         self.sampleRate = sampleRate
         var places: [Range<Int>] = []
         for (index, unit) in units.enumerated() {
@@ -109,9 +87,6 @@ private struct Joiner {
             places.append(start..<(start + unit.text.count))
         }
         self.places = places
-        let phrases = units.map(\.text.isPhrase)
-        let areCues = 2 * phrases.count { $0 } >= phrases.count
-        staysAlone = phrases.map { $0 || areCues }
     }
 
     func groups() -> [Range<Int>] {
@@ -233,5 +208,135 @@ extension Character {
             true
         default: false
         }
+    }
+}
+
+/// The name of a track as a speaker: one line with single spaces and no colon, and never empty.
+struct SpeakerName: Hashable, Sendable {
+    let text: String
+
+    init?(track name: String) {
+        let parts = name.split { $0.isWhitespace || $0 == ":" }
+        guard !parts.isEmpty else { return nil }
+        text = parts.joined(separator: " ")
+    }
+}
+
+/// The track that words show on. They join in timeline order, from each transcript, and never with those of another
+/// voice.
+struct Voice: Hashable, Sendable {
+    /// Nil when the export is of one transcript with no names: its words are one group, also on two tracks. The
+    /// choice decides this and mute does not: an export of all that mute leaves with one transcript keeps the tracks.
+    let track: TrackID?
+    /// Nil with names off, and for a track with no name to write.
+    let speaker: SpeakerName?
+}
+
+/// A shown unit of a transcript, and its voice.
+struct SpokenUnit: Hashable, Sendable {
+    let transcript: TranscriptID
+    let voice: Voice
+    let cue: Cue
+}
+
+/// The subtitles of all voices in start order (decision 0061). Each voice is joined alone, so people who talk at the
+/// same time keep their own subtitles, and their times overlap.
+struct SpeakerSubtitles: Hashable, Sendable {
+    struct Subtitle: Hashable, Sendable {
+        let voice: Voice
+        let cue: Cue
+    }
+
+    /// At one start, the voice that speaks first in the file comes first.
+    let subtitles: [Subtitle]
+    private let sampleRate: Int
+
+    /// `units` in start order, as `Session.units(ofTranscript:)` gives them. With `eachWord`, each unit is a subtitle.
+    init(joining units: [SpokenUnit], eachWord: Bool, sampleRate: Int) {
+        let staysAlone = Self.staysAlone(units)
+        let voices = Dictionary(grouping: units.indices) { units[$0].voice }.values.sorted { $0[0] < $1[0] }
+        let grouped = voices.flatMap { own -> [Subtitle] in
+            let (cues, alone) = (own.map { units[$0].cue }, own.map { staysAlone[$0] })
+            let shown =
+                eachWord
+                ? cues : ReadableSubtitles(joining: cues, staysAlone: alone, sampleRate: sampleRate).subtitles
+            return shown.map { Subtitle(voice: units[own[0]].voice, cue: $0) }
+        }
+        subtitles = grouped.enumerated().sorted {
+            ($0.element.cue.start, $0.offset) < ($1.element.cue.start, $1.offset)
+        }.map(\.element)
+        self.sampleRate = sampleRate
+    }
+
+    /// True for each phrase. When half of the units of a transcript are phrases, they are the cues of a subtitle file,
+    /// and a short cue such as "Yes." stays alone too.
+    private static func staysAlone(_ units: [SpokenUnit]) -> [Bool] {
+        let phrases = units.map(\.cue.text.isPhrase)
+        /// The phrases of each transcript less its other units.
+        var surplus: [TranscriptID: Int] = [:]
+        for (unit, isPhrase) in zip(units, phrases) { surplus[unit.transcript, default: 0] += isPhrase ? 1 : -1 }
+        return zip(units, phrases).map { $1 || surplus[$0.transcript, default: 0] >= 0 }
+    }
+
+    /// The subtitles joined into paragraphs, for a text file. A paragraph starts with a new voice, after a pause of
+    /// 1.5 s, after a sentence at 600 characters, and after any subtitle at 1,200.
+    var paragraphs: [Subtitle] {
+        var paragraphs: [Subtitle] = []
+        for subtitle in inWholeSentences {
+            guard let last = paragraphs.last, last.voice == subtitle.voice,
+                !last.cue.stops(before: subtitle.cue, sentence: 600, longest: 1200, sampleRate: sampleRate)
+            else {
+                paragraphs.append(subtitle)
+                continue
+            }
+            paragraphs[paragraphs.count - 1] = Subtitle(voice: last.voice, cue: last.cue.adding(subtitle.cue))
+        }
+        return paragraphs
+    }
+
+    /// The subtitles with each sentence whole, in the order of the sentence starts. A sentence of a voice ends after an
+    /// end mark, before a pause of 1.5 s, or at 300 characters.
+    private var inWholeSentences: [Subtitle] {
+        var sentences: [(whole: Cue, subtitles: [Subtitle])] = []
+        /// The place of the last sentence of each voice.
+        var last: [Voice: Int] = [:]
+        for subtitle in subtitles {
+            if let index = last[subtitle.voice],
+                !sentences[index].whole.stops(before: subtitle.cue, sentence: 0, longest: 300, sampleRate: sampleRate)
+            {
+                sentences[index].whole = sentences[index].whole.adding(subtitle.cue)
+                sentences[index].subtitles.append(subtitle)
+            } else {
+                last[subtitle.voice] = sentences.count
+                sentences.append((subtitle.cue, [subtitle]))
+            }
+        }
+        return sentences.flatMap { $0.subtitles }
+    }
+
+    /// The text file: the paragraphs, with the name at each change of speaker.
+    var text: String {
+        var last: SpeakerName?
+        let texts = paragraphs.map { paragraph -> String in
+            defer { last = paragraph.voice.speaker }
+            guard let speaker = paragraph.voice.speaker, speaker != last else { return paragraph.cue.text }
+            return "\(speaker.text): \(paragraph.cue.text)"
+        }
+        return texts.joined(separator: "\n\n") + "\n"
+    }
+}
+
+extension Cue {
+    /// True when a joined text ends before `next`: at a pause of 1.5 s, after a sentence at `sentence` characters, and
+    /// at `longest` characters.
+    fileprivate func stops(before next: Cue, sentence: Int, longest: Int, sampleRate: Int) -> Bool {
+        let size = text.count
+        return next.start - end >= frames(1500, at: sampleRate) || size >= longest
+            || (size >= sentence && text.ends(withOneOf: sentenceMarks))
+    }
+
+    /// This cue and `next` as one.
+    fileprivate func adding(_ next: Cue) -> Cue {
+        Cue(start: start, end: max(end, next.end), text: joined([text, next.text]))
     }
 }

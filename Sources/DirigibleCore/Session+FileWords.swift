@@ -35,9 +35,9 @@ extension Session {
     /// rendered file goes to the root of its chain, in root frames (decision 0057 D11). Each entry
     /// of `derived` whose derived file is in the pool and has no origin, in list order, gives that
     /// file the new words of `span` of the source with the numbers of their source words, as
-    /// `addDerivedFile` copies words. The words replace the old words from the first to the last
-    /// frame that the job read of each file (`storeTranscript`). No kept word changes nothing and gives
-    /// no ID. A word that breaks a rule of the import (`checkWords`) throws and changes nothing.
+    /// `addDerivedFile` copies words. The words replace the old words of the audio that the job read
+    /// (`storeTranscript`). No kept word changes nothing and gives no ID. A word that breaks a rule of
+    /// the import (`checkWords`) throws and changes nothing.
     @discardableResult
     public mutating func addTranscript(
         _ words: FileWords, name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
@@ -56,16 +56,57 @@ extension Session {
         }
         guard !added.isEmpty else { return (nil, 0, skipped, []) }
         try checkWords(added.mapValues(Anchors.init))
-        var read: [FileID: Range<Frames>] = [:]
-        for (file, ranges) in words.read where files[file] != nil {
-            let root = self.root(of: file)
-            for range in ranges {
-                let (low, high) = (range.lowerBound + root.offset, range.upperBound + root.offset)
-                let known = read[root.file] ?? (low..<high)
-                read[root.file] = min(low, known.lowerBound)..<max(high, known.upperBound)
-            }
-        }
+        let read = rootRanges(of: words.read, derived: derived)
         let (id, dropped) = try storeTranscript(added, name: name, replacing: read, derived: derived)
         return (id, words.words.count - skipped, skipped, dropped)
+    }
+
+    /// The ranges of `read` in the frames of their root files, and for each file of `derived` the part of
+    /// them that it plays, in its own frames. Each list is sorted, with no overlap and no empty range.
+    private func rootRanges(
+        of read: [FileID: [Range<Frames>]],
+        derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
+    ) -> [FileID: [Range<Frames>]] {
+        var ranges: [FileID: [Range<Frames>]] = [:]
+        for (file, parts) in read where files[file] != nil {
+            let root = self.root(of: file)
+            for part in parts {
+                ranges[root.file, default: []].append((part.lowerBound + root.offset)..<(part.upperBound + root.offset))
+            }
+        }
+        for entry in derived {
+            let root = self.root(of: entry.source)
+            let span = (entry.span.lowerBound + root.offset)..<(entry.span.upperBound + root.offset)
+            for range in ranges[root.file] ?? [] {
+                let part = range.clamped(to: span)
+                ranges[entry.derived, default: []].append(
+                    (part.lowerBound - span.lowerBound)..<(part.upperBound - span.lowerBound))
+            }
+        }
+        return ranges.mapValues { Self.merged($0) }
+    }
+
+    /// The ranges of each root file that the clips of the tracks play, in root frames, sorted and with no
+    /// overlap.
+    func playedRanges() -> [FileID: [Range<Frames>]] {
+        var ranges: [FileID: [Range<Frames>]] = [:]
+        for track in tracks {
+            for clip in track.clips {
+                let root = self.root(of: clip.file)
+                let start = clip.offset + root.offset
+                ranges[root.file, default: []].append(start..<(start + clip.length))
+            }
+        }
+        return ranges.mapValues { Self.merged($0) }
+    }
+
+    /// True when one of `ranges`, sorted and with no overlap, holds `frame`.
+    static func holds(_ ranges: [Range<Frames>], _ frame: Frames) -> Bool {
+        var (low, high) = (0, ranges.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if ranges[middle].upperBound <= frame { low = middle + 1 } else { high = middle }
+        }
+        return low < ranges.count && ranges[low].contains(frame)
     }
 }

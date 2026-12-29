@@ -15,6 +15,70 @@ struct SessionFileWordsTests {
         session.transcripts[TranscriptID(1)]?.words?[file]?.all.map(\.text)
     }
 
+    /// Run transcribe-all, criterion C1. One recording plays by turns on two tracks, and the second job reads only
+    /// the turns of the guest.
+    @Test func aSecondTrackOfOneRecordingKeepsTheWordsOfTheFirst() throws {
+        var session = try transcriptSession()
+        let turns: [(TrackID, Range<Frames>, String)] = [
+            ("host", 0..<100_000, "one"), ("guest", 100_000..<200_000, "two"), ("host", 200_000..<300_000, "three"),
+            ("guest", 300_000..<400_000, "four"), ("host", 400_000..<500_000, "five"),
+        ]
+        for (track, range, text) in turns {
+            let start = range.lowerBound
+            let clip = Clip(id: ClipID(text), file: "h", start: start, offset: start, length: 100_000)
+            try session.place(clip, on: track)
+        }
+        for track in ["host", "guest"] as [TrackID] {
+            let own = turns.filter { $0.0 == track }
+            let spoken = own.map { turn -> (FileID, Range<Frames>, String) in
+                ("h", (turn.1.lowerBound + 40_000)..<(turn.1.lowerBound + 48_000), turn.2)
+            }
+            try session.addTranscript(
+                try words(spoken, read: ["h": own.map { $0.1 }]), name: track.rawValue, derived: [])
+        }
+
+        #expect(session.words(on: ["host"]).map(\.text) == ["one", "three", "five"])
+        #expect(session.words(on: ["guest"]).map(\.text) == ["two", "four"])
+    }
+
+    /// Run transcribe-all, criterion C2. The word "between" goes when no clip plays it. A clip of the file or of its
+    /// rendered file keeps it. No clip plays "before", which is before the first frame that the job read.
+    @Test(arguments: [nil, "h", "r"] as [FileID?])
+    func aHiddenWordBetweenTwoReadsGoes(played: FileID?) throws {
+        var session = try transcriptSession()
+        let origin = RenderOrigin(
+            source: "h", offset: 100_000, treatment: Treatment(.noise(.standard)), addedGain: .zero)
+        try session.addFile(AudioFile(id: "r", path: "r.wav", layout: .mono, length: 50_000, origin: origin))
+        if let played {
+            let clip = Clip(id: "G", file: played, start: 0, offset: played == "h" ? 100_000 : 0, length: 50_000)
+            try session.place(clip, on: "guest")
+        }
+        session.addWords([(1, 10_000..<20_000, "before"), (2, 120_000..<130_000, "between")], file: "h")
+        try session.addTranscript(
+            try words([("h", 60_000..<70_000, "new")], read: ["h": [50_000..<100_000, 200_000..<300_000]]), name: "t",
+            derived: [])
+
+        #expect(kept(session, "h") == (played == nil ? ["before"] : ["before", "between"]))
+    }
+
+    /// The derived file plays 200 000 ..< 800 000 of the source. So the job read 0 ..< 100 000 and
+    /// 300 000 ..< 400 000 of it, and a clip plays 150 000 ..< 250 000 between them.
+    @Test func aDerivedFileKeepsTheWordsOfAnotherTrack() throws {
+        var session = try transcriptSession()
+        try session.addFile(AudioFile(id: "d", path: "d.wav", layout: .mono, length: 600_000))
+        try session.place(Clip(id: "D", file: "d", start: 0, offset: 150_000, length: 100_000), on: "guest")
+        let old: [(Int, Range<Frames>, String)] = [
+            (1, 10_000..<20_000, "read"), (2, 120_000..<130_000, "hidden"), (3, 200_000..<210_000, "played"),
+            (4, 350_000..<360_000, "read too"), (5, 450_000..<460_000, "after"),
+        ]
+        session.addWords(old, file: "d")
+        try session.addTranscript(
+            try words([("h", 250_000..<260_000, "new")], read: ["h": [100_000..<300_000, 500_000..<600_000]]),
+            name: "t", derived: [("h", "d", 200_000..<800_000)])
+
+        #expect(kept(session, "d") == ["played", "after"])
+    }
+
     /// Decision 0057 D11. A word of a rendered file goes to the root, in root frames, and shows
     /// under a clip of the rendered file. A derived entry of a rendered file copies nothing: the
     /// root holds its words. The old words of the root go in the root frames that the job read.

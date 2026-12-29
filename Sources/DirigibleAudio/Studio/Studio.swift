@@ -259,6 +259,8 @@ import Observation
         rawSweepJob.task?.cancel()
         endImport(.close)
         endReads(.close)
+        // An export on a disk that hangs must not let the archive run on.
+        stopArchive(.close)
         await endListen()
         // Before each wait for a job: a job on a disk that hangs must not hold the end of the take.
         await endTake()

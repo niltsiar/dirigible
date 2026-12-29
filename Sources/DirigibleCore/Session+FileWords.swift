@@ -20,8 +20,13 @@ public struct FileWords: Hashable, Sendable {
     }
 
     public let words: [Word]
+    /// The file ranges that the job read. The words replace the old words there (decision 0065 D4).
+    public let read: [FileID: [Range<Frames>]]
 
-    public init(_ words: [Word]) { self.words = words }
+    public init(_ words: [Word], read: [FileID: [Range<Frames>]]) {
+        self.words = words
+        self.read = read
+    }
 }
 
 extension Session {
@@ -30,11 +35,9 @@ extension Session {
     /// rendered file goes to the root of its chain, in root frames (decision 0057 D11). Each entry
     /// of `derived` whose derived file is in the pool and has no origin, in list order, gives that
     /// file the new words of `span` of the source with the numbers of their source words, as
-    /// `addDerivedFile` copies words. Then, as for an import (decision 0055), each transcript that
-    /// did not load goes, and for each file of the new words, the old words of the other
-    /// transcripts go when their midpoint is in the span of the new words, or when they hold the
-    /// midpoint of a new word. No kept word changes nothing and gives no ID. A word that breaks a
-    /// rule of the import (`checkWords`) throws and changes nothing.
+    /// `addDerivedFile` copies words. The words replace the old words from the first to the last
+    /// frame that the job read of each file (`storeTranscript`). No kept word changes nothing and gives
+    /// no ID. A word that breaks a rule of the import (`checkWords`) throws and changes nothing.
     @discardableResult
     public mutating func addTranscript(
         _ words: FileWords, name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
@@ -53,7 +56,16 @@ extension Session {
         }
         guard !added.isEmpty else { return (nil, 0, skipped, []) }
         try checkWords(added.mapValues(Anchors.init))
-        let (id, dropped) = try storeTranscript(added, name: name, derived: derived)
+        var read: [FileID: Range<Frames>] = [:]
+        for (file, ranges) in words.read where files[file] != nil {
+            let root = self.root(of: file)
+            for range in ranges {
+                let (low, high) = (range.lowerBound + root.offset, range.upperBound + root.offset)
+                let known = read[root.file] ?? (low..<high)
+                read[root.file] = min(low, known.lowerBound)..<max(high, known.upperBound)
+            }
+        }
+        let (id, dropped) = try storeTranscript(added, name: name, replacing: read, derived: derived)
         return (id, words.words.count - skipped, skipped, dropped)
     }
 }

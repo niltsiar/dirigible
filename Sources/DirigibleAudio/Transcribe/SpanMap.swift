@@ -151,6 +151,7 @@ struct SpanMap: Hashable, Sendable {
                 words.append(mapped)
             }
         }
-        return (FileWords(words), untimed)
+        let read = Dictionary(grouping: spans, by: \.file).mapValues { $0.map(\.frames) }
+        return (FileWords(words, read: read), untimed)
     }
 }

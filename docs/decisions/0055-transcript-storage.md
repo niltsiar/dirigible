@@ -9,7 +9,7 @@
 - Amended: 2026-10-27, run `2026-10-14-render-link` (see 0057). The anchor file of a word is the root of the file of the clip. A clip on a rendered file reads the words of its root through the sum of the origin offsets. A transcript with a word of a file that has an origin does not load.
 - Amended: 2026-10-31, run `2026-10-28-whisper-in-app` (see 0065). `Session.addTranscript` adds a transcript from file words, with no storage change. It ends in the same internal function as the import.
 - Amended: 2026-11-17, run `2026-11-04-boundary-fuzz`. A transcript file with an element depth over 64, or on which the parser pass stops, does not decode (see 0003 Rules).
-- Amended: 2026-12-29, run `2026-12-29-speaker-names`. An old word that holds the midpoint of a new word goes too, because a long first or last word stayed after a new transcription.
+- Amended: 2026-12-29, run `2026-12-29-speaker-names`. An old word that holds the midpoint of a new word goes too, because a long first or last word stayed after a new transcription. A transcription replaces the old words of the audio that it read (0065 D4), not only those in the span of its words.
 
 ## Context
 

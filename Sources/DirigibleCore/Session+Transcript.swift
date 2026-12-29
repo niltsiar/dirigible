@@ -155,10 +155,9 @@ extension Session {
     /// around audio of another place. A unit over file audio that an earlier clip of the import
     /// already gave (a duplicated region) adds no anchor and counts as repeated: the words of the
     /// first use show under both clips. A unit past `Frames.limit` counts as untimed with the
-    /// untimed units of the file. For each file that it anchors, the import first drops the old
-    /// words (of any transcript) whose midpoint is in the span of the new words. A transcript with
-    /// no word left goes. Then it drops each transcript that did not load, and returns their
-    /// names. No kept word throws `.noWordOnTrack` and changes nothing.
+    /// untimed units of the file. In each file that it anchors, the words replace the old words in their
+    /// span (`storeTranscript`). It returns the names of the transcripts that did not load, which go. No
+    /// kept word throws `.noWordOnTrack` and changes nothing.
     ///
     /// With `time` `.take(n, map)`, the times are take time of take `n`, and `at` is a take frame.
     /// The clip under a unit is the first clip of `track`, in timeline order, whose file is a file
@@ -250,18 +249,25 @@ extension Session {
             added[root, default: []].append(Anchor(number: number, range: range, text: unit.text))
         }
         guard !added.isEmpty else { throw .noWordOnTrack(track) }
-        let (id, dropped) = try storeTranscript(added, name: name, derived: [])
+        // One frame more, so the span holds a last word of no frame.
+        let span = added.mapValues { anchors in
+            anchors.map(\.range.lowerBound).min()!..<(anchors.map(\.range.upperBound).max()! + 1)
+        }
+        let (id, dropped) = try storeTranscript(added, name: name, replacing: span, derived: [])
         return (id, added.values.map(\.count).reduce(0, +), skipped, untimed, repeats, dropped)
     }
 
     /// The end of `importTranscript` and `addTranscript`, in this order: a new ID, the drop of each
     /// transcript that did not load, the insert of the transcript of `added`, a copy of its words
     /// to each derived file of `derived` that is in the pool and has no origin, in list order, and
-    /// last, the drop from each other transcript of the old words whose midpoint is in the span of
-    /// the new words of a file, or that hold the midpoint of a new word, the derived files included.
-    /// Returns the ID and the names of the dropped transcripts.
+    /// last, for each file with a new word, the drop from each other transcript of the old words whose
+    /// midpoint is in the range of `replaced`, or that hold the midpoint of a new word. `replaced` has one
+    /// range for each root file of `added`, which holds the midpoint of each new word. A derived file
+    /// gets the part of the range that it plays. A transcript with no word left goes. Returns the ID and
+    /// the names of the transcripts that did not load.
     mutating func storeTranscript(
-        _ added: [FileID: [Anchor]], name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
+        _ added: [FileID: [Anchor]], name: String, replacing replaced: [FileID: Range<Frames>],
+        derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
     ) throws(SessionError) -> (id: TranscriptID, dropped: [String]) {
         // The ID comes before the replace, so a re-import never gives the ID of a transcript that it empties.
         let id = nextTranscriptID
@@ -269,15 +275,22 @@ extension Session {
         for transcript in dropped { transcripts[transcript.id] = nil }
         try insertTranscript(Transcript(id: id, name: name, words: added.mapValues(Anchors.init)))
         var new = added
+        var replaced = replaced
         for entry in derived {
             guard let file = files[entry.derived], file.origin == nil,
                 let copied = copiedWords(from: entry.source, span: entry.span, transcript: id)[id]
             else { continue }
             setWords(copied, file: entry.derived, transcript: id)
             new[entry.derived] = copied
+            let root = self.root(of: entry.source)
+            let start = entry.span.lowerBound + root.offset
+            replaced[entry.derived] = replaced[root.file].map { range in
+                let part = range.clamped(to: start..<(entry.span.upperBound + root.offset))
+                return (part.lowerBound - start)..<(part.upperBound - start)
+            }
         }
         for (fileID, anchors) in new {
-            let span = anchors.map(\.range.lowerBound).min()!...anchors.map(\.range.upperBound).max()!
+            guard let span = replaced[fileID] else { continue }
             // An old word with its midpoint outside the span reaches the first or the last new midpoint, or none.
             let midpoints = anchors.map(\.midpoint)
             let middle = midpoints.min()!...midpoints.max()!

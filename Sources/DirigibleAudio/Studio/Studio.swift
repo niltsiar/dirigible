@@ -170,6 +170,8 @@ import Observation
     @ObservationIgnored var readWaiters: [CheckedContinuation<Void, Never>] = []
     /// The running transcription job (decision 0065), in `Studio+Transcribe.swift`.
     @ObservationIgnored var transcribing: TranscribeRun?
+    /// The same job as a window shows it. Only a banner reads it: it changes with each progress value.
+    public internal(set) var transcriptionShown: TranscriptionShown?
     /// The number of the export that a take of another studio ended.
     @ObservationIgnored var yieldedExport: Int?
     /// Why the last export stopped before its end, read after its `.export(.cancelled)`. Nil

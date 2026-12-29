@@ -16,9 +16,34 @@ struct TranscribeJobShown: Equatable {
     /// The second line of the banner: "No data from huggingface.co yet. Check your firewall."
     var hintText: String? { hint.map { L10n.transcribeBannerFirewall.format($0) } }
 
+    func row(table: (L10n) -> String = { $0.text }) -> TranscribeRow {
+        TranscribeRow(names: request.tracks.map(\.name), stage: stage, since: since, hint: hintText, table: table)
+    }
+}
+
+/// The banner of the running job on the session of a window.
+struct TranscribeRow {
+    let text: String
+    let fraction: Double
+    let since: ContinuousClock.Instant
+    let hint: String?
+
+    init(
+        names: [String], stage: TranscribeProgress?, since: ContinuousClock.Instant, hint: String?,
+        table: (L10n) -> String
+    ) {
+        text = Self.text(names, stage, table: table)
+        fraction =
+            switch stage {
+            case .download(let fraction), .transcribe(let fraction, _, _, _): min(1, max(0, fraction))
+            case .check, .checked, nil: 0
+            }
+        (self.since, self.hint) = (since, hint)
+    }
+
     /// "Downloading the speech model... 42 %", "Transcribing Host... 42 %", or, for a job over several
     /// tracks, "Transcribing Host (2 of 4)... 42 %". `table` gives the format of a key.
-    func text(table: (L10n) -> String = { $0.text }) -> String {
+    private static func text(_ names: [String], _ stage: TranscribeProgress?, table: (L10n) -> String) -> String {
         let (index, percent): (Int, Int)
         switch stage {
         case .download(let fraction):
@@ -26,16 +51,9 @@ struct TranscribeJobShown: Equatable {
         case .transcribe(let fraction, _, let number, _): (index, percent) = (number - 1, Self.percent(fraction))
         case .check, .checked, nil: (index, percent) = (0, 0)
         }
-        let (name, count) = (request.tracks[index].name, request.tracks.count)
+        let (name, count) = (names[index], names.count)
         guard count > 1 else { return String(format: table(.transcribeBannerRunning), locale: .current, name, percent) }
         return String(format: table(.transcribeBannerTracks), locale: .current, name, index + 1, count, percent)
-    }
-
-    var fraction: Double {
-        switch stage {
-        case .download(let fraction), .transcribe(let fraction, _, _, _): min(1, max(0, fraction))
-        case .check, .checked, nil: 0
-        }
     }
 
     private static func percent(_ fraction: Double) -> Int { Int((min(1, max(0, fraction)) * 100).rounded(.down)) }
@@ -181,8 +199,16 @@ extension SessionWindow {
         start(request)
     }
 
-    /// Cancel of the job banner: the job ends at its next stop check and writes nothing.
-    /// The task cancel also reaches a job that has not joined the studio yet.
+    /// The banner of the job of this window, else of the job of an agent on its session; nil with no job.
+    func transcribeRow(table: (L10n) -> String = { $0.text }) -> TranscribeRow? {
+        if let job = transcribe.job { return job.row(table: table) }
+        return studio?.transcriptionShown.map {
+            TranscribeRow(names: $0.names, stage: $0.stage, since: $0.since, hint: nil, table: table)
+        }
+    }
+
+    /// Cancel of the job banner, also for the job of an agent: it ends at its next stop check, and the running
+    /// track adds nothing. The task cancel also reaches a job that has not joined the studio yet.
     func cancelTranscribe() {
         studio?.cancelTranscription()
         transcribe.task?.cancel()

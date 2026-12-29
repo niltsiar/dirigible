@@ -84,12 +84,47 @@ import os
             let table = try stringsTable("en")
             func text(_ tracks: [TrackID], _ stage: TranscribeProgress) -> String {
                 TranscribeJobShown(request: Self.request(tracks), stage: stage, since: .now)
-                    .text { table[$0.rawValue] ?? $0.rawValue }
+                    .row { table[$0.rawValue] ?? $0.rawValue }.text
             }
             #expect(
                 text(["t1", "t2", "t3"], .transcribe(0.5, track: "t2", number: 2, count: 3))
                     == "Transcribing T2 (2 of 3)\u{2026} 50 %")
             #expect(text(["t2"], .transcribe(0.5, track: "t2", number: 1, count: 1)) == "Transcribing T2\u{2026} 50 %")
+        }
+
+        /// A job that the window did not start, as the tool `transcribe` runs it, over one track and over two. Its
+        /// banner has the progress, its Cancel ends the job, and the end removes the banner.
+        @Test(arguments: [["t2"], ["t1", "t2"]] as [[TrackID]])
+        func theJobOfAnAgentShowsTheBannerWithCancel(tracks: [TrackID]) async throws {
+            let hold = Gate(at: tracks.count)
+            defer { hold.open() }
+            let words = Self.words
+            let engine: TranscribeEngine = { _, _, _, _, _, stop, progress throws(TranscribeError) in
+                progress(0.5)
+                hold.waitOnce()
+                return stop.isSet ? nil : Transcription(pieces: [words], language: "es")
+            }
+            let (model, studio) = try await open(engine, change: Self.threeTracks)
+            #expect(model.transcribeRow() == nil)
+            let job = Task {
+                try await studio.transcribe(
+                    tracks: tracks, replace: [], language: .code("es"), model: .catalog(.base))
+            }
+            let half = tracks.count == 1 ? 0.5 : 0.75
+            await until("the banner shows half of the last track") { model.transcribeRow()?.fraction == half }
+
+            let table = try stringsTable("en")
+            let text = model.transcribeRow { table[$0.rawValue] ?? $0.rawValue }?.text
+            let expected =
+                tracks.count == 1
+                ? "Transcribing T2\u{2026} 50 %" : "Transcribing T2 (2 of 2)\u{2026} 75 %"
+            #expect(text == expected && model.transcribe.job == nil)
+            model.cancelTranscribe()
+            hold.open()
+
+            #expect(try await job.value.end == .transcriptionCancelled)
+            #expect(model.transcribeRow() == nil && spoken(studio, "t2").isEmpty)
+            await model.close()
         }
 
         /// C15: track 2 has no words, and track 3 gets an import while track 1 runs. One banner names both.

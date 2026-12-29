@@ -30,7 +30,10 @@ import SwiftUI
     }
     /// True when the list of active recordings had the package at launch.
     private(set) var recovering = false
-    var alert: WindowAlert?
+    /// The alert of everything but a job of the export slot. `alert` shows it first.
+    var ownAlert: WindowAlert?
+    /// The result of an export or a template save. `alert` holds it while a take of this window runs.
+    var exportAlert: WindowAlert?
     /// Window state, not saved: at open, the tracks with a route; a new route arms (decision 0014).
     var armed: Set<TrackID> = []
     /// The typed name of each track that no rename has saved yet. A name field shows its draft,

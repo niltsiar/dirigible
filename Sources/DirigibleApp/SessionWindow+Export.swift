@@ -187,6 +187,16 @@ extension SessionWindow {
         return false
     }
 
+    /// The alert that the window shows. An export that a disk holds can end during a take, and a modal
+    /// alert would cover the recording, so `exportAlert` waits for the end of the take (decision 0019).
+    var alert: WindowAlert? {
+        get { ownAlert ?? exportAlert.flatMap { isTakeRunning ? nil : $0 } }
+        set {
+            if newValue == nil, ownAlert == nil, !isTakeRunning { exportAlert = nil }
+            ownAlert = newValue
+        }
+    }
+
     /// The paths of the files of the media question.
     var exportQuestionPaths: [String] {
         guard case .asking(_, let faults, _) = exportStep, let studio else { return [] }
@@ -256,11 +266,11 @@ extension SessionWindow {
             if result.faults.isEmpty {
                 exportReport = ExportReportShown(report: result.loudness, url: target.url, revision: revision)
             } else {
-                alert = .exported(paths(of: result.faults, in: studio.session), result.loudness)
+                exportAlert = .exported(paths(of: result.faults, in: studio.session), result.loudness)
             }
         } catch .export(.cancelled) {
         } catch {
-            alert = .error(error)
+            exportAlert = .error(error)
         }
     }
 
@@ -300,7 +310,7 @@ extension SessionWindow {
                     chapterWarnings = ChapterWarningsShown(
                         dropped, file: target.url.lastPathComponent, revision: revision)
                 } catch {
-                    alert = .error(.export(error))
+                    exportAlert = .error(.export(error))
                 }
             }
         }
@@ -333,7 +343,7 @@ extension SessionWindow {
                     transcriptLeftOut = TranscriptLeftOutShown(
                         count: left, file: target.url.lastPathComponent, revision: revision)
                 } catch {
-                    alert = .transcriptExport(error)
+                    exportAlert = .transcriptExport(error)
                 }
             }
         }

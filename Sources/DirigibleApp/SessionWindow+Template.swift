@@ -66,7 +66,7 @@ extension SessionWindow {
             }
         } catch .template(.cancelled) {
         } catch {
-            alert = .error(error)
+            exportAlert = .error(error)
         }
     }
 
@@ -83,9 +83,9 @@ extension SessionWindow {
         }
         switch await swapTemplate(target, with: saved, holding: lock, trash: panels.trash, renames: panels.renames) {
         case .replaced: break
-        case .trashFailed: alert = .templateTrash(name)
-        case .newKept(let path): alert = .templateNewKept(name, path: path)
-        case .oldKept(let path): alert = .templateOldKept(name, path: path)
+        case .trashFailed: exportAlert = .templateTrash(name)
+        case .newKept(let path): exportAlert = .templateNewKept(name, path: path)
+        case .oldKept(let path): exportAlert = .templateOldKept(name, path: path)
         case .failed(let error): throw .template(.publish(error))
         }
     }

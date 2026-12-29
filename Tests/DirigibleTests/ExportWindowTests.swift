@@ -182,6 +182,38 @@ import os
         await model.close()
     }
 
+    /// A held export that throws during a take shows its alert after Stop, so no modal alert covers the
+    /// recording (decision 0019). With no take, the alert shows at once.
+    @Test(arguments: [true, false])
+    func aHeldExportThatThrowsWaitsForTheEndOfTheTake(records: Bool) async throws {
+        let (model, studio, _) = try await window()
+        hold(studio)
+        defer { release.open() }
+        studio.environment.jobEndLimit = .milliseconds(50)
+        let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
+        let export = Task { await model.run(source, target, studio) }
+        await until("the export runs") { studio.exportProgress != nil }
+        if records {
+            Task { await model.record() }
+            await until("the held export holds the take start") { studio.transport == .recording(take: 1) }
+        }
+
+        // The end that a take in another window gives this export.
+        studio.yieldedExport = studio.exportNumber
+        studio.cancelExport()
+        release.open()
+        await export.value
+
+        #expect(model.alert == (records ? nil : .error(.exportYielded)))
+        #expect(studio.transport == (records ? .recording(take: 1) : .idle))
+        await model.stop()
+        await until("the take finalizes") { studio.transport == .idle }
+        #expect(model.alert == .error(.exportYielded))
+        model.alert = nil
+        #expect(model.alert == nil)
+        await model.close()
+    }
+
     /// Two windows record with Input Levels and Monitor Track on, each beside its own export that does
     /// not end. Quit ends both takes, starts no monitor again, and then waits for the exports (decision
     /// 0014). The settle order of the windows is random, so each window holds an export.

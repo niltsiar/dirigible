@@ -9,7 +9,7 @@ extension SessionWindow {
     func close(via trigger: CloseTrigger) async {
         if holdsRefusedEpisode() { return }
         commitDrafts()
-        alert = nil
+        (ownAlert, exportAlert) = (nil, nil)
         unusedFiles = nil
         denoiseDraft = nil
         repairDraft = nil

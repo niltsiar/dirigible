@@ -285,6 +285,7 @@ extension Studio {
                 logLate(unfinished)
                 takeError = .writerDidNotStop(late.writer.name)
                 dropLiveTake()
+                takeChain.end(at: sessionRevision)
                 transport = .idle
                 return takeError
             }
@@ -304,6 +305,8 @@ extension Studio {
     /// Finalize, the marker, the save, and the level of a stop off the main actor, then the outcome.
     /// Call it only in a `serialized` turn, so its save does not race another package write.
     func complete(_ take: Int, leavingUnreadable: Bool = false, level: Bool = false) async throws(StudioError) {
+        takeChain.begin(at: sessionRevision)  // Retry Finalize has no take start.
+        defer { takeChain.end(at: sessionRevision) }
         transport = .finalizing(take: take)
         await environment.beforeFinalize()
         let outcome = await completeTake(

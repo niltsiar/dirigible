@@ -21,6 +21,8 @@ import Observation
     public internal(set) var backups: [Backup]
     /// The take anchors, and the take map and its change of the last revision (decision 0061).
     var takeSyncState: TakeSyncState
+    /// The revisions that only takes made, in `TakeChain.swift`.
+    var takeChain = TakeChain()
 
     private(set) var history: History
     /// The disk fact under `unplacedSegments`. Open, stop, and retry read it off the main actor.
@@ -294,6 +296,7 @@ import Observation
     /// entry, the results of earlier takes cleared, and the next generation.
     func recordTakeStart(_ started: StartedTake) {
         history.edit { $0 = started.session }
+        takeChain.begin(at: sessionRevision)
         (saveError, savedRevision) = (nil, sessionRevision)  // The start save wrote the whole session.
         url = started.package
         lastTake = nil

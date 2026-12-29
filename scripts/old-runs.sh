@@ -5,9 +5,10 @@
 # when the `- Status:` of its run.md is done, dropped, or closed, and the last row of its
 # decisions.tsv (with none, the time of run.md) is more than 28 days old. A due folder stays, with a
 # line that says why, when:
-#   an open run has the line `- Needs: <folder name>` in its run.md, one line for each folder (a path
-#   to the folder works too; a name that pins nothing gets a line),
+#   an open run names it in a `- Needs: <folder name>` line of its run.md (a path to the folder works
+#   too, and a line can have more names and other words),
 #   it is or holds a git worktree, or a process has a file of it open (lsof).
+# A line whose first name was never a run folder stops the call before a move, with exit 1.
 # Steps for each other due folder:
 # 1. Recordings: each audio file that the app recorded (take<n>-<n>-<n> in Clips/ or Capture/ at any
 #    depth of a package) gets a copy in corpus/app-takes/<run>/, with the timing files beside these
@@ -77,8 +78,8 @@ in_corpus() { # <file> <package, or nothing>; twin gets the corpus file with the
     twin=""
     while IFS= read -r -d '' same; do
         twin="$same"
-        # A probe copy of a corpus package can have an edited session, so only its place counts.
         [[ -n "$2" ]] || return 0
+        # A probe copy of a corpus package can have an edited session, so only its place counts.
         [[ ! -f "$2/session.xml" || -f "${same%/*/*}/session.xml" ]] || continue
         for timing in "$2"/Capture/*.sidecar "$2"/Capture/*.anchor; do
             [[ ! -f "$timing" ]] || cmp -s "$timing" "${same%/*/*}/${timing#"$2/"}" || continue 2
@@ -142,26 +143,33 @@ for part in "$runs"/.*.part; do
     if [[ -e "$runs/$run" ]]; then rm -rf "$part"; else mv "$part" "$runs/$run"; fi
 done
 
-known=$'\n' open=()
+known=$'\n' open=() # known leaves out the small folders of step 2
 for dir in "$runs"/*/; do
     dir="${dir%/}" word="$(status "${dir%/}")"
-    [[ -z "$word" ]] || known+="${dir##*/}"$'\n'
+    [[ -z "$word" && -e "$archive/${dir##*/}.tar.xz" ]] || known+="${dir##*/}"$'\n'
     [[ "$word" != open ]] || open+=("$dir")
 done
-needs=$'\n'
+needs=$'\n' unknown=""
 for dir in ${open[@]+"${open[@]}"}; do
     while read -ra words; do
-        for ((i = 0; i < ${#words[@]}; i++)); do
-            name="${words[i]%/}" name="${name##*/}" found=""
-            [[ "$known" != *$'\n'"$name"$'\n'* ]] || found=1
-            if [[ $i -eq 0 && -n "$found" ]]; then
+        first=1
+        for name in ${words[@]+"${words[@]}"}; do
+            name="${name%.}" name="${name%/}" name="${name##*/}"
+            [[ "$name" == *[a-zA-Z0-9]* ]] || continue
+            gone=("$archive/$name".tar.xz* "$scratch"/trash/????-??-??/"$name")
+            if [[ "$known" == *$'\n'"$name"$'\n'* ]]; then
                 needs+="$name"$'\n'
-            elif [[ $i -eq 0 || -n "$found" ]]; then
-                echo "old-runs: '$name' in a Needs line of ${dir##*/} pins nothing (write one name of a run folder on each line)"
+            elif [[ ${#gone[@]} -gt 0 ]]; then
+                echo "old-runs: '$name' in a Needs line of ${dir##*/} pins nothing: that folder moved before"
+            elif [[ -n "$first" ]]; then
+                echo "old-runs: '$name' in a Needs line of ${dir##*/} is no run folder, so nothing moves" >&2
+                unknown=1
             fi
+            first=""
         done
-    done < <(sed -n 's/^- Needs://p' "$dir/run.md" | tr -d '`,;')
+    done < <(sed -n 's/^- Needs://p' "$dir/run.md" | tr '`,;:()[]"*' ' ')
 done
+[[ -z "$unknown" ]] || exit 1
 trees="$(git worktree list --porcelain)"
 used="$(lsof -n -P -F n 2>/dev/null || true)"
 [[ -n "$used" ]] || { echo "old-runs: lsof shows no open file, so nothing moves" >&2; exit 1; }

@@ -91,7 +91,8 @@ import os
             let request = try #require(Self.pickRequest(of: alert))
             #expect(alert == .transcribeNoData(error, request) && alert.text == L10n.message(for: error))
             #expect(alert.pickButton == .sheetTranscribeChoose)
-            #expect(request.track == "t2" && request.language == .code("es") && request.model == .catalog(.smallQ51))
+            #expect(request.tracks.map(\.id) == ["t2"] && request.language == .code("es"))
+            #expect(request.model == .catalog(.smallQ51))
             await press(window, request, picks: picks)
 
             if pick {
@@ -175,8 +176,8 @@ import os
                 engine: Self.recording(calls, error: .engine(code: 7)))
             window.model.start(
                 TranscribeRequest(
-                    track: "t2", trackName: "t2", language: .code("es"), choice: .code("es"),
-                    model: .file(window.file, passed: nil)))
+                    tracks: [TranscribeRequest.Item(id: "t2", name: "T2")], replace: true, language: .code("es"),
+                    choice: .code("es"), model: .file(window.file, passed: nil)))
 
             #expect(try await jobAlert(window) == .error(.transcription(.engine(code: 7))))
             let record = PassedModelFile(sha256: Self.abc, facts: Self.tiny)

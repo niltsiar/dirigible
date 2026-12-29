@@ -916,6 +916,7 @@
 "sheet.transcribe.note.download" = "Dirigible downloads this model once. Your audio never leaves this Mac.";
 "sheet.transcribe.note.replace.one" = "This track has 1 word of transcript.";
 "sheet.transcribe.note.replace.many" = "This track has %lld words of transcript.";
+"sheet.transcribe.note.skipped" = "Skipped (already has words): %@";
 "sheet.transcribe.choose" = "Choose File…";
 "sheet.transcribe.missing" = "%@ (missing)";
 "sheet.transcribe.note.file" = "A model from outside the Dirigible list can differ in speed and accuracy. Your audio never leaves this Mac.";
@@ -934,13 +935,17 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Locate…";
+"alert.transcribe.tracks" = "Some tracks have no new words:";
 "transcribe.banner.download" = "Downloading the speech model… %lld %%";
 "transcribe.banner.running" = "Transcribing %1$@… %2$lld %%";
+"transcribe.banner.tracks" = "Transcribing %1$@ (%2$lld of %3$lld)… %4$lld %%";
 "transcribe.banner.firewall" = "No data from %@ yet. Check your firewall.";
 "transcribe.stopped" = "A recording stopped the transcription.";
 "transcribe.again" = "Transcribe Again";
 "transcribe.nowords" = "No words found. The track is unchanged.";
+"transcribe.nowords.tracks" = "No words found on %@.";
 "transcribe.canceled" = "Transcription canceled. The track is unchanged.";
+"transcribe.canceled.tracks" = "Transcription canceled. Finished tracks keep their words.";
 "error.transcribe.load" = "The speech model didn't load. Delete its file in ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.download" = "The model download failed. Check your internet connection and try again.";
 "error.transcribe.download.nodata" = "The model download got no data from %@. Check your firewall and try again.";

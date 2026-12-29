@@ -916,6 +916,7 @@
 "sheet.transcribe.note.download" = "Dirigible downloadt dit model één keer. Je audio verlaat deze Mac nooit.";
 "sheet.transcribe.note.replace.one" = "Dit spoor heeft 1 woord van het transcript.";
 "sheet.transcribe.note.replace.many" = "Dit spoor heeft %lld woorden van het transcript.";
+"sheet.transcribe.note.skipped" = "Overgeslagen (al woorden aanwezig): %@";
 "sheet.transcribe.choose" = "Kies bestand…";
 "sheet.transcribe.missing" = "%@ (ontbreekt)";
 "sheet.transcribe.note.file" = "Een model van buiten de lijst van Dirigible kan verschillen in snelheid en nauwkeurigheid. Je audio verlaat deze Mac nooit.";
@@ -934,13 +935,17 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Zoek…";
+"alert.transcribe.tracks" = "Sommige sporen hebben geen nieuwe woorden:";
 "transcribe.banner.download" = "Spraakmodel downloaden… %lld %%";
 "transcribe.banner.running" = "%1$@ transcriberen… %2$lld %%";
+"transcribe.banner.tracks" = "%1$@ transcriberen (%2$lld van %3$lld)… %4$lld %%";
 "transcribe.banner.firewall" = "Nog geen gegevens van %@. Controleer je firewall.";
 "transcribe.stopped" = "Een opname heeft de transcriptie gestopt.";
 "transcribe.again" = "Transcribeer opnieuw";
 "transcribe.nowords" = "Geen woorden gevonden. Het spoor is niet gewijzigd.";
+"transcribe.nowords.tracks" = "Geen woorden gevonden in %@.";
 "transcribe.canceled" = "Transcriptie geannuleerd. Het spoor is niet gewijzigd.";
+"transcribe.canceled.tracks" = "Transcriptie geannuleerd. Voltooide sporen behouden hun woorden.";
 "error.transcribe.load" = "Het spraakmodel is niet geladen. Verwijder het bestand in ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.download" = "Het downloaden van het model is mislukt. Controleer je internetverbinding en probeer het opnieuw.";
 "error.transcribe.download.nodata" = "Het downloaden van het model kreeg geen gegevens van %@. Controleer je firewall en probeer het opnieuw.";

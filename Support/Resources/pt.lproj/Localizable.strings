@@ -916,6 +916,7 @@
 "sheet.transcribe.note.download" = "O Dirigible baixa este modelo uma vez. Seu áudio nunca sai deste Mac.";
 "sheet.transcribe.note.replace.one" = "Esta pista tem 1 palavra de transcrição.";
 "sheet.transcribe.note.replace.many" = "Esta pista tem %lld palavras de transcrição.";
+"sheet.transcribe.note.skipped" = "Ignoradas (já têm palavras): %@";
 "sheet.transcribe.choose" = "Escolher Arquivo…";
 "sheet.transcribe.missing" = "%@ (ausente)";
 "sheet.transcribe.note.file" = "Um modelo de fora da lista do Dirigible pode variar em velocidade e precisão. Seu áudio nunca sai deste Mac.";
@@ -934,13 +935,17 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Localizar…";
+"alert.transcribe.tracks" = "Algumas pistas não têm palavras novas:";
 "transcribe.banner.download" = "Baixando o modelo de voz… %lld %%";
 "transcribe.banner.running" = "Transcrevendo %1$@… %2$lld %%";
+"transcribe.banner.tracks" = "Transcrevendo %1$@ (%2$lld de %3$lld)… %4$lld %%";
 "transcribe.banner.firewall" = "Ainda sem dados de %@. Verifique seu firewall.";
 "transcribe.stopped" = "Uma gravação interrompeu a transcrição.";
 "transcribe.again" = "Transcrever de Novo";
 "transcribe.nowords" = "Nenhuma palavra encontrada. A pista não mudou.";
+"transcribe.nowords.tracks" = "Nenhuma palavra encontrada em %@.";
 "transcribe.canceled" = "Transcrição cancelada. A pista não mudou.";
+"transcribe.canceled.tracks" = "Transcrição cancelada. As pistas concluídas mantêm suas palavras.";
 "error.transcribe.load" = "O modelo de voz não carregou. Apague o arquivo dele em ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.download" = "O download do modelo falhou. Verifique sua conexão com a internet e tente novamente.";
 "error.transcribe.download.nodata" = "O download do modelo não recebeu dados de %@. Verifique seu firewall e tente novamente.";

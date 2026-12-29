@@ -916,6 +916,7 @@
 "sheet.transcribe.note.download" = "Dirigible télécharge ce modèle une seule fois. Votre audio ne quitte jamais ce Mac.";
 "sheet.transcribe.note.replace.one" = "Cette piste contient 1 mot de transcription.";
 "sheet.transcribe.note.replace.many" = "Cette piste contient %lld mots de transcription.";
+"sheet.transcribe.note.skipped" = "Pistes ignorées (contiennent déjà des mots)\U00A0: %@";
 "sheet.transcribe.choose" = "Choisir un fichier…";
 "sheet.transcribe.missing" = "%@ (introuvable)";
 "sheet.transcribe.note.file" = "Un modèle hors de la liste de Dirigible peut varier en vitesse et en précision. Votre audio ne quitte jamais ce Mac.";
@@ -934,13 +935,17 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Localiser…";
+"alert.transcribe.tracks" = "Certaines pistes n\U2019ont aucun nouveau mot\U00A0:";
 "transcribe.banner.download" = "Téléchargement du modèle vocal… %lld %%";
 "transcribe.banner.running" = "Transcription de %1$@… %2$lld %%";
+"transcribe.banner.tracks" = "Transcription de %1$@ (%2$lld sur %3$lld)… %4$lld %%";
 "transcribe.banner.firewall" = "Aucune donnée de %@ pour l\U2019instant. Vérifiez votre pare-feu.";
 "transcribe.stopped" = "Un enregistrement a arrêté la transcription.";
 "transcribe.again" = "Transcrire à nouveau";
 "transcribe.nowords" = "Aucun mot trouvé. La piste n’a pas changé.";
+"transcribe.nowords.tracks" = "Aucun mot trouvé sur %@.";
 "transcribe.canceled" = "Transcription annulée. La piste n’a pas changé.";
+"transcribe.canceled.tracks" = "Transcription annulée. Les pistes terminées conservent leurs mots.";
 "error.transcribe.load" = "Le modèle vocal ne s\U2019est pas chargé. Supprimez son fichier dans ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.download" = "Le téléchargement du modèle a échoué. Vérifiez votre connexion internet, puis réessayez.";
 "error.transcribe.download.nodata" = "Le téléchargement du modèle n\U2019a reçu aucune donnée de %@. Vérifiez votre pare-feu et réessayez.";

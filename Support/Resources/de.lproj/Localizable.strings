@@ -916,6 +916,7 @@
 "sheet.transcribe.note.download" = "Dirigible lädt dieses Modell einmal herunter. Dein Audio verlässt diesen Mac nie.";
 "sheet.transcribe.note.replace.one" = "Diese Spur hat 1 Wort des Transkripts.";
 "sheet.transcribe.note.replace.many" = "Diese Spur hat %lld Wörter des Transkripts.";
+"sheet.transcribe.note.skipped" = "Übersprungen (bereits Wörter vorhanden): %@";
 "sheet.transcribe.choose" = "Datei wählen …";
 "sheet.transcribe.missing" = "%@ (fehlt)";
 "sheet.transcribe.note.file" = "Ein Modell außerhalb der Liste von Dirigible kann bei Geschwindigkeit und Genauigkeit abweichen. Dein Audio verlässt diesen Mac nie.";
@@ -934,13 +935,17 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Suchen …";
+"alert.transcribe.tracks" = "Einige Spuren haben keine neuen Wörter:";
 "transcribe.banner.download" = "Sprachmodell wird geladen … %lld %%";
 "transcribe.banner.running" = "%1$@ wird transkribiert … %2$lld %%";
+"transcribe.banner.tracks" = "%1$@ wird transkribiert (%2$lld von %3$lld) … %4$lld %%";
 "transcribe.banner.firewall" = "Noch keine Daten von %@. Prüfe deine Firewall.";
 "transcribe.stopped" = "Eine Aufnahme hat die Transkription gestoppt.";
 "transcribe.again" = "Erneut transkribieren";
 "transcribe.nowords" = "Keine Wörter gefunden. Die Spur ist unverändert.";
+"transcribe.nowords.tracks" = "In %@ wurden keine Wörter gefunden.";
 "transcribe.canceled" = "Transkription abgebrochen. Die Spur ist unverändert.";
+"transcribe.canceled.tracks" = "Transkription abgebrochen. Fertige Spuren behalten ihre Wörter.";
 "error.transcribe.load" = "Das Sprachmodell wurde nicht geladen. Lösche seine Datei in ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.download" = "Der Download des Modells ist fehlgeschlagen. Prüfe deine Internetverbindung und versuche es erneut.";
 "error.transcribe.download.nodata" = "Der Download des Modells hat keine Daten von %@ erhalten. Prüfe deine Firewall und versuche es erneut.";

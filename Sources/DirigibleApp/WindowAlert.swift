@@ -61,6 +61,9 @@ enum WindowAlert: Hashable {
     /// The model download got no data (C27). Choose Model File... starts `request` with a picked
     /// file.
     case transcribeNoData(StudioError, TranscribeRequest)
+    /// Two or more errors of one job, never fewer: the fault that ended it, then the error of each track
+    /// whose audio did not read, in the order of the job. The button is that of the first error.
+    case transcribeTracks([StudioError], TranscribeRequest)
     /// Replace in Save as Template could not move the old template, named here, to the Trash.
     case templateTrash(String)
     /// Replace in Save as Template found the old template, named here, open in a window or another process.
@@ -75,6 +78,12 @@ enum WindowAlert: Hashable {
     case binFileFault(String, MediaFault)
     /// Delete on a favorite or a store group, named here (C26). No session Undo covers the store.
     case confirmRemoveFavorite(FavoritePart, name: String)
+
+    /// The alert of the errors of one transcription job; nil with no error. `request` has the tracks that
+    /// are not done.
+    static func transcribe(_ errors: [StudioError], _ request: TranscribeRequest) -> WindowAlert? {
+        errors.count > 1 ? .transcribeTracks(errors, request) : errors.first.map { transcribe($0, request) }
+    }
 
     /// The alert of a failed transcription job of `request`. Only a fault of the model file of the
     /// user gives Locate...: a missing helper, a helper that does not start, and an engine error
@@ -106,6 +115,8 @@ enum WindowAlert: Hashable {
         switch self {
         case .transcribeFile: .alertTranscribeLocate
         case .transcribeNoData: .sheetTranscribeChoose
+        case .transcribeTracks(let errors, let request):
+            errors.first.flatMap { WindowAlert.transcribe($0, request).pickButton }
         default: nil
         }
     }

@@ -1497,7 +1497,7 @@ To let the agent record more takes with no sheet, turn on "Don't ask again until
 - When the agent connects again, for example in a new agent session or after a cancel of a call.
 - When you turn off Let agents edit open sessions.
 
-A take with no sheet stops when the agent goes away before Dirigible tells it that the take started. A take that starts while you cancel a Quit goes on.
+A take with no sheet stops when the agent goes away before Dirigible tells it that the take started. A take that starts while you cancel a Quit or a close goes on.
 
 While an agent take records:
 

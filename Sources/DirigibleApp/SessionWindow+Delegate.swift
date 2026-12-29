@@ -23,10 +23,11 @@ extension SessionWindow: NSWindowDelegate {
         return false
     }
 
-    /// The close button and Close: during a take, ask first.
+    /// The close button and Close: during a take, ask first. The grant ends before the question, as at a Quit.
     func requestClose(via trigger: CloseTrigger) {
         if case .closing = phase { return }
         if isTakeRunning {
+            endGrant()
             takeCloseTrigger = trigger
             alert = .confirmStopAndClose
             return

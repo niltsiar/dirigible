@@ -61,6 +61,7 @@ func marker(in package: URL) -> URL { package.appending(path: "recovery-attempt"
     do {
         lock = try PackageLock(package)
         session = try Session(contentsOf: package)
+        if let bytes = try? Data(contentsOf: package.appending(path: "session.xml")) { lock.noteSaved(bytes) }
         session.removeTemporaryFiles(in: package)
     } catch .locked {
         throw .locked

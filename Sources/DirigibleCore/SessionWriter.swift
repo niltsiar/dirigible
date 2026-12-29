@@ -149,7 +149,9 @@ extension Session {
         try writeTranscriptFiles(in: package)
         // A backup fault never fails the save.
         try? backups.keepIfDue(in: package, newSize: Int64(data.count))
+        lock.noteSaving(data)
         try replaceDurably(package.appending(path: "session.xml"), with: data)
+        lock.noteSaved(data)
         return package
     }
 

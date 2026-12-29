@@ -25,14 +25,14 @@ struct TrackSegments {
     /// An app source: the routed channels count from the last input buffer, because the tap
     /// stream comes after the inputs of the main sub-device (probe P13).
     private let routesLastChannels: Bool
-    private var outputs: [Output]
+    private(set) var outputs: [Output]
     /// The open segment of every track, or nil between segments.
     private var segment: Segment?
     /// The number of the last segment that opened, for any track.
     private var segments = 0
     /// The device frames of the take that the writer handled: records and silence.
     private var deviceFrames: Int64 = 0
-    private var wavFrames = 0.0  // `deviceFrames` at the session rate.
+    private var wavFrames = 0.0  // `deviceFrames` with an open file, at the session rate.
     /// The cause of the first gap of each arm.
     var gaps: [Int: TakeResult.Gap] = [:]
     /// The journal of the `disk write-failed` lines (decision 0059).
@@ -55,9 +55,6 @@ struct TrackSegments {
 
     var arms: [Int] { outputs.map(\.arm) }
 
-    /// The arms whose segment closed on a write error and has not opened again.
-    var failedArms: Set<Int> { Set(outputs.filter { $0.failedAt != nil }.map(\.arm)) }
-
     /// The highest routed channel: the mixdown channel count of an app source.
     var routedWidth: Int { outputs.flatMap(\.channels).max() ?? 0 }
 
@@ -65,7 +62,7 @@ struct TrackSegments {
     var take: Int { files?.take ?? 0 }
 
     /// The 24-bit WAV bytes of every track at the session rate so far. ponytail: it counts a track
-    /// with an error too, so the disk rule stops a little early.
+    /// with an error too while another track has a file, so the disk rule stops a little early.
     var wavBytes: Int64 {
         wavFileBytes(frames: Int64(wavFrames.rounded(.up)), channels: outputs.reduce(0) { $0 + $1.channels.count })
     }
@@ -174,7 +171,9 @@ struct TrackSegments {
         }
         current.fileFrame += Int64(record.frameCount)
         deviceFrames += Int64(record.frameCount)
-        wavFrames += Double(gap + record.frameCount) * (files?.sampleRate ?? current.rate) / current.rate
+        if outputs.contains(where: { $0.writer != nil }) {
+            wavFrames += Double(gap + record.frameCount) * (files?.sampleRate ?? current.rate) / current.rate
+        }
         current.nextSampleTime = record.sampleTime + Double(record.frameCount)
         current.remember(record)
         if current.fileFrame >= current.nextFlush {

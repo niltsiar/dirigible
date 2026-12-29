@@ -12,6 +12,7 @@ struct PulledDiskTests {
     let folder: TemporaryFolder
     var volume: URL { folder.url.appending(path: "volume") }
     var package: URL { volume.appending(path: "Show.dirigible") }
+    var sessionXML: URL { package.appending(path: "session.xml") }
 
     init() throws { folder = try TemporaryFolder() }
 
@@ -54,8 +55,78 @@ struct PulledDiskTests {
         (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
     }
 
+    /// Opens the show, pulls the disk, and makes an edit that does not save.
+    func pulledStudio() async throws -> Studio {
+        try await mountShow()
+        let studio = try await studio(TestHAL([usbMic]))
+        // The jobs of the open read the package path, so a late one locks the returned disk before
+        // the test changes it.
+        await studio.peakLoad.pass?.value
+        await studio.rawSweep
+        try await pull()
+        try rename("t1", to: "First", in: studio)
+        await until("the edit on a pulled disk saved") { studio.saveError != nil }
+        return studio
+    }
+
+    func rename(_ track: TrackID, to name: String, in studio: Studio) throws {
+        try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack(track, to: name) }
+    }
+
+    /// After the return of the disk, the next edit saves with the edit before it, and a take records,
+    /// with no new open. With `cut`, `session.xml` has the bytes of a save that the pull cut after its
+    /// rename.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: [false, true])
+    func aReturnedDiskTakesTheNextEditAndTake(cut: Bool) async throws {
+        defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
+        let studio = try await pulledStudio()
+        try await attach()
+        if cut {
+            let bytes = try Data(contentsOf: sessionXML) + Data("\n".utf8)
+            studio.lock.noteSaving(bytes)
+            try bytes.write(to: sessionXML)
+        }
+
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.addTrack("t2", name: "Second", layout: .mono)
+        }
+        await until("the edit after the return did not save") { studio.saveError == nil }
+
+        let saved = try Session(contentsOf: package)
+        #expect(saved.tracks.map(\.name) == ["First", "Second"])
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        #expect(studio.transport == .recording(take: 1))
+        try await studio.stopRecording()
+        await studio.settle()
+    }
+
+    enum Change: CaseIterable { case oneByteMore, anotherHolder }
+
+    /// A returned disk whose package changed, or that another holder has, takes no edit: the save
+    /// fails, and `session.xml` keeps its bytes.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: Change.allCases)
+    func aReturnedDiskThatChangedIsRefused(change: Change) async throws {
+        defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
+        let studio = try await pulledStudio()
+        try await attach()
+        var other: PackageLock?
+        switch change {
+        case .oneByteMore: try (Data(contentsOf: sessionXML) + Data("\n".utf8)).write(to: sessionXML)
+        case .anotherHolder: other = try PackageLock(package)
+        }
+        let before = try Data(contentsOf: sessionXML)
+
+        try rename("t1", to: "Second", in: studio)
+        await studio.settle()
+
+        #expect(studio.saveError == .file(.packageMoved))
+        #expect(try Data(contentsOf: sessionXML) == before)
+        withExtendedLifetime(other) {}
+    }
+
     /// The disk goes away during a take: the take goes on, and its second copy, on another disk,
-    /// gets 3 s more.
+    /// gets 3 s more. After the return, the track records in a new segment. The disk rule counts no
+    /// frame of the time between, because no WAV gets it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aPulledDiskKeepsTheTakeAndItsCopy() async throws {
         defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
@@ -77,11 +148,22 @@ struct PulledDiskTests {
         try await pull()
         await until("no write error") { studio.liveTracks["t1"]?.state == .writeFailed || studio.transport == .idle }
         let atFault = bytes(copy)
+        await until("the copy did not grow") { bytes(copy) > atFault + second || studio.transport == .idle }
+        let writer = try #require(studio.writer("mic"))
+        let counted = writer.wavBytes
         await until("the copy did not grow") { bytes(copy) > atFault + 3 * second || studio.transport == .idle }
 
         #expect(studio.transport == .recording(take: 1))
         #expect(studio.recordTimeLeft == nil)
-        try? await studio.stopRecording()
+        #expect(studio.liveTracks["t1"]?.state == .writeFailed)
+        #expect(writer.wavBytes == counted)
+        try await attach()
+        await until("the track did not record again") { studio.liveTracks["t1"]?.state == .recording }
+        await until("the disk rule counts no new frame") { writer.wavBytes > counted + Int64(48_000 * 3) }
+        let capture = try FileManager.default.contentsOfDirectory(atPath: package.appending(path: "Capture").path)
+        #expect(capture.filter { $0.hasSuffix(".caf") }.count == 2, "\(capture)")
+
+        try await studio.stopRecording()
         await input.wait()
         await studio.secondCopyWait?.value
         #expect(studio.lastTake?.end == .requested)

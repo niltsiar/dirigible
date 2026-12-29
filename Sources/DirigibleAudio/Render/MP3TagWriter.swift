@@ -55,9 +55,9 @@ func writeTags(
 ) throws(TagWriteError) -> TagWriteReport {
     guard !episode.isEmpty else { throw .noFields }
     guard sourceIsDownloaded(url) else { throw .notDownloaded }
-    let source = open(url.path, O_RDWR | O_CLOEXEC | O_NOFOLLOW)
+    var source = open(url.path, O_RDWR | O_CLOEXEC | O_NOFOLLOW)
     guard source >= 0 else { throw errno == EISDIR ? .notMP3 : .file(errno: errno) }
-    defer { close(source) }
+    defer { if source >= 0 { close(source) } }
     var info = stat()
     guard fstat(source, &info) == 0 else { throw .file(errno: errno) }
     guard info.st_mode & S_IFMT == S_IFREG else { throw .notMP3 }
@@ -99,6 +99,9 @@ func writeTags(
         at += block.count
     }
     try copyAttributes(from: source, to: target)
+    // No later step reads the old file.
+    close(source)
+    source = -1
     if let code = fullFlush(target) { throw .file(errno: code) }
 
     beforeMove()

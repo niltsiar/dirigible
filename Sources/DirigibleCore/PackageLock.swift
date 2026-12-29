@@ -2,17 +2,38 @@ import Foundation
 
 /// An exclusive `flock` on `<package>/.lock`, held for the life of the value (decision 0012).
 /// The kernel releases it when the process dies, so a crash leaves no stale lock. The lock file
-/// is never deleted.
-public final class PackageLock: Sendable {
-    /// -1 when the value is unlocked: a volume without flock (ENOTSUP), or a package that no
-    /// process of the user can write and that has no lock file (EROFS, EACCES, EPERM).
-    private let descriptor: Int32
-    /// The package path of the open.
-    private let url: URL
-    /// The identity of the package, read once at the open (decision 0042): `fstat` of the lock
-    /// descriptor, else `stat` of the `.lock` path, else nil (a package with no lock file, which no
-    /// process of the user can write).
-    public let identity: PackageID?
+/// is never deleted. When the disk of the package goes away and comes back, the value locks the
+/// package again (`renew`, decision 0014).
+/// It is `@unchecked Sendable`: `stateLock` guards each access to `state`, and no file call runs
+/// under it.
+public final class PackageLock: @unchecked Sendable {
+    private struct State {
+        /// -1 when the value is unlocked: a volume without flock (ENOTSUP), or a package that no
+        /// process of the user can write and that has no lock file (EROFS, EACCES, EPERM).
+        var descriptor: Int32
+        /// The last known package path.
+        var url: URL
+        var identity: PackageID?
+        /// The bytes of `session.xml` at the open or the last save. Nil: no renewal.
+        var saved: Data?
+        /// The bytes of a save whose replace did not end with success: the file can hold them.
+        var next: Data?
+        /// The descriptors of earlier mounts. They stay open until `deinit`, so no other file gets
+        /// the number while a call uses it.
+        var dead: [Int32] = []
+    }
+
+    private var state: State
+    private let stateLock = NSLock()
+    /// Held for a whole renewal, so two threads never renew at the same time.
+    private let renewal = NSLock()
+
+    private var descriptor: Int32 { stateLock.withLock { state.descriptor } }
+
+    /// The identity of the package at the open (decision 0042): `fstat` of the lock descriptor, else
+    /// `stat` of the `.lock` path, else nil (a package with no lock file, which no process of the
+    /// user can write). A renewal gives the identity on the new mount.
+    public var identity: PackageID? { stateLock.withLock { state.identity } }
 
     /// Throws `.locked` when another holder has the lock, `.readFailed(ENOENT)` when the package
     /// does not exist, and `.unsafeItem(".lock")` when `.lock` is a link, is not a regular file, or
@@ -25,7 +46,6 @@ public final class PackageLock: Sendable {
     /// its last use, before the save. A scoped caller uses `withLock`; a long holder keeps the
     /// value in a stored property.
     package init(_ package: URL) throws(SessionFileError) {
-        url = package
         // Read-only, so an existing lock file opens in a package folder without write access.
         let descriptor = open(
             package.appending(path: ".lock").path, O_RDONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o644)
@@ -35,8 +55,7 @@ public final class PackageLock: Sendable {
             // A lock file without read access in a folder with write access still throws.
             let noWriteAccess = (code == EACCES || code == EPERM) && access(package.path, W_OK) != 0
             if code == EROFS || noWriteAccess {
-                self.descriptor = -1
-                identity = PackageID(lockFileOf: package)
+                state = State(descriptor: -1, url: package, identity: PackageID(lockFileOf: package))
                 return
             }
             throw code == ENOENT ? .readFailed(errno: ENOENT) : .writeFailed(step: "lock", errno: code)
@@ -52,25 +71,63 @@ public final class PackageLock: Sendable {
             close(descriptor)
             throw .unsafeItem(".lock")
         }
-        identity = PackageID(info)
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             let code = errno
             close(descriptor)
             if code == ENOTSUP {
-                self.descriptor = -1
+                state = State(descriptor: -1, url: package, identity: PackageID(info))
                 return
             }
             throw code == EWOULDBLOCK ? .locked : .writeFailed(step: "flock", errno: code)
         }
-        self.descriptor = descriptor
+        state = State(descriptor: descriptor, url: package, identity: PackageID(info))
     }
 
     /// Unlocks before the close. flock belongs to the open file, and a child process between
     /// posix_spawn and exec holds a copy of it, so a close alone can leave the lock held.
     deinit {
-        guard descriptor >= 0 else { return }
-        flock(descriptor, LOCK_UN)
-        close(descriptor)
+        for descriptor in state.dead { close(descriptor) }
+        guard state.descriptor >= 0 else { return }
+        flock(state.descriptor, LOCK_UN)
+        close(state.descriptor)
+    }
+
+    /// The bytes that a save writes to `session.xml` next. A pull of the disk can cut the save after
+    /// its rename, so a renewal accepts them too.
+    package func noteSaving(_ data: Data) { stateLock.withLock { state.next = data } }
+
+    /// The bytes that `session.xml` has after an open or a save.
+    package func noteSaved(_ data: Data) { stateLock.withLock { (state.saved, state.next) = (data, nil) } }
+
+    /// Locks the package again when `dead` is a descriptor of a disk that went away (`fstat` gives
+    /// EBADF) and the disk is back. It makes no file. It refuses a package that another holder locks,
+    /// or whose `session.xml` has other bytes than the last save or the save that the pull cut. True
+    /// when the value has another descriptor than `dead`, also from another thread.
+    private func renew(_ dead: Int32) -> Bool {
+        renewal.withLock {
+            let held = stateLock.withLock { state }
+            guard held.descriptor == dead else { return true }
+            var info = stat()
+            guard let saved = held.saved, fstat(dead, &info) != 0, errno == EBADF else { return false }
+            let found = open(
+                held.url.appending(path: ".lock").path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard found >= 0 else { return false }
+            guard fstat(found, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink <= 1,
+                flock(found, LOCK_EX | LOCK_NB) == 0,
+                let bytes = try? Data(contentsOf: held.url.appending(path: "session.xml")),
+                bytes == saved || bytes == held.next
+            else {
+                flock(found, LOCK_UN)
+                close(found)
+                return false
+            }
+            stateLock.withLock {
+                state.dead.append(dead)
+                (state.descriptor, state.identity) = (found, PackageID(info))
+                (state.saved, state.next) = (bytes, nil)
+            }
+            return true
+        }
     }
 
     /// False for an unlocked value (see `descriptor`): then another process can write the package.
@@ -80,17 +137,20 @@ public final class PackageLock: Sendable {
     /// a move on the same volume moves the lock file with the package, and `F_GETPATH` gives the
     /// new path. After a move to another volume or a delete, `F_GETPATH` gives the old path with
     /// no error, so the path must still hold the locked file: the same device and inode
-    /// (`descriptorPath`). Else it throws `.packageMoved`. An unlocked value gives the path of the
-    /// open.
+    /// (`descriptorPath`). Else it throws `.packageMoved`; an unknown path first gets one `renew`. An
+    /// unlocked value gives the path of the open.
     public func package() throws(SessionFileError) -> URL { try package(afterRead: {}) }
 
     /// `package()` with the test seam of `descriptorPath`.
     package func package(afterRead: () -> Void) throws(SessionFileError) -> URL {
+        let (descriptor, url) = stateLock.withLock { (state.descriptor, state.url) }
         guard descriptor >= 0 else { return url }
-        guard case .at(let path) = descriptorPath(descriptor, sameFile: true, afterRead: afterRead) else {
-            throw .packageMoved
-        }
-        return URL(filePath: path).deletingLastPathComponent()
+        var path = descriptorPath(descriptor, sameFile: true, afterRead: afterRead)
+        if path == .unknown, renew(descriptor) { path = descriptorPath(self.descriptor, sameFile: true) }
+        guard case .at(let found) = path else { throw .packageMoved }
+        let package = URL(filePath: found).deletingLastPathComponent()
+        stateLock.withLock { state.url = package }
+        return package
     }
 
     /// The flush check of a take (decision 0014): it throws `.packageMoved` only when two reads
@@ -98,6 +158,7 @@ public final class PackageLock: Sendable {
     /// transient error cuts no segment; a segment open still refuses it through `package()`. An
     /// unlocked value has no check.
     package func checkPackage(afterRead: () -> Void = {}) throws(SessionFileError) {
+        let descriptor = descriptor
         guard descriptor >= 0 else { return }
         switch descriptorPath(descriptor, sameFile: true, afterRead: afterRead) {
         case .gone: throw .packageMoved
@@ -113,8 +174,13 @@ public final class PackageLock: Sendable {
     public func freeBytes() -> Int64 { freeBytesIfKnown() ?? 0 }
 
     /// `freeBytes()` with nil for an errno: a disk that is away gives no answer, and that is no full
-    /// disk.
-    package func freeBytesIfKnown() -> Int64? { volumeFreeBytes(descriptor: descriptor, path: url.path) }
+    /// disk. An errno tries `renew` once.
+    package func freeBytesIfKnown() -> Int64? {
+        let (descriptor, url) = stateLock.withLock { (state.descriptor, state.url) }
+        if let free = volumeFreeBytes(descriptor: descriptor, path: url.path) { return free }
+        guard descriptor >= 0, renew(descriptor) else { return nil }
+        return volumeFreeBytes(descriptor: self.descriptor, path: url.path)
+    }
 
     /// Takes the lock, runs `body`, and releases the lock after `body` returns or throws. A lock
     /// error goes through `locked`, and then `body` does not run.

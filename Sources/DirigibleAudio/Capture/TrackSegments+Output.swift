@@ -65,6 +65,9 @@ extension TrackSegments {
         }
     }
 
+    /// The arms whose segment closed on a write error and has not opened again.
+    var failedArms: Set<Int> { Set(outputs.filter { $0.failedAt != nil }.map(\.arm)) }
+
     /// The nanoseconds of `frames` at `rate`.
     static func nanoseconds(frames: Int, rate: Double) -> UInt64 {
         UInt64((Double(frames) * 1e9 / rate).rounded())

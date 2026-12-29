@@ -13,10 +13,10 @@ enum WordEnds {
     static let bandTicks = 100
     static let missCost = 30
     static let punctuatedMissCost = 100
-    /// A word over a pause of 0.70 s or more has one edge on the wrong side of it.
+    /// A spoken word holds no pause of 0.70 s or more, so a word over one has too much time.
     static let longPause = 70
-    /// 2.50 s: spoken words with no such pause stay under it (decision 0065, D7).
-    static let longestWord = 250
+    /// In a word of 2.50 s or less, the only edge with voice stays.
+    static let shortWord = 250
     static let shortestVoice = 10
 
     /// Each word with start < end, never a zero length, and each end at or before the next start.
@@ -27,7 +27,8 @@ enum WordEnds {
     /// end <= start (an empty token interval) ends at the first quiet frame after its start, capped
     /// at the next word start, at its start + 1.0 s, and at the piece end, or one tick after its
     /// start when that cap is not after it. Last, `oneEdge` shortens each word over a long pause.
-    static func place(_ words: [TimedWord], samples: [Float]) -> [TimedWord] {
+    /// In a language with no spaces, a word of whisper is a phrase, so that step does not run.
+    static func place(_ words: [TimedWord], samples: [Float], language: String) -> [TimedWord] {
         let levels = levels(of: samples)
         let floor = floor(of: levels)
         let gaps = gaps(in: levels, floor: floor)
@@ -60,31 +61,44 @@ enum WordEnds {
                 placed[k].end = start + 1
             }
         }
+        guard !ThinSegments.unspacedLanguages.contains(language) else { return placed }
+        let pauses = [0..<(levels.firstIndex { $0 > floor } ?? levels.count)] + gaps
         return placed.indices.map { k in
             oneEdge(
-                placed[k], after: k > 0 ? placed[k - 1].end : 0,
-                before: k + 1 < placed.count ? placed[k + 1].start : placed[k].end, gaps: gaps)
+                placed[k], after: k > 0 ? placed[k - 1].end : nil,
+                before: k + 1 < placed.count ? placed[k + 1].start : nil, pauses: pauses)
         }
     }
 
-    /// The part of `word` at one edge, at most 1.0 s of it, when the word holds a long pause or is
-    /// over `longestWord`. With VAD, whisper decodes the speech with the silence cut out, so a small
-    /// error of a token time moves an edge over a whole pause. The levels do not tell which edge is
-    /// right. The start is, when it is over 1.0 s nearer to its neighbour than the end is; else the
-    /// end. That finds the right edge of 4 in 5 trial words.
-    private static func oneEdge(_ word: TimedWord, after previousEnd: Int, before nextStart: Int, gaps: [Range<Int>])
-        -> TimedWord
-    {
-        guard word.end - word.start >= longPause else { return word }
-        let pauses = gaps.map { $0.clamped(to: word.start..<word.end) }.filter { $0.count >= longPause }
-        guard !pauses.isEmpty || word.end - word.start > longestWord else { return word }
-        var out = word
-        if nextStart - word.end > word.start - previousEnd + bandTicks {
-            let voice = (pauses.first?.lowerBound ?? word.end) - word.start
-            out.end = word.start + min(max(voice, shortestVoice), bandTicks)
+    /// The part of `word` at one edge, from 0.1 s to 1.0 s long, when the word holds a long pause.
+    /// With VAD, whisper decodes the speech with the silence cut out, so a small error of a token time
+    /// moves an edge over a whole pause. The levels do not tell which edge is right, so the end stays
+    /// unless the start is over 1.0 s nearer to its neighbour (decision 0065, D7). A number can hold a
+    /// real pause between its groups, so it changes only when long pauses take more than half of it.
+    private static func oneEdge(
+        _ word: TimedWord, after previousEnd: Int?, before nextStart: Int?, pauses: [Range<Int>]
+    ) -> TimedWord {
+        let span = word.start..<word.end
+        let long = pauses.map { $0.clamped(to: span) }.filter { $0.count >= longPause }
+        guard let first = long.first, let last = long.last else { return word }
+        let isNumber = word.text.contains { $0.isNumber }
+        if isNumber && long.map(\.count).reduce(0, +) * 2 <= span.count { return word }
+        let startVoice = first.lowerBound - word.start
+        let endVoice = word.end - last.upperBound
+        let keepsStart: Bool
+        if span.count <= shortWord && (startVoice >= shortestVoice) != (endVoice >= shortestVoice) {
+            keepsStart = startVoice >= shortestVoice
+        } else if previousEnd == nil && startVoice == 0 {
+            keepsStart = false
         } else {
-            let voice = word.end - (pauses.last?.upperBound ?? word.start)
-            out.start = word.end - min(max(voice, shortestVoice), bandTicks)
+            let before = word.start - (previousEnd ?? 0)
+            keepsStart = nextStart.map { $0 - word.end > before + bandTicks } ?? (before <= bandTicks)
+        }
+        var out = word
+        if keepsStart {
+            out.end = word.start + min(max(startVoice, shortestVoice), bandTicks)
+        } else {
+            out.start = word.end - min(max(endVoice, shortestVoice), bandTicks)
         }
         return out
     }

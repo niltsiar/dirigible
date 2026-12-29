@@ -123,7 +123,8 @@ final class WhisperEngine {
         }
         switch outcome {
         case .stopped: return .stopped
-        case .words(let words, let language): return .words(WordEnds.place(words, samples: samples), language: language)
+        case .words(let words, let language):
+            return .words(WordEnds.place(words, samples: samples, language: language), language: language)
         }
     }
 

@@ -16,7 +16,8 @@ struct PulledDiskTests {
 
     init() throws { folder = try TemporaryFolder() }
 
-    /// Makes a sparse image of 3 GB, over the 1 GB margin of the disk rule, and writes a show on it.
+    /// Makes a sparse image of 3 GB, over the 1 GB margin of the disk rule, and writes a show on it. No
+    /// clip uses its file `tone`.
     func mountShow() async throws {
         let volume = volume
         try await offMainActor {
@@ -24,10 +25,12 @@ struct PulledDiskTests {
                 "create", "-size", "3g", "-type", "SPARSE", "-fs", "HFS+", "-volname", "Dirigible", volume.path)
         }
         try await attach()
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: package)
+        let show = try MixPackage()
+        try show.addFile("tone", channels: [[Float](repeating: 0.25, count: 48_000)])
+        try show.session.addTrack("t1", name: "Host", layout: .mono)
+        try show.session.setRoute(.device(uid: "mic", channels: .mono(1)), track: "t1")
+        try show.session.write(to: show.url)
+        try FileManager.default.copyItem(at: show.url, to: package)
     }
 
     func attach() async throws {
@@ -74,12 +77,18 @@ struct PulledDiskTests {
     }
 
     /// After the return of the disk, the next edit saves with the edit before it, and a take records,
-    /// with no new open. With `cut`, `session.xml` has the bytes of a save that the pull cut after its
-    /// rename.
+    /// with no new open. A clipboard from before the return is still of this show, on a disk with another
+    /// device number. With `cut`, `session.xml` has the bytes of a save that the pull cut after its rename.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: [false, true])
     func aReturnedDiskTakesTheNextEditAndTake(cut: Bool) async throws {
-        defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
+        let other = folder.url.appending(path: "other")
+        defer { for disk in [volume, other] { FullDiskTests.run(["detach", disk.path, "-force"]) } }
         let studio = try await pulledStudio()
+        var copied = studio.session
+        try copied.place(Clip(id: "A", file: "tone", start: 0, offset: 0, length: 48_000), on: "t1")
+        let clipboard = studio.clipboard(of: try copied.excerpt(of: ["A"]))
+        // This disk takes the device number of the show.
+        try await offMainActor { try FullDiskTests.mount(other) }
         try await attach()
         if cut {
             let bytes = try Data(contentsOf: sessionXML) + Data("\n".utf8)
@@ -94,6 +103,15 @@ struct PulledDiskTests {
 
         let saved = try Session(contentsOf: package)
         #expect(saved.tracks.map(\.name) == ["First", "Second"])
+        try #require(!PackageID.same(clipboard.origin, studio.identity), "the show has the device number of before")
+        let unused = try await studio.unusedFiles(clipboard: clipboard)
+        #expect(!unused.items.contains { $0.path == "tone.wav" }, "a cleanup takes the file of the clipboard")
+        let pasted = try studio.pasteInPlace(clipboard, mode: .over(at: 96_000), on: .tracks(["t1"]))
+        #expect(pasted?.clips.count == 1, "the paste finds another package")
+        let fixture = try await PasteStudioFixture.make()
+        let guest = try await fixture.open(fixture.q)
+        _ = try await guest.pasteAcross(clipboard, from: studio, mode: .over(at: 96_000), on: .tracks(["u1"])) { _ in }
+        #expect(fixture.names(fixture.q).contains("tone.wav"))
         try await studio.startRecording(armed: ["t1"], playhead: 0)
         #expect(studio.transport == .recording(take: 1))
         try await studio.stopRecording()

@@ -8,24 +8,27 @@ extension Studio {
         Clipboard(excerpt, package: url, origin: lock.identity)
     }
 
-    /// The identity of the package of this studio (decision 0042), read once at the open.
+    /// The identity of the package of this studio (decision 0042). It changes when the disk of the
+    /// package went away and the lock takes the package again (decision 0014).
     public var identity: PackageID? { lock.identity }
+
+    /// True for the origin of a clipboard of this package, also of a copy from before such a change.
+    public func isOrigin(_ origin: PackageID?) -> Bool { lock.isOrigin(origin) }
 
     /// The paste of a clipboard of this package (decision 0042): one `edit` on the main actor, as a
     /// paste of today, with no file I/O. Nil, and no change, for a clipboard of another package:
-    /// then the caller runs `pasteAcross`. It owns the origin compare of the app,
-    /// `PackageID.same(clipboard.origin, identity)`, on stored values.
+    /// then the caller runs `pasteAcross`. It owns the origin compare of the app, `isOrigin`, on stored
+    /// values.
     public func pasteInPlace(_ clipboard: Clipboard, mode: PasteMode, on target: PasteTarget)
         throws(StudioError) -> (clips: [ClipID], tracks: [TrackID])?
     {
-        let identity = lock.identity
-        guard PackageID.same(clipboard.origin, identity) else { return nil }
+        guard isOrigin(clipboard.origin) else { return nil }
         var failure: PasteError?
         let pasted = try edit(ripple: mode.ripples) { session throws(SessionError) in
             do throws(PasteError) {
                 let pasted = try pasteClipboard(
-                    clipboard, from: clipboard.package, into: session, in: clipboard.package, identity: identity,
-                    mode: mode, on: target, freeBytes: { 0 })
+                    clipboard, from: clipboard.package, into: session, in: clipboard.package,
+                    identity: clipboard.origin, mode: mode, on: target, freeBytes: { 0 })
                 session = pasted.session
                 return (pasted.clips, pasted.tracks)
             } catch {
@@ -60,6 +63,9 @@ extension Studio {
         } catch {
             throw .paste(.sourceMissing(file: clipboard.package.lastPathComponent), source: name)
         }
+        // The copy checks that the package at `path` has the origin, which a renewal changes.
+        let clipboard =
+            source.map { Clipboard(clipboard.excerpt, package: clipboard.package, origin: $0.identity) } ?? clipboard
         let environment = environment
         return try await blockingRun(
             name: name, kind: .paste, cancelled: .paste(.cancelled, source: name), yielded: .pasteYielded(source: name),

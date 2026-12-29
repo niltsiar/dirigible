@@ -231,8 +231,7 @@ struct EpisodeInspector: View {
         let shown = episode.text(of: name)
         return Binding(
             get: {
-                guard let draft = model.episodeDraft, draft.field == name, draft.refused || draft.shown == shown
-                else { return shown }
+                guard let draft = model.episodeDraft, draft.field == name else { return shown }
                 return draft.text
             },
             set: { model.typeEpisode($0, in: name) })
@@ -298,10 +297,7 @@ extension SessionWindow {
     /// field holds, and the key goes.
     func typeEpisode(_ text: String, in field: EpisodeField) {
         guard showsInspector else { return }
-        // A draft whose stored value changed (an undo, an MCP edit) gives way, unless refused.
-        if let draft = episodeDraft, draft.field == field,
-            draft.refused || studio?.session.episode.text(of: field) == draft.shown
-        {
+        if let draft = episodeDraft, draft.field == field {
             // A field that gets the focus sends its text again: only a changed text ends a refusal.
             guard text != draft.text else { return }
             episodeDraft?.text = text
@@ -317,10 +313,10 @@ extension SessionWindow {
     /// Sets the typed text of the draft as one edit. A text that its type refuses beeps once and
     /// keeps the draft, and the pane shows the rule of the field. A later commit of the refused
     /// draft does nothing: play, zoom, and a lane click do not beep. A busy studio keeps the draft.
-    /// A draft whose stored value changed after its first key (an undo, an MCP edit) goes.
+    /// A typed text wins over a stored value that changed after its first key (an undo, an MCP edit).
     func commitEpisode() {
         guard let draft = episodeDraft, !draft.refused, let session = idleStudio?.session else { return }
-        guard session.episode.text(of: draft.field) == draft.shown else {
+        guard draft.text != draft.shown else {
             episodeDraft = nil
             return
         }

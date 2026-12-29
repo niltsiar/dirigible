@@ -90,8 +90,7 @@ struct SessionIndexTable: NSViewRepresentable {
     /// row view at its place and shows the new row of that place in it; a larger change that drops one,
     /// or a new rate, reloads the table. An open field whose row stays keeps its view, and the mark
     /// takes its new row; a removed or reloaded field opens again with the text typed so far. A new
-    /// name of the edited marker (an agent edit) replaces the typed text, as in the Name field of the
-    /// inspector.
+    /// name or time of the edited marker goes through `echoOpenField`.
     func show(_ rows: [SessionIndex.Row], rate: Int) { timePart(pane, "show") { showRows(rows, rate: rate) } }
 
     private func showRows(_ rows: [SessionIndex.Row], rate: Int) {
@@ -145,33 +144,35 @@ struct SessionIndexTable: NSViewRepresentable {
     }
 
     /// An outside edit of the marker of the open field writes only the attribute of that field: a new
-    /// name into a name field, a new position into a time field, and the time field shows it and takes
-    /// it as the text first shown, so a pass through the field writes nothing.
+    /// position into a time field, and a new name into a name field with nothing typed (a typed name
+    /// wins). The field takes it as the text first shown, so a pass through the field writes nothing.
     private func echoOpenField(old: [SessionIndex.Row]) {
         guard let edit = pane?.rowEdit, let was = old.first(where: { $0.id == .marker(edit.marker) }),
             let now = rows.first(where: { $0.id == .marker(edit.marker) })
         else { return }
+        let text: String
         switch edit.field {
         case .name:
-            if now.name != was.name { pane?.rowEdit?.text = now.name }
+            guard now.name != was.name, edit.text == edit.shown else { return }
+            text = now.name
         case .start:
             guard now.position != was.position else { return }
-            let text = timeDisplayText(now.position, rate: rate, playing: false)
-            pane?.rowEdit?.text = text
-            pane?.rowEdit?.shown = text
-            if let editor = editing?.currentEditor() {
-                editor.string = text
-                editor.selectedRange = NSRange(location: text.utf16.count, length: 0)
-            } else {
-                editing?.stringValue = text
-            }
+            text = timeDisplayText(now.position, rate: rate, playing: false)
+        }
+        pane?.rowEdit?.text = text
+        pane?.rowEdit?.shown = text
+        if let editor = editing?.currentEditor() {
+            editor.string = text
+            editor.selectedRange = NSRange(location: text.utf16.count, length: 0)
+        } else {
+            editing?.stringValue = text
         }
     }
 
     /// Each row view that the table holds outside `change.new` shows the row of `old` at its old
     /// place, or with no `change` at its own place: its cells take the new row in place. A reload of a
     /// cell ends the field editor of its row, so only the cell of the open field loads again, and
-    /// only when its row takes another item (a name field also: another name or kind); the field
+    /// only when its row takes another item (a name field also: another kind); the field
     /// opens again on its marker row.
     private func refreshRows(
         of table: NSTableView, from old: [SessionIndex.Row], change: (old: Range<Int>, new: Range<Int>)?
@@ -190,7 +191,7 @@ struct SessionIndexTable: NSViewRepresentable {
             if let cell = table.view(atColumn: name, row: n, makeIfNecessary: false) as? IndexCell {
                 if editing?.superview !== cell {
                     cell.show(text: row.name, symbol: Self.symbol(row.kind), spoken: Self.spoken(row, rate: rate))
-                } else if was.id != row.id || was.name != row.name || was.kind != row.kind {
+                } else if was.id != row.id || was.kind != row.kind {
                     field = (n, name)
                 }
             }

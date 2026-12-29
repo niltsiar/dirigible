@@ -1,0 +1,234 @@
+import AppKit
+import DirigibleCore
+import DirigibleTimeline
+import Foundation
+import Testing
+
+@testable import DirigibleApp
+@testable import DirigibleAudio
+
+/// C15 to C17: an outside edit (an agent, an undo) of the value that a field shows. A typed text wins and
+/// saves over it. A field with nothing typed shows the outside value and writes nothing.
+extension TypedTextTests {
+    enum SharedField: CaseIterable { case title, markerName, indexName, trackName }
+
+    /// Shows `field` with its focus, and gives it. The track name has the focus with no rename.
+    func focus(_ field: SharedField, _ model: SessionWindow, _ window: NSWindow) async throws -> NSTextField {
+        let inspector = try InspectorTests()
+        switch field {
+        case .title:
+            model.showEpisodeInfo()
+            _ = try await inspector.episodeFields(window)
+        case .markerName:
+            model.timeline.marker = "h1"
+            model.showMarkerInfo()
+            _ = try await inspector.markerFields(window)
+        case .indexName:
+            return try await rowField(of: "h1", .name, model)
+        case .trackName:
+            _ = try await focusName(in: window)
+            return try #require(inspector.focusedField(window))
+        }
+        let shown = inspector.shownFields(window)[0]
+        await until("the field has the focus") {
+            if inspector.focusedField(window) !== shown { window.makeFirstResponder(shown) }
+            let focused = field == .title ? model.episodeFocus == .title : model.markerFocus == .name
+            return focused && inspector.focusedField(window) === shown
+        }
+        return shown
+    }
+
+    /// Shows the index list and opens a field of the row of `marker`.
+    func rowField(
+        of marker: MarkerID, _ field: LeadingPaneState.RowEdit.Field, _ model: SessionWindow
+    ) async throws -> NSTextField {
+        model.toggleIndex()
+        await until("the list shows the marker") { rows(model).contains { $0.id == .marker(marker) } }
+        model.beginRowEdit(marker, field: field)
+        await until("the row field has the focus") { editing(model)?.currentEditor() != nil }
+        return try #require(editing(model))
+    }
+
+    func rows(_ model: SessionWindow) -> [SessionIndex.Row] {
+        (model.leadingPane.table?.dataSource as? IndexTableSource)?.rows ?? []
+    }
+
+    func editing(_ model: SessionWindow) -> NSTextField? {
+        (model.leadingPane.table?.dataSource as? IndexTableSource)?.editing
+    }
+
+    /// Replaces the text of the field with the focus, as typing does.
+    func retype(_ text: String, _ window: NSWindow) throws {
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText(text, replacementRange: editor.selectedRange())
+    }
+
+    /// The edit of an agent: "Agent" for the value of `field`, and a value for the field next to it, so a
+    /// test can see that the window shows the edit.
+    func agentEdit(_ field: SharedField, _ studio: Studio) throws {
+        var episode = studio.session.episode
+        try episode.set(.title, text: "Agent")
+        try episode.set(.show, text: "Agent show")
+        let edited = episode
+        let link = try Marker.url(fromText: "https://agent.example")
+        try studio.edit(ripple: false) { s throws(SessionError) -> Void in
+            switch field {
+            case .title: s.setEpisode(edited)
+            case .markerName, .indexName:
+                try s.setMarker(Marker(id: "h1", name: "Agent", position: 0, kind: .chapter, url: link))
+            case .trackName: try s.renameTrack("t1", to: "Agent")
+            }
+        }
+    }
+
+    func stored(_ field: SharedField, _ studio: Studio) -> String? {
+        switch field {
+        case .title: studio.session.episode.title?.text
+        case .markerName, .indexName: studio.session.markers["h1"]?.name
+        case .trackName: studio.session.track("t1")?.name
+        }
+    }
+
+    @Test(arguments: [SharedField.title, .markerName, .indexName])
+    func aTypedTextWinsOverAnAgentEdit(_ field: SharedField) async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        let inspector = try InspectorTests()
+        let shown = try await focus(field, model, window)
+        try retype("Typed", window)
+
+        try agentEdit(field, studio)
+        await until("the window shows the edit of the agent") {
+            if field == .indexName { return rows(model).contains { $0.name == "Agent" } }
+            let next = field == .title ? "Agent show" : "https://agent.example"
+            return inspector.shownFields(window).contains { $0.stringValue == next }
+        }
+
+        #expect(shown.stringValue == "Typed" && stored(field, studio) == "Agent")
+        window.makeFirstResponder(model.timelineView?.lanes)
+        await until("the focus loss saves the typed text") { stored(field, studio) == "Typed" }
+        model.undo()
+        #expect(stored(field, studio) == "Agent", "one Undo does not give the value of the agent")
+        await model.close()
+    }
+
+    @Test(arguments: SharedField.allCases)
+    func anAgentEditShowsInAFieldWithNothingTyped(_ field: SharedField) async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        let shown = try await focus(field, model, window)
+
+        try agentEdit(field, studio)
+        await until("the field shows the value of the agent") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return shown.stringValue == "Agent"
+        }
+        let revision = studio.sessionRevision
+        window.makeFirstResponder(model.timelineView?.lanes)
+        await runLoopPass()
+        model.commitDrafts()
+
+        #expect(studio.sessionRevision == revision && stored(field, studio) == "Agent", "the field wrote its text")
+        await model.close()
+    }
+
+    @Test func aDraftEqualToTheAgentValueAddsNoUndo() async throws {
+        let (model, studio) = try await openForCommands(app)
+        if !model.showsInspector { model.toggleInspector() }
+        model.selectInspectorTab(.episode)
+        model.typeEpisode("Agent", in: .title)
+        try agentEdit(.title, studio)
+        let revision = studio.sessionRevision
+
+        model.commitEpisode()
+
+        #expect(model.episodeDraft == nil && studio.sessionRevision == revision)
+        await model.close()
+    }
+
+    @Test func aLinkDraftGoesWhenTheMarkerIsNoChapter() async throws {
+        let (model, studio) = try await openForCommands(app)
+        if !model.showsInspector { model.toggleInspector() }
+        model.timeline.marker = "h1"
+        model.selectInspectorTab(.marker)
+        model.typeMarker("https://typed.example", in: .url, of: "h1")
+        try #require(model.markerDraft != nil)
+        let plain = Marker(id: "h1", name: "Old", position: 0, kind: .marker)
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.setMarker(plain) }
+
+        model.commitMarker()
+
+        #expect(studio.session.markers["h1"] == plain && model.markerDraft == nil && model.alert == nil)
+        await model.close()
+    }
+
+    enum MarkerMove: CaseIterable { case rippleDelete, moveMarker, cutSelectedTracks }
+
+    /// A typed start time gives way to a command that moves the marker. A Cut reads the names, so it saves
+    /// the typed time first and then moves the marker from there.
+    @Test(arguments: MarkerMove.allCases) func aTypedTimeGivesWayToAMove(_ move: MarkerMove) async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.setMarker(Marker(id: "m1", name: "Cue", position: 240_000, kind: .marker))
+        }
+        await studio.perform(.seek(.frame(120_000)))
+        model.timeline.marker = "m1"
+        let shown = try await rowField(of: "m1", .start, model)
+        try retype("0:00:08.000", window)
+
+        let moved: Frames
+        switch move {
+        case .rippleDelete:
+            model.run(.deleteCloseGap)
+            moved = 144_000
+        case .moveMarker:
+            model.run(.moveMarker)
+            moved = 120_000
+        case .cutSelectedTracks:
+            model.run(.cutSelectedTracks)
+            moved = 288_000
+        }
+
+        #expect(studio.session.markers["m1"]?.position == moved)
+        if move == .cutSelectedTracks {
+            #expect(model.leadingPane.rowEdit == nil, "the Cut left the field open")
+        } else {
+            let text = move == .rippleDelete ? "0:00:03.000" : "0:00:02.500"
+            await until("the field shows the moved time") { shown.stringValue == text }
+        }
+        window.makeFirstResponder(model.timelineView?.lanes)
+        await runLoopPass()
+        model.commitDrafts()
+        #expect(studio.session.markers["m1"]?.position == moved, "the typed time moved the marker again")
+        await model.close()
+    }
+
+    @Test func aBinsChangeKeepsTheTypedRename() async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.addBin("b1", named: "Music")
+            try s.addBin("b2", named: "Other")
+        }
+        model.toggleBins()
+        func shows(_ name: String) -> Bool {
+            let rows = model.leadingPane.binsTable?.source?.rows ?? []
+            return rows.contains { if case .bin(let bin) = $0 { bin.name == name } else { false } }
+        }
+        await until("the list shows the bins") { shows("Music") }
+        model.beginBinRename(.bin("b1"))
+        _ = try await BinsSegmentTests().renameEditor(window)
+        try retype("Typed", window)
+
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameBin("b2", to: "Agent") }
+        await until("the list shows the edit of the agent") { shows("Agent") }
+
+        let editor = try await BinsSegmentTests().renameEditor(window)
+        #expect(editor.string == "Typed" && studio.session.bins.map(\.name) == ["Music", "Agent"])
+        model.finishBinRename(save: true)
+        #expect(studio.session.bins.map(\.name) == ["Typed", "Agent"])
+        await model.close()
+    }
+}

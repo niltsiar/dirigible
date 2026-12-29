@@ -185,9 +185,9 @@ import Testing
         await model.close()
     }
 
-    /// An agent rename of the edited marker wins, as in the Name field of the inspector: the field stays open
-    /// with the agent name, and no later commit writes the typed text.
-    @Test func anAgentRenameOfTheEditedMarkerShowsItsNameInTheField() async throws {
+    /// An agent rename of the edited marker leaves the typed name in the open field, as in the Name field of
+    /// the inspector. The commit writes the typed name, and Undo gives the name of the agent.
+    @Test func anAgentRenameLeavesTheTypedNameInTheField() async throws {
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Zed", in: window)
@@ -199,9 +199,11 @@ import Testing
         }
         window.contentView?.layoutSubtreeIfNeeded()
         let open = try #require(rowField(in: table), "the field stays open")
-        #expect(open.currentEditor()?.string == "Agent" && model.leadingPane.rowEdit?.text == "Agent")
+        #expect(open.currentEditor()?.string == "Zed" && model.leadingPane.rowEdit?.text == "Zed")
         model.commitDrafts()
-        #expect(name("m1", in: studio) == "Agent" && model.leadingPane.rowEdit == nil, "the agent name stays")
+        #expect(name("m1", in: studio) == "Zed" && model.leadingPane.rowEdit == nil, "the typed name is saved")
+        try studio.undo()
+        #expect(name("m1", in: studio) == "Agent", "one Undo gives the name of the agent")
         await model.close()
     }
 

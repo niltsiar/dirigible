@@ -106,17 +106,17 @@ extension SessionWindow {
         }
     }
 
-    /// Saves the value of a closed field in one edit. A text that equals the text first shown, a value
+    /// Saves the value of a closed field in one edit. A text that equals the text last shown, a value
     /// that the marker already has, or a text that the field refuses writes nothing.
     func saveRowEdit(_ open: LeadingPaneState.RowEdit) {
-        guard let studio = idleStudio, let stored = studio.session.markers[open.marker] else { return }
+        guard open.text != open.shown, let studio = idleStudio, let stored = studio.session.markers[open.marker]
+        else { return }
         var changed = stored
         switch open.field {
         case .name:
             guard changed.set(.name, text: open.text) else { return }
         case .start:
-            guard open.text != open.shown, let frame = Self.startFrame(open.text, rate: studio.session.sampleRate)
-            else { return }
+            guard let frame = Self.startFrame(open.text, rate: studio.session.sampleRate) else { return }
             changed.position = frame
         }
         guard changed != stored else { return }

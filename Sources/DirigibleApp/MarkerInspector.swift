@@ -151,9 +151,9 @@ struct MarkerInspector: View {
         let shown = marker.text(of: field)
         return Binding(
             get: {
-                guard let draft = model.markerDraft, draft.marker == marker.id, draft.field == field,
-                    draft.refused || draft.shown == shown
-                else { return shown }
+                guard let draft = model.markerDraft, draft.marker == marker.id, draft.field == field else {
+                    return shown
+                }
                 return draft.text
             },
             set: { model.typeMarker($0, in: field, of: marker.id) })
@@ -214,13 +214,17 @@ extension SessionWindow {
 
     /// Sets the typed text of the draft on its marker as one edit. A text that the rule refuses
     /// beeps once and keeps the draft, and the pane shows the rule. A busy studio keeps the draft.
-    /// A draft whose stored value changed after its first key (an undo, an MCP edit) goes.
+    /// A typed text wins over a stored value that changed after its first key (an undo, an MCP edit).
+    /// The draft of a removed marker, or the Link draft of a marker that is no chapter now, goes.
     func commitMarker() {
-        guard let draft = markerDraft, !draft.refused, let session = idleStudio?.session else { return }
-        guard var marker = session.markers[draft.marker], marker.text(of: draft.field) == draft.shown else {
+        guard let draft = markerDraft, let session = idleStudio?.session else { return }
+        guard var marker = session.markers[draft.marker], draft.field == .name || marker.kind == .chapter,
+            draft.text != draft.shown
+        else {
             markerDraft = nil
             return
         }
+        guard !draft.refused else { return }
         guard marker.set(draft.field, text: draft.text) else {
             markerDraft?.refused = true
             return beep()

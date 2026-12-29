@@ -198,6 +198,26 @@ import Testing
 
         @Test func wordsOnTheRunningTrackStay() async throws { try await wordsOnTheSecondTrackStay(call: 2) }
 
+        /// C18: the user agreed to replace the words of track 2. Track 3 gets its first words during track 1.
+        @Test func replaceLeavesTheNewWordsOfAnotherTrack() async throws {
+            let fixture = try await Tracks.make()
+            let (record, gates) = (EngineRecord(), [AsyncGate()])
+            defer { for gate in gates { gate.open() } }
+            let studio = try await T.open(fixture.package, engine: Tracks.engine(record: record))
+            Self.hold(studio, record, gates)
+            try Self.importCue(studio, on: "t2")
+            let job = Tracks.job(studio, replace: ["t2"])
+            await gates[0].entered()
+            try Self.importCue(studio, on: "t3")
+            gates[0].open()
+
+            let outcome = try await job.value.get()
+            #expect(outcome.done.map(\.track) == ["t1", "t2"])
+            #expect(outcome.skipped == [SkippedTrack(track: "t3", reason: .hasWords)])
+            #expect(Self.texts(studio, "t2") == ["uno"] && Self.texts(studio, "t3") == ["cue"])
+            await studio.settle()
+        }
+
         /// C18: two tracks play the same clip. The words of the first do not stop the second.
         @Test func wordsOfThisJobDoNotStopATrack() async throws {
             let fixture = try await ExportStudioFixture.make { package in

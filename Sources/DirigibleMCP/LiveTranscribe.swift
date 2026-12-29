@@ -10,11 +10,12 @@ func liveTranscribe(
     _ work: TranscribeWork, studio: Studio, call: AgentCall, report: @escaping @Sendable (Double) -> Void
 ) async -> AgentReply {
     let plan = TranscribePlan(studio.session, replace: work.replace)
-    let tracks = work.track.map { [$0] } ?? plan.tracks
+    let (tracks, replacing): ([TrackID], Set<TrackID>) =
+        work.track.map { ([$0], [$0]) } ?? (plan.tracks, plan.replacing)
     let outcome: TranscribeOutcome
     do throws(StudioError) {
         outcome = try await studio.transcribe(
-            tracks: tracks, replace: work.replace, language: work.language, model: work.model, name: work.name,
+            tracks: tracks, replace: replacing, language: work.language, model: work.model, name: work.name,
             agent: call.agent
         ) { stage in report(toolFraction(stage)) }
     } catch .busy {

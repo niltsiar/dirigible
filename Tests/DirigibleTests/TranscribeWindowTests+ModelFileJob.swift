@@ -176,7 +176,7 @@ import os
                 engine: Self.recording(calls, error: .engine(code: 7)))
             window.model.start(
                 TranscribeRequest(
-                    tracks: [TranscribeRequest.Item(id: "t2", name: "T2")], replace: true, language: .code("es"),
+                    tracks: [TranscribeRequest.Item(id: "t2", name: "T2")], replace: ["t2"], language: .code("es"),
                     choice: .code("es"), model: .file(window.file, passed: nil)))
 
             #expect(try await jobAlert(window) == .error(.transcription(.engine(code: 7))))

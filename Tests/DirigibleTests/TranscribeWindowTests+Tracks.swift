@@ -44,7 +44,7 @@ import os
         /// A request on `tracks`, "T1" for t1, with Replace off.
         static func request(_ tracks: [TrackID], model: WhisperModelChoice = .catalog(.base)) -> TranscribeRequest {
             TranscribeRequest(
-                tracks: tracks.map { TranscribeRequest.Item(id: $0, name: $0.rawValue.uppercased()) }, replace: false,
+                tracks: tracks.map { TranscribeRequest.Item(id: $0, name: $0.rawValue.uppercased()) }, replace: [],
                 language: .code("es"), choice: .code("es"), model: model)
         }
 

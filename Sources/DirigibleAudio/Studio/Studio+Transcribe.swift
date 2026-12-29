@@ -79,8 +79,8 @@ extension Studio {
     /// file first (D8). The job runs beside the write chain: edits go on, and the words anchor to the
     /// files, so an edit during the job keeps its place. It reads each track at its turn, and passes over
     /// a track with a reason of `transcribeSkip`, but a list of one with no clip gives a report with no
-    /// words. With no `replace`, it removes no word of a transcript that is not of `written` or of the job
-    /// itself, and a track that gets such words during its run adds nothing.
+    /// words. On a track that is not in `replace`, it removes no word of a transcript that is not of
+    /// `written` or of the job itself, and such a track that gets other words during its run adds nothing.
     /// While the job runs, no undo removes the words of a finished track. A refused start throws: `.busy`
     /// during a take, a pending take, a take start, a level, a duck, an import, or `settle()`, while a job
     /// runs in any studio, and while another studio records, has a pending take, or starts a take;
@@ -92,8 +92,8 @@ extension Studio {
     /// no ID. It returns after the save of the finished tracks. `progress` gets the stage and the fraction on
     /// the main actor.
     public func transcribe(
-        tracks: [TrackID], replace: Bool, language: WhisperLanguage, model: WhisperModelChoice, name: String? = nil,
-        agent: AgentName? = nil, written: JobTranscripts = JobTranscripts(),
+        tracks: [TrackID], replace: Set<TrackID>, language: WhisperLanguage, model: WhisperModelChoice,
+        name: String? = nil, agent: AgentName? = nil, written: JobTranscripts = JobTranscripts(),
         download: DownloadActivity = DownloadActivity(),
         progress: @escaping @MainActor @Sendable (TranscribeProgress) -> Void = { _ in }
     ) async throws(StudioError) -> TranscribeOutcome {
@@ -169,7 +169,8 @@ extension Studio {
                 if isIdle, !settling {
                     // No `await` from the flag read to the edit, so the whole change comes before the save.
                     let derived = transcribing?.splits ?? []
-                    if !replace, session.hasOtherWords(in: words.words.read, derived: derived, job: written) {
+                    let replaces = replace.contains(track.id)
+                    if !replaces, session.hasOtherWords(in: words.words.read, derived: derived, job: written) {
                         return nil
                     }
                     let added: (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String])
@@ -177,7 +178,7 @@ extension Studio {
                         added = try recordEdit(agent: agent) { (session: inout Session) throws(SessionError) in
                             try session.addTranscript(
                                 words.words, name: (tracks.count == 1 ? name : nil) ?? track.name, derived: derived,
-                                replace: replace, job: &written)
+                                replace: replaces, job: &written)
                         }
                     } catch {
                         throw .session(error)
@@ -202,7 +203,7 @@ extension Studio {
             do throws(StudioError) {
                 for (index, id) in tracks.enumerated() {
                     try checkStop()
-                    let skip = session.transcribeSkip(id, replace: replace, job: transcripts)
+                    let skip = session.transcribeSkip(id, replace: replace.contains(id), job: transcripts)
                     let runs = skip == nil || (skip == .noClip && tracks.count == 1)
                     guard runs, let track = session.track(id) else {
                         skipped.append(SkippedTrack(track: id, reason: skip ?? .gone))

@@ -8,9 +8,10 @@ import DirigibleAudio
 func liveTranscribe(
     _ work: TranscribeWork, studio: Studio, call: AgentCall, report: @escaping @Sendable (Double) -> Void
 ) async -> AgentReply {
+    let tracks = work.track.map { [$0] } ?? TranscribePlan(studio.session, replace: work.replace).tracks
     do throws(StudioError) {
         let outcome = try await studio.transcribe(
-            tracks: [work.track], replace: true, language: work.language, model: work.model, name: work.name,
+            tracks: tracks, replace: work.replace, language: work.language, model: work.model, name: work.name,
             agent: call.agent
         ) { stage in report(toolFraction(stage)) }
         if let error = outcome.end ?? outcome.failed.first?.error { throw error }

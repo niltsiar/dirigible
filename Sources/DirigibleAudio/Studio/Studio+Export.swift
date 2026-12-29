@@ -84,27 +84,6 @@ extension Studio {
         do { return try result.get() } catch { throw .export(error) }
     }
 
-    /// Cancels the running export: Cancel in the export sheet. It ends within one chunk.
-    public func cancelExport() {
-        guard let job = exportJob else { return }
-        exportStop = .user
-        job.task.cancel()
-    }
-
-    /// Cancels the running export and waits for its end. `settle()` calls it after it sets
-    /// `settling`. A take start calls it after its lookup, route, and access checks and before
-    /// its disk check and its save, so a refused take start keeps the export. With `yielding`,
-    /// a take of another studio ends it, and `export` throws `.exportYielded`. `exportStop` gets
-    /// `stop`.
-    func endExport(_ stop: ExportStop, yielding: Bool = false) async {
-        guard let job = exportJob else { return }
-        exportStop = stop
-        if yielding { yieldedExport = job.number }
-        job.task.cancel()
-        _ = await job.task.value
-        if exportJob?.number == job.number { exportJob = nil }
-    }
-
     /// The end of the jobs that a take start stops, for `prepareTake`: capture comes first across
     /// windows (decisions 0019, 0040, 0062, 0071, 0072, and 0079). `rawSweepsEnded()` cancelled the
     /// sweeps before. All the waits end at `jobEndLimit`: a job on a disk that hangs goes on, keeps its

@@ -12,7 +12,7 @@ import Testing
 extension TypedTextTests {
     enum SharedField: CaseIterable { case title, markerName, indexName, trackName }
 
-    /// Shows `field` with its focus, and gives it. The track name has the focus with no rename.
+    /// Shows `field` with its focus, and gives it. The track name is in an open rename.
     func focus(_ field: SharedField, _ model: SessionWindow, _ window: NSWindow) async throws -> NSTextField {
         let inspector = try InspectorTests()
         switch field {
@@ -26,7 +26,10 @@ extension TypedTextTests {
         case .indexName:
             return try await rowField(of: "h1", .name, model)
         case .trackName:
-            _ = try await focusName(in: window)
+            model.startRename("t1")
+            await until("the name field has the focus") { inspector.focusedField(window) != nil }
+            // The field sends its text in the update after the focus.
+            await runLoopPass()
             return try #require(inspector.focusedField(window))
         }
         let shown = inspector.shownFields(window)[0]

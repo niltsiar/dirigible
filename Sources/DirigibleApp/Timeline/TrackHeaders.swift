@@ -257,7 +257,11 @@ private struct TrackRow: View {
     private var name: Binding<String> {
         Binding(
             get: { model.drafts[track.id] ?? studio?.session.track(track.id)?.name ?? track.name },
-            set: { model.drafts[track.id] = $0 })
+            // At the start of a rename, the field sends its text with nothing typed.
+            set: { text in
+                guard model.drafts[track.id] != nil || text != studio?.session.track(track.id)?.name else { return }
+                model.drafts[track.id] = text
+            })
     }
 
     /// The route as a symbol menu, with the route text for VoiceOver and as its tooltip.

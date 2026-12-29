@@ -77,7 +77,7 @@ Decision 0004 fixes the capture pipeline, 0005 the ring dependency, and 0012 the
 - The ring order has no check that can fail on x86. `CaptureRingStressTests` (2,000,000 records, behind `DIRIGIBLE_SLOW_TESTS`, so `make test-slow` runs it) is the check, and a run on arm64 is part of the run's manual checks.
 - Each appearance of a device keeps about 200 bytes, and each take keeps one device-list box, for the process life. A device that comes back each 1 s for 1 h keeps about 720 KB.
 - A failed detach leaks up to 8 rings per device per take, and a device that fails 8 detaches stays lost until the take ends.
-- A device that pauses its IO for 2 s or more gets a new segment and a gap.
+- A device that pauses its IO for 2 s or more of awake time gets a new segment and a gap.
 - A device that needs more than 10 s from the attach to its first valid record is lost at each attach. A device that gives only records without valid times is lost after 10 s, not 2 s.
 - A rate change to a higher rate stops and starts the IO of the device. The frames of that restart are lost, in a segment break that the rate change makes anyway.
 - A device with more than 64 MiB for 10 s (for example 64 channels at 768 kHz) has a ring for less than 10 s: 0.34 s at the cap, more than 6 drains.

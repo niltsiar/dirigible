@@ -101,3 +101,22 @@ struct AgentRecordState {
         return asks.count >= RecordRequest.askLimit
     }
 }
+
+/// The tracks of a request, checked as the take start checks them: each one exists, has a
+/// route, and is named once.
+func consentTracks(_ ids: [TrackID], in session: Session) throws(StudioError) -> [Track] {
+    var tracks: [Track] = []
+    for id in ids {
+        guard let track = session.track(id) else { throw .session(.unknownTrack(id)) }
+        guard track.route != nil else { throw .noRoute(id) }
+        guard !tracks.contains(where: { $0.id == id }) else { throw .channelInUse(id, id) }
+        tracks.append(track)
+    }
+    return tracks
+}
+
+/// The names of `tracks` with a clip that ends after `start`, on the whole timeline: a take
+/// from `start` records over them.
+func recordOverTracks(_ session: Session, _ tracks: [TrackID], from start: Frames) -> [String] {
+    tracks.compactMap { session.track($0) }.filter { $0.clips.contains { $0.end > start } }.map(\.name)
+}

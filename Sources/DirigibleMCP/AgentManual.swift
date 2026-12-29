@@ -52,7 +52,7 @@ package enum AgentManual {
             summary: "Find words in a transcript with word times, and cut them from all tracks in sync.",
             steps: RecordRequest.loudnessRule + " The transcript is of an `export` of the current session from "
                 + "frame 0 with each track heard, or of one take: give `take`; time 0 is its record start. "
-                + "`export` a .wav file for Whisper, or `transcribe` the track; if the export says that a track is "
+                + "`export` a .wav for Whisper, or `transcribe` all tracks; if the export says that a track is "
                 + "muted or not soloed, stop and ask the user. Turn on word timestamps (Whisper). For a transcript of the user, "
                 + "ask which it is. Run `transcript_import` with the `path` of the Whisper JSON, WebVTT, or SRT file "
                 + "and a `track`; give `text` only for a short transcript. Many skipped words mean a wrong `take`. "
@@ -282,7 +282,10 @@ package enum AgentManual {
             right part of a cut clip gets a new ID. Send ripple cuts from the last to the first, or use one call \
             with many ranges.
 
-            `transcribe` takes `model_file`, the absolute path of a ggml whisper model file of the user, in place \
+            `transcribe` with no `track` transcribes all tracks in one call, and `replace` also takes the tracks \
+            that have words. With no `model`, Spanish (`language` es) uses small-q5_1, and each other language \
+            uses base. `transcribe` takes `model_file`, the absolute path of a ggml whisper model file of the \
+            user, in place \
             of `model`. Before it loads the file, Dirigible checks it in a helper process: \
             `dirigible model check <path>`. A file that the check refuses gives the reason and changes nothing.
 

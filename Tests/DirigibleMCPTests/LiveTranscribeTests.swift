@@ -117,5 +117,139 @@ import os
             #expect(models.withLock { $0 } == [.catalog(.smallQ51), .catalog(.base), .catalog(.base)])
             await studio.settle()
         }
+
+        /// A studio with a 3 s clip on `t1` and on `t2`. The engine part waits for `gate`, reads the audio,
+        /// reports half of the track, and gives "hola".
+        func openTwoTracks(gate: Gate? = nil) async throws -> Studio {
+            var session = try Session(contentsOf: package.url)
+            try session.addFile(AudioFile(id: "music", path: "music.wav", layout: .mono, length: 144_000))
+            try session.place(Clip(id: "c2", file: "music", start: 0, offset: 0, length: 144_000), on: "t2")
+            try session.write(to: package.url)
+            try writeFloatWAV(package.url.appending(path: "Clips/music.wav"), [quietTone(144_000)])
+            let studio = try await open([], language: OSAllocatedUnfairLock(initialState: nil))
+            studio.environment.transcribe = { _, _, _, _, read, _, progress throws(TranscribeError) in
+                gate?.waitOnce()
+                _ = try read(0)
+                progress(0.5)
+                return Transcription(pieces: [[TimedWord(text: "hola", start: 50, end: 100)]], language: "es")
+            }
+            return studio
+        }
+
+        /// C13: a take start during track 2.
+        @Test func aTakeInTheSecondTrackNamesTheFinishedTrack() async throws {
+            let gate = Gate(at: 2)
+            defer { gate.open() }
+            let studio = try await openTwoTracks(gate: gate)
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+            let (socket, path) = (folder.socket, package.path)
+            let call = Task { await send(socket, "transcribe", ["package": path]) }
+            await gate.entered()
+
+            let end = try #require(studio.exportEnd(), "a take start does not end the job")
+            await end()
+            gate.open()
+
+            let text = """
+                t1: 1
+                t1: Imported 1 word.
+                Dirigible stopped the transcription for a take. Finished tracks keep their words.
+                """
+            let outcome = await call.value
+            #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
+            #expect(studio.session.words().map(\.track) == ["t1"])
+            await studio.settle()
+        }
+
+        /// C13: the audio file of track 1 cannot be read, and the user cancels in track 2.
+        @Test func aCancelNamesTheFailedTrack() async throws {
+            let gate = Gate(at: 2)
+            defer { gate.open() }
+            let studio = try await openTwoTracks(gate: gate)
+            try FileManager.default.removeItem(at: package.url.appending(path: "Clips/tone.wav"))
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+            let (socket, path) = (folder.socket, package.path)
+            let call = Task { await send(socket, "transcribe", ["package": path]) }
+            await gate.entered()
+
+            studio.cancelTranscription()
+            gate.open()
+
+            guard case .reply(.result(let text, isError: true)) = await call.value else {
+                Issue.record("the call gave no error")
+                return
+            }
+            let lines = text.split(separator: "\n").map(String.init)
+            #expect(lines.count == 2, "\(text)")
+            #expect(lines.first?.hasPrefix("t1: Error: tone.wav: cannot read the audio files: ") == true, "\(text)")
+            #expect(
+                lines.last == "The user cancelled the transcription, or closed the session window, in Dirigible. No "
+                    + "words were added.")
+            await studio.settle()
+        }
+
+        /// C13: the progress of a call with no `track` never falls. With `lost`, the model file fails its check
+        /// at track 2, so a second download starts at 0 and then fails.
+        @Test(arguments: [false, true]) func noTrackGivesTheLinesOfEachTrack(lost: Bool) async throws {
+            let studio = try await openTwoTracks()
+            let checks = OSAllocatedUnfairLock(initialState: 0)
+            studio.environment.checkModel = { model, folder in
+                let count = checks.withLock { count in
+                    count += 1
+                    return count
+                }
+                guard !lost || count == 1 else { return nil }
+                return CheckedModel.unchecked(model, at: folder.appending(path: model.fileName))
+            }
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+            let (sent, socket, path) = (Sent(), folder.socket, package.path)
+
+            let answer = await onThread {
+                var server = MCPServer(route: AgentBridge(socket: socket, timeout: waitBound).route, send: sent.send)
+                return server.answer(progressCall("transcribe", ["package": path]))
+            }
+
+            let second =
+                lost
+                ? "the downloaded model does not have the size and the SHA-256 of the catalog, so it was deleted."
+                : "t2: 2\nt2: Imported 1 word."
+            #expect(toolText(answer) == ("t1: 1\nt1: Imported 1 word.\n" + second, lost))
+            let values = sent.progress(token: 1)
+            #expect(values.contains(60), "no value at the start of track 2: \(values)")
+            #expect(zip(values, values.dropFirst()).allSatisfy { $0 < $1 }, "\(values)")
+            await studio.settle()
+        }
+
+        /// C13: a stop of the agent server during a track. The text is fixed for the call.
+        @Test(
+            arguments: [(nil, "Finished tracks keep their words."), ("t2", "No words were added.")]
+                as [(String?, String)])
+        func aServerStopSaysThatFinishedTracksKeepTheirWords(track: String?, end: String) async throws {
+            let gate = Gate(at: track == nil ? 2 : 1)
+            defer { gate.open() }
+            let studio = try await openTwoTracks(gate: gate)
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+            var arguments: [String: any Sendable] = ["package": package.path]
+            if let track { arguments["track"] = track }
+            let (socket, given) = (folder.socket, arguments)
+            let call = Task { await send(socket, "transcribe", given) }
+            await gate.entered()
+
+            server.stop()
+            await until("the stop did not cancel the job") {
+                studio.transcribing?.run.cancelled.withLock { $0 } == true
+            }
+            gate.open()
+
+            let text = "Dirigible stopped its agent server, so the transcription stopped. \(end)"
+            let outcome = await call.value
+            #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
+            #expect(studio.session.words().map(\.track) == (track == nil ? ["t1"] : []))
+            await studio.settle()
+        }
     }
 #endif

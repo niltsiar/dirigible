@@ -32,7 +32,9 @@ func serverStopMessage(_ work: ToolWork) -> String {
     case .clipRender(let render): "Dirigible stopped its agent server, so the \(render.noun) stopped. No clip changed."
     case .loudness: "Dirigible stopped its agent server, so the loudness measure stopped."
     case .read: "Dirigible stopped its agent server, so the read stopped."
-    case .transcribe: "Dirigible stopped its agent server, so the transcription stopped. No words were added."
+    case .transcribe(let work):
+        "Dirigible stopped its agent server, so the transcription stopped. "
+            + (work.track == nil ? keptWords : "No words were added.")
     case .chapters, .transcriptExport, .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins,
         .revert, .episode, .marker,
         .episodeInfo,

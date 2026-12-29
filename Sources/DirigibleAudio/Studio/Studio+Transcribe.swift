@@ -126,9 +126,7 @@ extension Studio {
                 progress(stage)
             }
         }
-        let lengths = tracks.map { id in
-            session.track(id).map { SpanMap(clips: $0.clips, session: session).length.count } ?? 0
-        }
+        let lengths = tracks.map { session.transcribeLength($0) }
         let total = Double(max(1, lengths.reduce(0, +)))
         // Sends `part` of the track at `index` as a fraction of the job. Each value of the engine comes in a
         // main-actor task of its own, so a smaller one, or one of an earlier track, can come late: no send.

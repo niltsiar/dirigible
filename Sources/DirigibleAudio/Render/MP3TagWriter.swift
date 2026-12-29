@@ -98,7 +98,7 @@ func writeTags(
         try writeBytes(block, to: target)
         at += block.count
     }
-    try copyAttributes(from: source, to: target)
+    try copyAttributes(from: source, to: target, created: info.st_birthtimespec)
     // No later step reads the old file.
     close(source)
     source = -1
@@ -120,7 +120,7 @@ func writeTags(
 /// Copies the extended attributes, the mode, the creation date, and the ACL, and sets the modification
 /// date to now. The ACL is last, because it can deny a change of the others. A volume that does not have
 /// one of them gives ENOTSUP, which is no failure.
-private func copyAttributes(from source: Int32, to target: Int32) throws(TagWriteError) {
+private func copyAttributes(from source: Int32, to target: Int32, created: timespec) throws(TagWriteError) {
     func copy(_ part: Int32) throws(TagWriteError) {
         guard fcopyfile(source, target, nil, copyfile_flags_t(part)) == 0 || errno == ENOTSUP else {
             throw .file(errno: errno)
@@ -132,6 +132,13 @@ private func copyAttributes(from source: Int32, to target: Int32) throws(TagWrit
         timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)), timespec(tv_sec: 0, tv_nsec: Int(UTIME_NOW)),
     ]
     guard futimens(target, times) == 0 else { throw .file(errno: errno) }
+    // COPYFILE_STAT does not copy the creation date.
+    var (list, date) = (attrlist(), created)
+    list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+    list.commonattr = attrgroup_t(ATTR_CMN_CRTIME)
+    guard fsetattrlist(target, &list, &date, MemoryLayout<timespec>.size, 0) == 0 || errno == ENOTSUP else {
+        throw .file(errno: errno)
+    }
     try copy(COPYFILE_ACL)
 }
 

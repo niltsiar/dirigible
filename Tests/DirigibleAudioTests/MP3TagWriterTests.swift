@@ -239,19 +239,20 @@ struct MP3TagWriterTests {
     @Test func theModeTheAttributesAndTheCreationDateStay() throws {
         try Data(audio).write(to: url)
         let inode = try inode(url)
-        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        // The file changed a day after its creation, so its two dates differ.
+        let (made, changed) = (Date(timeIntervalSince1970: 1_700_000_000), Date(timeIntervalSince1970: 1_700_086_400))
         let name = "com.example.dirigible-test"
         try #require(setxattr(url.path, name, "blue", 4, 0, 0) == 0)
         try FileManager.default.setAttributes(
-            [.posixPermissions: 0o640, .creationDate: old, .modificationDate: old], ofItemAtPath: url.path)
+            [.posixPermissions: 0o640, .creationDate: made, .modificationDate: changed], ofItemAtPath: url.path)
 
         try tag()
 
         #expect(try self.inode(url) != inode, "the file is a new one")
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         #expect(attributes[.posixPermissions] as? Int == 0o640)
-        #expect(attributes[.creationDate] as? Date == old)
-        #expect(try #require(attributes[.modificationDate] as? Date) > old.addingTimeInterval(3_600))
+        #expect(attributes[.creationDate] as? Date == made)
+        #expect(try #require(attributes[.modificationDate] as? Date) > changed.addingTimeInterval(3_600))
         var value = [UInt8](repeating: 0, count: 8)
         let count = getxattr(url.path, name, &value, value.count, 0, 0)
         #expect(count == 4 && value.starts(with: "blue".utf8), "the attribute has \(count) bytes")

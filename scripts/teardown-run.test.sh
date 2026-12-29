@@ -1,17 +1,22 @@
 #!/bin/bash
 # Check teardown-run.sh: the scope, the merged and clean worktree, the scratch move, the file rules
-# (delete, trash, keep), and the trash sweep. Each case uses a temporary main checkout, a bare
-# remote, and a run worktree.
+# (delete, trash, keep), and the last two steps (the trash sweep and old-runs.sh). Each case uses a
+# temporary main checkout, a bare remote, and a run worktree. No call can reach another checkout:
+# GIT_CEILING_DIRECTORIES stops the repo search at the temporary folder, and td_setup checks it.
 # Run by `make test-hooks`.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
 tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR
+export GIT_CEILING_DIRECTORIES="$tmp" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+# old-runs.sh reads the open files of the whole machine: a short list saves about 0.6 s a call.
+mkdir "$tmp/bin" && printf '#!/bin/bash\necho n/dev/null\n' > "$tmp/bin/lsof" && chmod +x "$tmp/bin/lsof"
+export PATH="$tmp/bin:$PATH"
 
 # teardown-run.sh: remove the worktree of a landed run and free the heavy files of its folder.
 # td_setup <name> builds a main checkout with .scratchpads/runs/r, a bare origin, and the worktree
@@ -22,6 +27,7 @@ td_setup() {
   rm -rf "$t"
   mkdir -p "$t"
   git init -q -b main "$t/main"
+  [[ "$(git -C "$t/main" rev-parse --path-format=absolute --git-common-dir)" == "$t/main/.git" ]] || { echo "FAIL: the fixture has no repo of its own"; exit 1; }
   printf '.scratchpads/\nbuild/\n' > "$t/main/.gitignore"
   mkdir -p "$t/main/scripts"
   printf '#!/bin/bash\necho "$*" >> "%s/verify-copy.calls"\nexit "${STUB_EXIT:-0}"\n' "$t" > "$t/main/scripts/verify-copy.sh"
@@ -101,6 +107,9 @@ mk "$run/trace.bin"
 printf '# Run r\n\n- Status: open\n- Branch: chore/x\n' > "$run/run.md"
 td "$run"
 td_refused 'a run that is not done' 2 'Status: done'
+printf '# Run r\n\n- Status: open (the first landing is done)\n- Branch: chore/x\n' > "$run/run.md"
+td "$run"
+td_refused 'an open run with done in its text' 2 'Status: done'
 td_setup scope
 mk "$run/trace.bin"
 mkdir -p "$t/main/.scratchpads/corpus/x" "$t/main/.scratchpads/tester-2026-10-21"
@@ -134,6 +143,43 @@ git -C "$t/main" worktree remove "$t/wt" && git -C "$t/main" branch -q -D chore/
 mk "$run/trace.bin"
 td "$run"
 [[ $code -eq 2 && -f "$run/trace.bin" ]] && grep -qF 'chore/x' "$t/out" || fail "teardown, no branch ref: exit $code: $(cat "$t/out")"
+
+# A finished run is done, dropped, or closed, with any text after the word. A dropped or closed run
+# with no branch has no worktree step. With commits that origin/main lacks, it keeps its worktree and
+# its branch, and the file step goes on.
+td_state() { # <name> <status> <branch line, or nothing>: a run with a trace.bin of 6 MB
+  td_setup "$1"
+  mk "$run/trace.bin"
+  printf '# Run r\n\n- Status: %s\n%s\n' "$2" "$3" > "$run/run.md"
+}
+td_state done-text 'done (PR 7, all green)' '- Branch: chore/x'
+td "$run"
+[[ $code -eq 0 && ! -d "$t/wt" && ! -e "$run/trace.bin" ]] || fail "teardown, done with text: exit $code: $(cat "$t/out")"
+td_state dropped-merged 'dropped (no gain)' '- Branch: chore/x'
+td "$run"
+[[ $code -eq 0 && ! -d "$t/wt" && ! -e "$run/trace.bin" ]] || fail "teardown, dropped with no commit of its own: exit $code: $(cat "$t/out")"
+td_state dropped-noref dropped '- Branch: chore/x'
+git -C "$t/main" worktree remove "$t/wt" && git -C "$t/main" branch -q -D chore/x
+td "$run"
+[[ $code -eq 0 && ! -e "$run/trace.bin" ]] || fail "teardown, dropped with no branch ref: exit $code: $(cat "$t/out")"
+td_state closed-noline closed ''
+td "$run"
+[[ $code -eq 0 && -d "$t/wt" && ! -e "$run/trace.bin" ]] || fail "teardown, closed with no branch line: exit $code: $(cat "$t/out")"
+td_state done-noline done ''
+td "$run"
+td_refused 'done with no branch line' 2 'Branch:'
+td_state dropped-ahead 'dropped (no gain)' '- Branch: chore/x'
+echo y > "$t/wt/y.txt" && git -C "$t/wt" add y.txt && git -C "$t/wt" commit -q -m y
+tip="$(git -C "$t/wt" rev-parse HEAD)"
+td "$run"
+[[ $code -eq 0 && -d "$t/wt" && "$(git -C "$t/main" rev-parse chore/x)" == "$tip" && ! -e "$run/trace.bin" ]] ||
+  fail "teardown, dropped with a commit that origin/main lacks: exit $code: $(cat "$t/out")"
+grep -qxF "worktree kept: $t/wt (commits of chore/x that origin/main lacks: 1)" "$t/out" || fail "teardown, dropped with a commit: no line: $(cat "$t/out")"
+mk "$run/trace.bin"
+git -C "$t/main" worktree remove "$t/wt"
+td "$run"
+[[ $code -eq 0 && "$(git -C "$t/main" rev-parse chore/x)" == "$tip" && ! -e "$run/trace.bin" ]] && grep -qxF 'branch kept: chore/x (commits that origin/main lacks: 1)' "$t/out" ||
+  fail "teardown, dropped with a commit and no worktree: exit $code: $(cat "$t/out")"
 
 # A DMG step detaches the run worktree at the tagged commit, so the branch has no worktree and
 # git worktree list shows a detached one. The teardown removes it when run.md names its path as a
@@ -294,6 +340,33 @@ echo second > "$run/take.wav"
 td "$run"
 [[ $code -eq 0 && "$(wc -c < "$trash/take.wav" | tr -d ' ')" == 6291456 && "$(cat "$trash/take-2.wav")" == second ]] ||
   fail "teardown, a second take.wav: exit $code: $(cat "$t/out")"
+# A module cache of a compiler is build output, named or not, also outside probes/. Its .pcm files are
+# no audio, and a .pcm file outside it is.
+td_setup caches
+printf '# Run r\n\n- Status: done\n- Branch: chore/x\n\nSee probes/p1/module-cache.\n' > "$run/run.md"
+mk "$run/probes/p1/module-cache/A/Swift-1.pcm" 1; mk "$run/work/ModuleCache/B.pcm" 1; mk "$run/work/ModuleCache.noindex/C.pcm" 1
+mk "$run/work/voice.pcm" 1
+td "$run"
+[[ $code -eq 0 ]] || fail "teardown, module caches: exit $code: $(cat "$t/out")"
+for deleted in probes/p1/module-cache work/ModuleCache work/ModuleCache.noindex; do
+  [[ ! -e "$run/$deleted" && ! -e "$t/main/.scratchpads/trash/$today/r/$deleted" ]] || fail "teardown, module caches: $deleted is not deleted"
+  grep -qxF "deleted: $deleted" "$t/out" || fail "teardown, module caches: no line for $deleted: $(cat "$t/out")"
+done
+[[ ! -e "$run/work/voice.pcm" && -f "$t/main/.scratchpads/trash/$today/r/work/voice.pcm" ]] || fail 'teardown, module caches: voice.pcm is not in the trash'
+# A package with a take that the app recorded stays, also when no text names it. A package with only
+# renders goes.
+td_setup takes
+for f in A.dirigible/Clips/take1-1-1.wav probes/B.dirigible/Capture/take12-2-1.caf C.dirigible/Backups/D.dirigible/Clips/take1-1-1.wav; do mk "$run/$f" 1; done
+mk "$run/R.dirigible/Clips/take1-1-1 RB.wav" 1; mk "$run/S.dirigible/take1-1-1.wav" 1
+td "$run"
+[[ $code -eq 0 ]] || fail "teardown, takes: exit $code: $(cat "$t/out")"
+for kept in A.dirigible/Clips/take1-1-1.wav probes/B.dirigible/Capture/take12-2-1.caf C.dirigible/Backups/D.dirigible/Clips/take1-1-1.wav; do
+  [[ -f "$run/$kept" ]] || fail "teardown, takes: $kept went"
+  grep -qF "stays: ${kept%%.dirigible/*}.dirigible (" "$t/out" || fail "teardown, takes: no line for $kept: $(cat "$t/out")"
+done
+for gone in R.dirigible S.dirigible; do
+  [[ ! -e "$run/$gone" && -d "$t/main/.scratchpads/trash/$today/r/$gone" ]] || fail "teardown, takes: $gone is not in the trash"
+done
 # TEARDOWN_MIN_MB moves the size line.
 td_setup minmb
 mk "$run/two.bin" 2
@@ -392,20 +465,43 @@ done
 [[ -d "$run/probes/Foo.App" && -d "$run/probes/.Build" ]] || fail 'teardown: a Foo.App or .Build folder was deleted'
 grep -qE '^moved: 3 items, ' "$t/out" && grep -qE '^deleted: 0 items, 0 KiB$' "$t/out" || fail "teardown, Foo.App, .Build, C.WAV: wrong counts: $(cat "$t/out")"
 
-# The trash sweep deletes the date folders more than 14 days old and keeps the others.
-td_setup sweep
-trash_root="$t/main/.scratchpads/trash"
-mkdir -p "$trash_root/$(ago 15)/r" "$trash_root/$(ago 14)/r" "$trash_root/notes"
-echo x > "$trash_root/$(ago 15)/r/f"
-td "$run"
-grep -qE '^trash: 1 folders older than 14 days; run scripts/teardown-run.sh --sweep-trash$' "$t/out" || fail "teardown, an old trash folder: no trash line: $(cat "$t/out")"
+# The sweep deletes the date folders of the trash that are more than 14 days old and keeps the
+# others. Each teardown runs it, then old-runs.sh, and a failure of one fails no teardown.
+td_sweep_setup() { # <name>: the trash folders, and a run folder q that ended 40 days ago
+  td_setup "$1"
+  trash_root="$t/main/.scratchpads/trash"
+  mkdir -p "$trash_root/$(ago 15)/r" "$trash_root/$(ago 14)/r" "$trash_root/notes" "$t/main/.scratchpads/runs/q"
+  echo x > "$trash_root/$(ago 15)/r/f"
+  printf -- '- Status: done\n' > "$t/main/.scratchpads/runs/q/run.md"
+  printf 'time\n%sT10:00\n' "$(ago 40)" > "$t/main/.scratchpads/runs/q/decisions.tsv"
+}
+td_swept() { # <name>: only the folder of 15 days ago is gone
+  [[ $code -eq 0 && ! -e "$trash_root/$(ago 15)" && -d "$trash_root/$(ago 14)" && -d "$trash_root/notes" ]] || fail "teardown, $1: exit $code: $(cat "$t/out")"
+  grep -qF "sweep: $(ago 15)" "$t/out" || fail "teardown, $1: no sweep line: $(cat "$t/out")"
+}
+td_sweep_setup sweep
 td --sweep-trash
-[[ $code -eq 0 && ! -e "$trash_root/$(ago 15)" && -d "$trash_root/$(ago 14)" && -d "$trash_root/notes" ]] || fail "teardown, sweep: exit $code: $(cat "$t/out")"
-grep -qF "sweep: $(ago 15)" "$t/out" && grep -qE '^free before: [0-9]+ KiB$' "$t/out" && grep -qE '^free after: [0-9]+ KiB$' "$t/out" || fail "teardown, sweep: wrong output: $(cat "$t/out")"
-td_setup sweep14
-mkdir -p "$t/main/.scratchpads/trash/$(ago 14)/r"
+td_swept --sweep-trash
+grep -qE '^free before: [0-9]+ KiB$' "$t/out" && grep -qE '^free after: [0-9]+ KiB$' "$t/out" || fail "teardown, --sweep-trash: wrong output: $(cat "$t/out")"
+[[ -d "$t/main/.scratchpads/runs/q" ]] || fail 'teardown, --sweep-trash: an old run went'
+td_sweep_setup last-steps
 td "$run"
-! grep -q '^trash: ' "$t/out" || fail "teardown, a 14 day old trash folder: a trash line: $(cat "$t/out")"
+td_swept 'the sweep'
+[[ ! -e "$t/main/.scratchpads/runs/q" && -f "$trash_root/$today/q/run.md" && -f "$run/run.md" ]] || fail "teardown, the old run: $(cat "$t/out")"
+grep -qF "old run: q -> trash/$today/q" "$t/out" || fail "teardown, the old run: no line: $(cat "$t/out")"
+# A sweep that fails, then an old-runs.sh that fails.
+td_sweep_setup sweep-fails
+chmod 500 "$trash_root/$(ago 15)/r"
+td "$run"
+chmod 700 "$trash_root/$(ago 15)/r"
+[[ $code -eq 0 && ! -d "$t/wt" ]] && grep -q '^teardown-run: the trash sweep failed' "$t/out" || fail "teardown, a sweep that fails: exit $code: $(cat "$t/out")"
+[[ ! -e "$t/main/.scratchpads/runs/q" ]] || fail 'teardown, a sweep that fails: old-runs.sh did not run'
+td_sweep_setup old-runs-fails
+cp "$here/teardown-run.sh" "$here/with-lock.sh" "$here/lock-words.sh" "$t/main/scripts/"
+printf '#!/bin/bash\nexit 1\n' > "$t/main/scripts/old-runs.sh"
+chmod +x "$t/main/scripts/old-runs.sh"
+td_script="$t/main/scripts/teardown-run.sh" td "$run"
+[[ $code -eq 0 && ! -d "$t/wt" ]] && grep -q '^teardown-run: old-runs.sh failed' "$t/out" || fail "teardown, an old-runs.sh that fails: exit $code: $(cat "$t/out")"
 
 [[ $failures -eq 0 ]] && echo "teardown tests: all passed"
 exit $((failures > 0))

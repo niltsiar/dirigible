@@ -129,6 +129,34 @@ struct StudioPlaybackTests {
         }
     }
 
+    /// Shift-Space and Space in each order, the second one before the Player answers the first. The
+    /// play starts at 4800. Control: one Space keeps the heard place.
+    @Test(
+        arguments: [
+            ([.stopAndReturn, .playStop], 4800, true), ([.playStop, .stopAndReturn], 4800, false),
+            ([.playStop], 28_800, false),
+        ] as [([TransportCommand], Frames, Bool)])
+    func aReturnBesideASpaceGoesBack(commands: [TransportCommand], place: Frames, plays: Bool) async throws {
+        let studio = try await studio()
+        await studio.perform(.seek(.frame(4800)))
+        await studio.perform(.playStop)
+        _ = await studio.renderOffline(frames: 24_000)
+
+        let second = Task { @MainActor in
+            for command in commands.dropFirst() { await studio.perform(command) }
+        }
+        await studio.perform(commands[0])
+        await second.value
+
+        #expect(try await reading(studio).running == plays)
+        if plays {
+            let out = await studio.renderOffline(frames: 4800)
+            expectMix(out, try package.mix(place..<place + 4800), "the second play starts at the start point")
+        } else {
+            #expect(studio.playback == .stopped && studio.playhead == place)
+        }
+    }
+
     /// Record holds the Player stop in a gate. Space and L in the gap do nothing, and a settle
     /// in the gap waits for the take start (plan gate 1 item 3, gate 2 item 2). Both take paths.
     /// The test waits until the settle waits for the end of the start (`startsQueued()`). 100 main-actor

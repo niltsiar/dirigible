@@ -6,7 +6,8 @@ import Foundation
 
 struct EpisodeCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "episode", abstract: "Set and show the episode metadata of the MP3 and M4A exports.",
+        commandName: "episode",
+        abstract: "Set and show the episode metadata of the exports, and write it to a finished MP3.",
         subcommands: [SetEpisode.self, Show.self, Tag.self])
 
     struct SetEpisode: ParsableCommand {

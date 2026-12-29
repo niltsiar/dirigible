@@ -116,6 +116,9 @@ struct EpisodeTagCommandTests {
         let noArtwork = try await tag(mp3)
         try package.edit { $0.setEpisode(Episode()) }
         let noFields = try await tag(mp3)
+        let titled = package.folder.appending(path: "titled.mp3")
+        try silentMP3.write(to: titled)
+        let onlyTitle = try await tag(titled, "--title", "Part 1")
         try FileManager.default.removeItem(at: package.sessionXML)
         let noPackage = try await tag(mp3)
 
@@ -128,6 +131,8 @@ struct EpisodeTagCommandTests {
         #expect(
             errorText(noFields)
                 == "The episode has no fields to write. Set them with `dirigible episode set`, or give --title.")
+        #expect(onlyTitle == CLIResult(status: 0, stdout: "", stderr: ""))
+        #expect(try Self.texts(titled)["TIT2"] == "Part 1")
         #expect(noPackage.status == 2, "\(noPackage)")
         #expect(try Data(contentsOf: mp3) == silentMP3, "the file changed")
     }

@@ -158,7 +158,9 @@ private struct TranscriptAccessory: View {
                     Text(verbatim: names).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(names)
                 }
                 if choice.transcript == nil, let note = transcriptNote(tracks) {
+                    // With no full width, a note of two lines moves the rows above it to the left.
                     Text(verbatim: note.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
             }
         }

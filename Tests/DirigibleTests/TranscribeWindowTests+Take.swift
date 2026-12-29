@@ -95,6 +95,32 @@ import Testing
             await window.model.close()
         }
 
+        /// The writer misses the stop limit, so the take ends with no finalize. The edit comes before Retry Finalize.
+        @Test func anEditBeforeRetryFinalizeRemovesTheBanner() async throws {
+            let window = try await openTake()
+            let (model, studio, hal) = (window.model, window.studio, window.hal)
+            defer {
+                window.hold.open()
+                hal.releaseDetach()
+            }
+            studio.environment.stopLimit = .milliseconds(300)
+            try await stopJob(window, withTake: 1)
+            hal.holdDetach()
+            await model.stop()
+            await until("the alert names the late writer") { model.alert == .error(.writerDidNotStop("Duo")) }
+            try #require(studio.pendingTake != nil && showsStop(window))
+
+            model.addTrack()
+            #expect(!showsStop(window))
+            // The default limit: a slow finish after the release does not miss it.
+            studio.environment.stopLimit = .seconds(10)
+            hal.releaseDetach()
+            await model.retry()
+            try #require(studio.pendingTake == nil)
+            #expect(!showsStop(window))
+            await model.close()
+        }
+
         enum LaterEdit: CaseIterable { case edit, place }
 
         /// Take 1 gives the unplaced segment for the Place: an undo past it, then an edit that clears Redo.

@@ -28,8 +28,8 @@ struct CaptureEnvironment: Sendable {
     var startLimit = Duration.seconds(10)
     /// The limit of the writer waits of a stop, from the stop call, and of a Retry Finalize.
     var stopLimit = Duration.seconds(10)
-    /// The limit of the wait of a take start for the exports, the copies, and the raw sweeps that it
-    /// ends, and of each wait of the disk check of a take for a job (decision 0019).
+    /// The limit of each wait for a job that a take ends, at the take start and in its disk check
+    /// (decision 0019).
     var jobEndLimit = Duration.seconds(2)
     /// The limit of the tail of each take writer after the end of the take (`inputTail`). The test
     /// environments give 0, no tail; a test of the tail gives a long one, so a loaded Mac does not end it.

@@ -245,12 +245,11 @@ import Observation
         poolChanged(from: before, agent: agent)
     }
 
-    /// Turns off each Listener, ends the take (`endTake()`), then ends a running import, export, package job, and
-    /// agent read (0040, 0019, 0072, 0062), and waits for each of them in full, for a finalize, for a read of a
-    /// package file, and for every write in progress. With `saveError`, it writes the session once more; `saveError` stays
-    /// only when that write fails too. Then it ends the peak pass (decision 0017) and the raw sweep job (0071). After
-    /// it returns, no device is held, no take records, and no export, read, write, pass, or sweep runs. While
-    /// a writer is late, it waits for no pass and keeps no backup (decision 0030).
+    /// Ends the take (`endTake()`) and every job of the studio, and waits for them and for every write
+    /// in progress. With `saveError`, it writes the session once more; `saveError` stays only when that
+    /// write fails too. After it returns, no device is held, no take records, and no export, read,
+    /// write, pass, or sweep runs. While a writer is late, it waits for no pass and keeps no backup
+    /// (decision 0030).
     public func settle() async {
         // Before the first await: from now no pass, no block, and no export starts.
         settling = true

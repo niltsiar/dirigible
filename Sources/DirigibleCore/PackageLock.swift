@@ -99,10 +99,10 @@ public final class PackageLock: @unchecked Sendable {
     /// The bytes that `session.xml` has after an open or a save.
     package func noteSaved(_ data: Data) { stateLock.withLock { (state.saved, state.next) = (data, nil) } }
 
-    /// Locks the package again when `dead` is a descriptor of a disk that went away (`fstat` gives
-    /// EBADF) and the disk is back. It makes no file. It refuses a package that another holder locks,
-    /// or whose `session.xml` has other bytes than the last save or the save that the pull cut. True
-    /// when the value has another descriptor than `dead`, also from another thread.
+    /// Locks the package again when its disk went away (`fstat` of `dead` gives EBADF) and is back. It
+    /// makes no file. It refuses a package that another holder locks, or whose `session.xml` has other
+    /// bytes than the last save or the save that the pull cut. True when the value has another
+    /// descriptor than `dead`, also from another thread.
     private func renew(_ dead: Int32) -> Bool {
         renewal.withLock {
             let held = stateLock.withLock { state }

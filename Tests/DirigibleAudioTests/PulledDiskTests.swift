@@ -4,9 +4,9 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// A session on a disk image that goes away with a forced detach, as a pulled disk (criteria C2, C4,
-/// and C5 of the run recording-faults). Slow: each test makes and attaches its own image, at a
-/// mount point in its own folder. The disk work runs off the main actor.
+/// A session on a disk image that goes away with a forced detach, as a pulled disk. Slow: each test
+/// makes and attaches its own image, at a mount point in its own folder. The disk work runs off the
+/// main actor.
 @MainActor
 struct PulledDiskTests {
     let folder: TemporaryFolder

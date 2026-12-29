@@ -50,11 +50,10 @@ extension Studio {
         }
     }
 
-    /// Stops the job of this studio and of each studio of `otherStudios`, and waits for the own job.
-    /// `exportEnd()` waits for the other ones, with a limit. No take start waits for a job that waits
-    /// for its turn: such a job sees the hold at the start of its turn and ends.
-    /// A take start calls it after it sets `isStarting` and before its `serialized` call: the job
-    /// asks for a turn of its own chain, so a wait for it inside a turn does not end.
+    /// Cancels the job of every studio and waits for the own job; `exportEnd()` waits for the other
+    /// ones, with a limit. A job that waits for its turn sees the hold there and ends, so no take start
+    /// waits for it. A take start calls this after it sets `isStarting` and before its `serialized`
+    /// call: the job asks for a turn of its own chain, so a wait for it inside a turn does not end.
     func rawSweepsEnded() async {
         for studio in [self] + otherStudios() { studio.rawSweepJob.task?.cancel() }
         if !rawSweepJob.waitsForTurn { await rawSweep }

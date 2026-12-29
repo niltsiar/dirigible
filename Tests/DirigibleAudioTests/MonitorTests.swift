@@ -70,7 +70,7 @@ struct MonitorTests {
     }
 
     /// After the attach of a come back, the track stays lost. Only a record, also one of zeros, says
-    /// that the device works again (run first-episode, C7).
+    /// that the device works again.
     @Test func aComeBackHasNoInputUntilItsFirstRecord() async throws {
         let (folder, url) = try await package()
         let hal = TestHAL([duo])

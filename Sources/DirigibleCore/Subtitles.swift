@@ -59,14 +59,14 @@ extension Session {
         let units = try units(ofTranscript: number)
         switch form {
         case .text:
-            let paragraphs = ReadableCues(joining: units, sampleRate: sampleRate).paragraphs
+            let paragraphs = ReadableSubtitles(joining: units, sampleRate: sampleRate).paragraphs
             return (paragraphs.map(\.text).joined(separator: "\n\n") + "\n", 0)
         case .subtitles(let format, let eachWord):
             let subtitles =
                 eachWord
                 ? units
-                : ReadableCues(joining: units, sampleRate: sampleRate).cues.map { cue in
-                    let lines = ReadableCues.lines(of: cue.text, width: format.lineWidth)
+                : ReadableSubtitles(joining: units, sampleRate: sampleRate).subtitles.map { cue in
+                    let lines = ReadableSubtitles.lines(of: cue.text, width: format.lineWidth)
                     return Cue(start: cue.start, end: cue.end, text: lines.joined(separator: "\n"))
                 }
             let shown = subtitles.filter { $0.end > $0.start }
@@ -116,7 +116,7 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     }
 
     /// The characters of a line in a readable file: the Podcast Namespace limits.
-    var lineWidth: Int { self == .srt ? ReadableCues.lineWidth : 2 * ReadableCues.lineWidth + 1 }
+    var lineWidth: Int { self == .srt ? ReadableSubtitles.lineWidth : 2 * ReadableSubtitles.lineWidth + 1 }
 
     /// The form of an extension in any case, or nil.
     public init?(pathExtension: String) {

@@ -102,6 +102,26 @@ struct DiskRuleTests {
         #expect(studio.lastTake?.end == .requested)
     }
 
+    /// The free space is low at one read and back at the next one, as after the late end of a job. The
+    /// watch reads it again right before the stop, so the take goes on.
+    @Test func spaceThatIsBackBeforeTheStopKeepsTheTake() async throws {
+        let studio = try await studio(TestHAL([mic]), free: FreeBytes())
+        let (low, checks) = (LockedBox<Bool>(), StepCounter())
+        studio.environment.freeBytes = { _ in
+            _ = checks.next()
+            defer { low.value = false }
+            return low.value == true ? 0 : 100_000_000_000
+        }
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+
+        low.value = true
+        for _ in 0..<2 { await untilTwoDiskChecks(studio, checks) }
+
+        #expect(studio.transport == .recording(take: 1), "one low read stopped the take")
+        try await studio.stopRecording()
+        #expect(studio.lastTake?.end == .requested)
+    }
+
     /// A mono device with the UID of `mic`, at `rate`.
     func device(rate: Double) -> InputDevice {
         InputDevice(

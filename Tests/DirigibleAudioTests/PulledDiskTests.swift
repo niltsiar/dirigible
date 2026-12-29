@@ -58,14 +58,23 @@ struct PulledDiskTests {
         (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
     }
 
-    /// Opens the show, pulls the disk, and makes an edit that does not save.
-    func pulledStudio() async throws -> Studio {
+    /// Opens the show, pulls the disk, and makes an edit that does not save. With `cut`, the save before
+    /// the pull puts its bytes in `session.xml` and then fails: the package folder does not open for the
+    /// last flush.
+    func pulledStudio(cut: Bool = false) async throws -> Studio {
         try await mountShow()
         let studio = try await studio(TestHAL([usbMic]))
         // The jobs of the open read the package path, so a late one locks the returned disk before
         // the test changes it.
         await studio.peakLoad.pass?.value
         await studio.rawSweep
+        if cut {
+            try #require(chmod(package.path, 0o300) == 0)
+            try rename("t1", to: "Cut", in: studio)
+            await until("the cut save did not fail") { studio.saveError != nil }
+            try #require(chmod(package.path, 0o755) == 0)
+            try #require(try Session(contentsOf: package).track("t1")?.name == "Cut", "the save changed no file")
+        }
         try await pull()
         try rename("t1", to: "First", in: studio)
         await until("the edit on a pulled disk saved") { studio.saveError != nil }
@@ -78,23 +87,18 @@ struct PulledDiskTests {
 
     /// After the return of the disk, the next edit saves with the edit before it, and a take records,
     /// with no new open. A clipboard from before the return is still of this show, on a disk with another
-    /// device number. With `cut`, `session.xml` has the bytes of a save that the pull cut after its rename.
+    /// device number. With `cut`, `session.xml` has the bytes of a save that failed after its rename.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: [false, true])
     func aReturnedDiskTakesTheNextEditAndTake(cut: Bool) async throws {
         let other = folder.url.appending(path: "other")
         defer { for disk in [volume, other] { FullDiskTests.run(["detach", disk.path, "-force"]) } }
-        let studio = try await pulledStudio()
+        let studio = try await pulledStudio(cut: cut)
         var copied = studio.session
         try copied.place(Clip(id: "A", file: "tone", start: 0, offset: 0, length: 48_000), on: "t1")
         let clipboard = studio.clipboard(of: try copied.excerpt(of: ["A"]))
         // This disk takes the device number of the show.
         try await offMainActor { try FullDiskTests.mount(other) }
         try await attach()
-        if cut {
-            let bytes = try Data(contentsOf: sessionXML) + Data("\n".utf8)
-            studio.lock.noteSaving(bytes)
-            try bytes.write(to: sessionXML)
-        }
 
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.addTrack("t2", name: "Second", layout: .mono)

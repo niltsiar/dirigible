@@ -201,6 +201,27 @@ extension DeviceEventTests {
         #expect(gaps.allSatisfy { $0 >= .milliseconds(250) }, "tries \(tries.count), gaps \(gaps)")
     }
 
+    /// The device is away at the start, so its first attach is a come back too: the track stays lost
+    /// until the first record.
+    @Test func aDeviceThatComesAfterTheStartStaysLostUntilItsFirstRecord() async throws {
+        let hal = TestHAL([mic])
+        hal.set("mic", id: nil)
+        let writer = writer(mic, hal)
+        await writer.started()
+        hal.set("mic", id: 1)
+        writer.post(.devicesChanged, from: nil)
+        await until("the device did not attach") { hal.inputs("mic").count == 1 }
+        await writer.started()
+        #expect(log.states(arm: 1) == [.deviceLost], "an attach with no record ends the loss")
+
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(run(&clock, 0.01))
+        await input.wait()
+        await writer.finish()
+        #expect(log.states(arm: 1) == [.deviceLost, .recording])
+    }
+
     /// A try that finds no device makes no HAL object, so it opens no backoff window: the next
     /// device-list event that finds the device attaches at once. The track stays lost until the
     /// first record. The drain tick is 1 h away, so only an event can make a try, and the finish

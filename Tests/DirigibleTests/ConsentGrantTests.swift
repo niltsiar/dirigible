@@ -248,6 +248,31 @@ extension ConsentTests {
         await model.close()
     }
 
+    /// A second agent asks while the sheet of the first one shows. The window refuses that ask, so the grant
+    /// and the offer of the sheet stay.
+    @Test func aRefusedAskKeepsTheGrantAndTheOffer() async throws {
+        let (model, studio) = try await window()
+        try routeGuest(studio)
+        try await giveGrant(model, studio)
+        let answer = ask(model, ["t1", "t2"], seconds: 0.3, connection: Self.seven)
+        let sheet = try await sheet(model)
+        try #require(grantBox(in: sheet)).performClick(nil)
+
+        let second = await ask(model, seconds: 0.3, connection: AgentConnection(serial: 8)).value
+
+        #expect(second == .busy(.asking), "\(second)")
+        #expect(model.agentRecord.grant != nil, "a refused ask ended the grant")
+        try click(record: true, in: sheet)
+        let value = await answer.value
+        guard case .started(_, _, _, _, let grant?) = value else {
+            Issue.record("the click with the box on gives no grant: \(value)")
+            return await model.close()
+        }
+        #expect(!grant.noSheet && model.agentRecord.grant?.routes.count == 2)
+        await model.stop()
+        await model.close()
+    }
+
     /// C4: a new window on the same package shows the sheet for the same connection.
     @Test func closeEndsTheGrant() async throws {
         // The block drops the first studio, so its package lock goes before the next open.

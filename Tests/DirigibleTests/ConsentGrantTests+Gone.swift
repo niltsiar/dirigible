@@ -122,21 +122,21 @@ extension ConsentTests {
         await model.close()
     }
 
-    enum KeptEnd { case quitQuestion, refusedQuit, alwaysAsk, switchOff }
+    enum KeptEnd { case quitQuestion, refusedQuit, closeQuestion, alwaysAsk, switchOff }
 
     /// The switch is not here for a grant: it ends the call.
     nonisolated static let keptEnds = [Hold.lookup, .save].flatMap { hold -> [(Starter, KeptEnd, Hold)] in
         [
             (.click, .quitQuestion, hold), (.click, .refusedQuit, hold), (.click, .alwaysAsk, hold),
-            (.click, .switchOff, hold), (.grant, .quitQuestion, hold), (.grant, .refusedQuit, hold),
-            (.grant, .alwaysAsk, hold),
+            (.click, .switchOff, hold), (.click, .closeQuestion, hold), (.grant, .quitQuestion, hold),
+            (.grant, .refusedQuit, hold), (.grant, .closeQuestion, hold), (.grant, .alwaysAsk, hold),
         ]
     }
 
     /// The end of the grant is not the end of the call: a take whose Studio start runs records. The user keeps
-    /// it with Cancel at the question of the Quit, or a refused text of another window stops the Quit. The
-    /// grant stays gone, and a click with the box on gives no new one. In the first Studio start, the take
-    /// records after the prompt.
+    /// it with Cancel at the question of the Quit or the Close, or a refused text of another window stops the
+    /// Quit. The grant stays gone, and a click with the box on gives no new one. In the first Studio start, the
+    /// take records after the prompt.
     @Test(arguments: ConsentTests.keptEnds)
     func anEndOfTheGrantKeepsTheTakeThatStarts(starter: Starter, end: KeptEnd, at hold: Hold) async throws {
         let (other, _) = try await window("other")
@@ -157,6 +157,10 @@ extension ConsentTests {
             app.confirmQuit = { _, _, _ in end == .refusedQuit }
             if end == .refusedQuit { refuseAText(other) }
             #expect(app.applicationShouldTerminate(NSApp) == .terminateCancel)
+        case .closeQuestion:
+            model.requestClose(via: .other)
+            #expect(model.alert == .confirmStopAndClose)
+            model.alert = nil
         case .alwaysAsk: model.endGrant()
         case .switchOff: app.setAgents(false)
         }

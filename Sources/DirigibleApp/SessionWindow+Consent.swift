@@ -173,10 +173,10 @@ extension SessionWindow {
     {
         // The agent stopped waiting before the main actor got the call: no sheet, no Dock bounce.
         if Task.isCancelled { return .ended }
-        // A new connection of the bridge ends the grant (decision 0050): the old one is gone.
-        if let grant = agentRecord.grant, grant.connection != connection { endGrant() }
         // Also while the sheet of the last request goes away: SwiftUI could show the next request in it.
         if consent != nil || PassingSheetMark.Kind(window?.attachedSheet) == .consent { return .busy(.asking) }
+        // A new connection of the bridge ends the grant (decision 0050): the old one is gone.
+        if let grant = agentRecord.grant, grant.connection != connection { endGrant() }
         if let refusal = askRefusal { return refusal }
         guard case .open(let studio) = phase else { return .busy(.closing) }
         if agentRecord.tooMany(at: agentRecord.now()) { return .tooMany }

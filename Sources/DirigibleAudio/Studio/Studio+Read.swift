@@ -4,9 +4,10 @@ import os
 
 /// The flags of one running agent read (decision 0062). A cancel of the caller sets `cancelled`;
 /// a take start or the close of the window sets `end` and then `cancelled`. The first stop is the
-/// cause, so `end` stays nil after a cancel. The read sets `observed` when it sees `cancelled` at a block, so a read that completed before the
-/// end keeps its result. A transcription job (decision 0065 D5) is a read run too: `stop` is the
-/// flag that the abort callback of whisper.cpp reads, and each stop source sets it with `cancelled`.
+/// cause, so `end` stays nil after a cancel. The read sets `observed` when it sees `cancelled` at a
+/// block, so a read that completed before the end keeps its result. A transcription job (decision
+/// 0065 D5) is a read run too: `stop` is the flag that the abort callback of whisper.cpp reads, and
+/// each stop source sets it with `cancelled`.
 /// A read of a model file (decision 0065 D8) is not `joined`: its `open` or `pread` can block in the
 /// kernel (a share that stops answering, a dataless iCloud file), where no stop reaches it, and it
 /// reads no package file.

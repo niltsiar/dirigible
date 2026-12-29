@@ -8,7 +8,7 @@ import Testing
 struct ReadableSubtitlesTests {
     typealias Unit = (start: Int, end: Int, text: String)
 
-    /// The cues of `units`, which have their times in milliseconds.
+    /// The subtitles of `units`, which have their times in milliseconds.
     static func join(_ units: [Unit], rate: Int = 48_000) -> ReadableSubtitles {
         func frames(_ milliseconds: Int) -> Frames {
             Frames(Int((Double(milliseconds) / 1000 * Double(rate)).rounded()))
@@ -114,8 +114,8 @@ struct ReadableSubtitlesTests {
         #expect(ReadableSubtitles.lines(of: run + "Swift" + run, width: 32) == [run, "Swift" + run.dropLast(3), "あああ"])
     }
 
-    /// The size of a text with one unit for each character has no spaces, so a subtitle holds 64 characters. A
-    /// longer text is cut at its middle, with only the spaces that it has.
+    /// A text with one unit for each character has no spaces, so a subtitle holds 64 characters. A longer text is
+    /// cut at its middle.
     @Test func aUnitForEachCharacterFillsTheTwoLines() {
         func sizes(_ texts: [String]) -> [Int] {
             Self.join(texts.enumerated().map { ($0 * 50, $0 * 50 + 50, $1) }).subtitles.map(\.text.count)

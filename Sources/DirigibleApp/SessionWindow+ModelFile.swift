@@ -2,8 +2,8 @@ import AppKit
 import DirigibleAudio
 import Foundation
 
-/// Choose Model File..., the kept file, the check line, and Locate... of Tools > Transcribe
-/// Track... (decision 0065 D8, UI council U15 to U22).
+/// Choose Model File..., the kept file, the check line, and Locate... of Tools > Transcribe...
+/// (decision 0065 D8, UI council U15 to U22).
 extension SessionWindow {
     /// A choice in the Model pop-up. Choose Model File... and a missing kept file open the panel;
     /// another entry stops a running check.

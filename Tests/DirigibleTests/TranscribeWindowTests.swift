@@ -9,7 +9,7 @@ import Testing
 @testable import DirigibleCore
 
 #if DEBUG
-    /// Tools > Transcribe Track... in the session window (decision 0065, C20): the item, the sheet,
+    /// Tools > Transcribe... in the session window (decision 0065, C20): the item, the sheet,
     /// the job banner, and the notices. The engine part is scripted, and the model folder is in the
     /// test folder. Two tracks, t1 and t2, each hold 3 s of audio.
     @Suite(.serialized) @MainActor struct TranscribeWindowTests {
@@ -91,7 +91,7 @@ import Testing
             model.timeline.selection = .range(Marks(tracks: ["t2"]))
             model.run(.transcribe)
             let first = try #require(model.transcribe.draft)
-            #expect(first.track == "t2" && first.buttonTitle == .sheetTranscribeStart)
+            #expect(first.target == .one("t2") && first.buttonTitle == .sheetTranscribeStart)
             model.cancelTranscribeSheet()
 
             try transcribe(model)

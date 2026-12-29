@@ -1,4 +1,5 @@
 import AppKit
+import DirigibleTimeline
 import Foundation
 import SwiftUI
 import Testing
@@ -22,10 +23,11 @@ import Testing
                 in: folder)
         }
 
-        /// The sheet on `language`: Choose Model File... with `file`, and Transcribe after the pass.
+        /// The sheet on t2 with `language`: Choose Model File... with `file`, and Transcribe after the pass.
         func pickAndStart(_ window: FileWindow, _ picks: Picks, file: URL, language: WhisperLanguage) async throws {
             window.defaults.set(TranscribeLanguages.stored(language), forKey: TranscribeDraft.languageKey)
             picks.urls = [file]
+            window.model.timeline.selection = .range(Marks(tracks: ["t2"]))
             _ = try sheet(window)
             window.model.selectModel(.choose)
             await until("the check passes") { window.model.transcribe.draft?.model == .file }

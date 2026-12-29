@@ -71,12 +71,17 @@ struct TranscribeResult: Hashable {
 
     /// One line for each kind. `table` gives the format of a key.
     func lines(locale: Locale = .current, table: (L10n) -> String = { $0.text }) -> [String] {
-        func line(_ key: L10n, _ names: [String]) -> String? {
-            names.isEmpty ? nil : String(format: table(key), names.formatted(.list(type: .and).locale(locale)))
-        }
-        let words = isList || noWords.isEmpty ? line(.transcribeNoWordsTracks, noWords) : table(.transcribeNoWords)
-        return [words, line(.sheetTranscribeNoteSkipped, skipped)].compactMap { $0 }
+        let words =
+            isList || noWords.isEmpty
+            ? trackLine(.transcribeNoWordsTracks, noWords, locale: locale, table: table) : table(.transcribeNoWords)
+        return [words, trackLine(.sheetTranscribeNoteSkipped, skipped, locale: locale, table: table)].compactMap { $0 }
     }
+}
+
+/// The text of `key` with the list of `names`, for example "No words found on Host and Guest."; nil with no
+/// name. `table` gives the format of a key.
+func trackLine(_ key: L10n, _ names: [String], locale: Locale, table: (L10n) -> String) -> String? {
+    names.isEmpty ? nil : String(format: table(key), names.formatted(.list(type: .and).locale(locale)))
 }
 
 extension TranscribeRequest {
@@ -123,7 +128,7 @@ extension TranscribeRequest {
     @ObservationIgnored var pickTask: Task<Void, Never>?
 }
 
-/// Tools > Transcribe Track... (decision 0065): the sheet starts a job of the studio beside the
+/// Tools > Transcribe... (decision 0065): the sheet starts a job of the studio beside the
 /// write chain. The window stays editable while it runs.
 extension SessionWindow {
     /// The item is off with a dialog, a job, an import, a pending take, a take, or no track.
@@ -134,7 +139,7 @@ extension SessionWindow {
     /// No dialog, no Transcribe job, and no import: the window rules of a Transcribe start.
     var transcribeWindowFree: Bool { !dialogShowing && transcribe.job == nil && importJob == nil }
 
-    /// Opens the sheet on `track`, else the first selected track, else the first track.
+    /// Opens the sheet on `track`, else the first selected track, else All Tracks.
     func transcribeTrack(_ track: TrackID? = nil) {
         guard canTranscribe, let studio = idleStudio else { return }
         commitDrafts()
@@ -150,9 +155,7 @@ extension SessionWindow {
             stored: defaults?.string(forKey: TranscribeDraft.languageKey),
             appLanguage: Bundle.main.preferredLocalizations.first)
         transcribe.draft = TranscribeDraft(
-            tracks: session.tracks.map {
-                TranscribeDraft.Choice(id: $0.id, name: $0.name, words: session.words(on: [$0.id]).count)
-            },
+            tracks: TranscribeDraft.choices(in: session),
             selected: track ?? timeline.selection.headerTracks(in: session).first, onDisk: onDisk, language: language,
             kept: KeptModelFile.load(for: language, from: defaults),
             remembered: TranscribeModelMemory.entry(for: language, in: defaults))

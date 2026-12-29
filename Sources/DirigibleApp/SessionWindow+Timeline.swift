@@ -162,7 +162,7 @@ enum TimelineCommand: Hashable, CaseIterable {
         case .reduceBleed: false
         // A text field does nothing with Shift-Command-O.
         case .restoreOriginal: false
-        // Transcribe Track has no key: a rare, slow command.
+        // Transcribe has no key: a rare, slow command.
         case .transcribe: false
         // Use as Voice Reference has no key: a rare command.
         case .useAsVoiceReference: false

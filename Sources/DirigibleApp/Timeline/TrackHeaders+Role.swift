@@ -102,7 +102,7 @@ struct HeaderMenu: View {
         }
         Button(L10n.menuTrackEffects.key) { model.showEffects(track) }
         Divider()
-        Button(L10n.menuToolsTranscribe.key) { model.transcribeTrack(track) }.disabled(!model.canTranscribe)
+        Button(L10n.menuTrackTranscribe.key) { model.transcribeTrack(track) }.disabled(!model.canTranscribe)
     }
 }
 

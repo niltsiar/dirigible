@@ -107,7 +107,7 @@ struct WindowBanners: View {
     }
 }
 
-/// The running job of Tools > Transcribe Track... (decision 0065, UI council C-4): the stage, the
+/// The running job of Tools > Transcribe... (decision 0065, UI council C-4): the stage, the
 /// percent, the elapsed time, a bar, and Cancel. The window stays editable.
 struct TranscribeBanner: View {
     let model: SessionWindow

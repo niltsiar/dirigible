@@ -164,13 +164,6 @@ struct ChaptersTarget {
     let confirmed: ConfirmedFile?
 }
 
-/// The answer of the save panel of Export Transcript: the file, its form, and the transcript number.
-struct TranscriptTarget {
-    let url: URL
-    let form: TranscriptForm
-    let transcript: Int
-}
-
 extension ExportPanel {
     /// The save panel of Export Chapters: a JSON file, with `message` when the times start at the
     /// in point. The panel asks before it replaces a file.
@@ -187,121 +180,6 @@ extension ExportPanel {
                 done(ChaptersTarget(url: url, confirmed: ConfirmedFile(at: url)))
             }
         }
-    }
-
-    /// The save panel of Export Transcript: a form pop-up (SRT, WebVTT, or Text), whose extension the
-    /// name follows, a check box for one subtitle for each word, and a transcript pop-up when
-    /// `transcripts` has two or more (it has one or more). Each panel starts with SRT, the box off,
-    /// and the first transcript. The panel asks before it replaces a file.
-    @MainActor static func beginTranscript(
-        for window: NSWindow, name: String, transcripts: [(id: TranscriptID, name: String)],
-        done: @escaping @MainActor (TranscriptTarget?) -> Void
-    ) {
-        let choice = TranscriptChoice(transcript: transcripts[0].id.number)
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        panel.allowedContentTypes = [choice.contentType]
-        panel.accessoryView = NSHostingView(
-            rootView: TranscriptAccessory(choice: choice, transcripts: transcripts) { [weak panel] type in
-                panel?.allowedContentTypes = [type]
-            })
-        panel.beginSheetModal(for: window) { response in
-            MainActor.assumeIsolated {
-                guard response == .OK, let url = panel.url else { return done(nil) }
-                done(TranscriptTarget(url: url, form: choice.form, transcript: choice.transcript))
-            }
-        }
-    }
-}
-
-/// The file and the track that the open panel of Import Transcript answered.
-struct TranscriptImportTarget {
-    let url: URL
-    let track: TrackID
-}
-
-extension ExportPanel {
-    /// The open panel of Import Transcript: a Whisper JSON, WebVTT, or SRT file, and a Track
-    /// pop-up that starts at `selected`.
-    @MainActor static func beginTranscriptImport(
-        for window: NSWindow, tracks: [(id: TrackID, name: String)], selected: TrackID,
-        done: @escaping @MainActor (TranscriptImportTarget?) -> Void
-    ) {
-        let choice = TranscriptImportChoice(track: selected)
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json] + ["vtt", "srt"].compactMap { UTType(filenameExtension: $0) }
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.accessoryView = NSHostingView(rootView: TranscriptImportAccessory(choice: choice, tracks: tracks))
-        panel.beginSheetModal(for: window) { response in
-            MainActor.assumeIsolated {
-                guard response == .OK, let url = panel.url else { return done(nil) }
-                done(TranscriptImportTarget(url: url, track: choice.track))
-            }
-        }
-    }
-}
-
-@Observable @MainActor private final class TranscriptImportChoice {
-    var track: TrackID
-
-    init(track: TrackID) { self.track = track }
-}
-
-private struct TranscriptImportAccessory: View {
-    @Bindable var choice: TranscriptImportChoice
-    let tracks: [(id: TrackID, name: String)]
-
-    var body: some View {
-        Form {
-            Picker(L10n.panelTranscriptTrack.key, selection: $choice.track) {
-                ForEach(tracks, id: \.id) { track in Text(verbatim: track.name).tag(track.id) }
-            }
-        }
-        .padding()
-        .frame(width: 420)
-    }
-}
-
-/// The values of the controls of the save panel of Export Transcript.
-@Observable @MainActor private final class TranscriptChoice {
-    /// Nil is Text.
-    var format: SubtitleFormat? = .srt
-    var eachWord = false
-    var transcript: Int
-
-    init(transcript: Int) { self.transcript = transcript }
-
-    /// The type of the panel: its extension follows a form change, as in Export (probe P11).
-    var contentType: UTType { UTType(filenameExtension: form.pathExtension) ?? .data }
-
-    var form: TranscriptForm { format.map { TranscriptForm.subtitles($0, eachWord: eachWord) } ?? .text }
-}
-
-private struct TranscriptAccessory: View {
-    @Bindable var choice: TranscriptChoice
-    let transcripts: [(id: TranscriptID, name: String)]
-    let typeChanged: (UTType) -> Void
-
-    var body: some View {
-        Form {
-            Picker(L10n.panelExportFormat.key, selection: $choice.format) {
-                Text(L10n.panelTranscriptFormatSRT.key).tag(SubtitleFormat?.some(.srt))
-                Text(L10n.panelTranscriptFormatVTT.key).tag(SubtitleFormat?.some(.vtt))
-                Text(L10n.panelTranscriptFormatText.key).tag(SubtitleFormat?.none)
-            }
-            Toggle(L10n.panelTranscriptEachWord.key, isOn: $choice.eachWord).disabled(choice.format == nil)
-            if transcripts.count > 1 {
-                Picker(L10n.panelTranscriptChoice.key, selection: $choice.transcript) {
-                    ForEach(transcripts, id: \.id) { transcript in
-                        Text(verbatim: "\(transcript.id.number). \(transcript.name)").tag(transcript.id.number)
-                    }
-                }
-            }
-        }
-        .padding()
-        .frame(width: 420)
-        .onChange(of: choice.format) { typeChanged(choice.contentType) }
     }
 }
 

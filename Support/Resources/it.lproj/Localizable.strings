@@ -895,6 +895,8 @@
 "notice.unclean.text" = "L\U2019ultima volta Dirigible si è chiuso in modo imprevisto.";
 "notice.unclean.later" = "Non ora";
 "panel.transcript.choice" = "Trascrizione";
+"panel.transcript.all" = "Tutte le trascrizioni";
+"panel.transcript.speakers" = "Nomi dei parlanti";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
 "panel.transcript.format.text" = "Testo";

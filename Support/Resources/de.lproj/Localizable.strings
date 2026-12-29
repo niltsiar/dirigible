@@ -895,6 +895,8 @@
 "notice.unclean.text" = "Dirigible wurde beim letzten Mal unerwartet beendet.";
 "notice.unclean.later" = "Nicht jetzt";
 "panel.transcript.choice" = "Transkript";
+"panel.transcript.all" = "Alle Transkripte";
+"panel.transcript.speakers" = "Sprechernamen";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
 "panel.transcript.format.text" = "Text";

@@ -12,7 +12,7 @@ import Testing
 /// just typed, also when the text is typed while the panel of the command shows.
 extension TypedTextTests {
     enum NameReader: CaseIterable {
-        case export, exportSelection, exportPresets, exportChapters, exportStems
+        case export, exportSelection, exportPresets, exportChapters, exportStems, exportTranscript
         case copy, cut, cutSelectedTracks, saveAsTemplate, addToBin, addToFavorites, pasteFromBins
 
         /// What `output(of:)` gives with the typed text.
@@ -20,6 +20,7 @@ extension TypedTextTests {
             switch self {
             case .export, .exportSelection, .exportPresets, .exportChapters: ["Intro"]
             case .exportStems: ["01 Ana.wav"]
+            case .exportTranscript: ["Ana: Hello."]
             case .copy, .cut, .cutSelectedTracks, .addToBin, .addToFavorites: ["Ana"]
             case .saveAsTemplate: ["Ana", "T2"]
             case .pasteFromBins: ["6.0", "0.0", "6.0"]
@@ -52,7 +53,8 @@ extension TypedTextTests {
             model.leadingPane.rowEdit?.text = "Intro"
         case .pasteFromBins:
             model.inspectorDraft = InspectorDraft(target: .clip(.gain), shown: "0.0", text: "6", clips: ["c1"])
-        case .exportStems, .copy, .cut, .cutSelectedTracks, .saveAsTemplate, .addToBin, .addToFavorites:
+        case .exportStems, .exportTranscript, .copy, .cut, .cutSelectedTracks, .saveAsTemplate, .addToBin,
+            .addToFavorites:
             model.drafts["t1"] = "Ana"
         }
     }
@@ -107,6 +109,19 @@ extension TypedTextTests {
             model.run(.exportStems)
             await until("the stem export ends") { model.stemsShown != nil }
             return try FileManager.default.contentsOfDirectory(atPath: stems.path)
+        case .exportTranscript:
+            let talk = try TranscriptFile(data: Data(#"{"words":[{"word":"Hello.","start":1,"end":2}]}"#.utf8))
+            try studio.edit(ripple: false) { s throws(SessionError) in
+                _ = try s.importTranscript(talk, name: "Talk", track: "t1", at: 0)
+            }
+            let file = folder.url.appending(path: "out.txt")
+            app.chooseTranscriptExport = { _, _, _, _, done in
+                typing()
+                done(TranscriptTarget(url: file, form: .text, transcript: nil, speakers: true))
+            }
+            model.run(.exportTranscript)
+            await until("the file is written") { FileManager.default.fileExists(atPath: file.path) }
+            return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
         case .copy, .cut, .cutSelectedTracks:
             let command: TimelineCommand = reader == .copy ? .copy : reader == .cut ? .cut : .cutSelectedTracks
             model.run(command)
@@ -149,7 +164,7 @@ extension TypedTextTests {
         await model.close()
     }
 
-    @Test(arguments: [NameReader.export, .exportStems, .exportPresets, .saveAsTemplate])
+    @Test(arguments: [NameReader.export, .exportStems, .exportTranscript, .exportPresets, .saveAsTemplate])
     func aTextTypedWhileThePanelWaitsIsInTheFile(_ reader: NameReader) async throws {
         let app = commandApp()
         let (model, studio) = try await openForCommands(app)

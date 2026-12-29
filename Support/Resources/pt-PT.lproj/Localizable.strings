@@ -895,6 +895,8 @@
 "notice.unclean.text" = "Da última vez, o Dirigible terminou inesperadamente.";
 "notice.unclean.later" = "Agora não";
 "panel.transcript.choice" = "Transcrição";
+"panel.transcript.all" = "Todas as transcrições";
+"panel.transcript.speakers" = "Nomes dos oradores";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
 "panel.transcript.format.text" = "Texto";

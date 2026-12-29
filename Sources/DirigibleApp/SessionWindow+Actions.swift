@@ -241,8 +241,8 @@ extension SessionWindow {
     /// Each start of a job or a take calls it in the turn in which it makes the studio busy (decision
     /// 0014), and a command that reads the names calls it first (`TimelineCommand.savesNames`). The
     /// other commands commit only those values; Remove Track drops the name drafts of its tracks. A
-    /// refused episode draft stays: Close and Quit stop on it (`holdsRefusedEpisode`), and the other
-    /// actions go on without it.
+    /// refused episode or marker draft stays: Close and Quit stop on it (`holdsRefusedEpisode`,
+    /// `holdsRefusedMarker`), and the other actions go on without it.
     func commitDrafts() {
         finishRowEdit(save: true)
         finishBinRename(save: true)

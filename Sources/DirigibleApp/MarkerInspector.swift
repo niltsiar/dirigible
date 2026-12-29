@@ -240,6 +240,25 @@ extension SessionWindow {
         edit(ripple: false) { s throws(SessionError) in try s.setMarker(marker) }
     }
 
+    /// The rule of `holdsRefusedEpisode()` for a refused marker draft: the pane shows the marker of the
+    /// draft with the focus in the field. Close and Quit call it; a tab change and Hide Inspector drop
+    /// the draft.
+    func holdsRefusedMarker() -> Bool {
+        let wasRefused = markerDraft?.refused == true
+        commitMarker()
+        guard let draft = markerDraft, draft.refused else { return false }
+        guard canEdit else {
+            markerDraft = nil
+            return false
+        }
+        if wasRefused { beep() }
+        if !showsInspector { toggleInspector() }
+        inspectorTab = .marker
+        timeline.marker = draft.marker
+        markerFocusRequest = draft.field
+        return true
+    }
+
     /// Choose… of the chapter image.
     func chooseMarkerImage() { chooseImage(setMarkerImage) }
 

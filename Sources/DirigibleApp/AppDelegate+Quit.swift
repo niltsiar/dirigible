@@ -1,7 +1,7 @@
 import AppKit
 
 extension AppDelegate {
-    /// During a take, one question. A refused episode draft stops Quit, as it stops Close. Then the
+    /// During a take, one question. A refused episode or marker draft stops Quit, as it stops Close. Then the
     /// takes of all windows end, and every window settles. Quit waits for the Favorites edits for
     /// `copyWaitLimit` at most (decision 0081). While a copy writer of the app writes, also with no window
     /// open, Quit asks again after each Wait of `copyWaitLimit`. A writer that missed the stop limit gives
@@ -16,7 +16,7 @@ extension AppDelegate {
             cancelQuit()
             return .terminateCancel
         }
-        if let held = windows.values.first(where: { $0.holdsRefusedEpisode() }) {
+        if let held = windows.values.first(where: { $0.holdsRefusedEpisode() || $0.holdsRefusedMarker() }) {
             cancelQuit()
             held.window?.makeKeyAndOrderFront(nil)
             return .terminateCancel

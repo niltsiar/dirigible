@@ -7,7 +7,7 @@ extension SessionWindow {
     /// it asks before it closes. Each close that starts writes `close-begin` and, at its end,
     /// `close-end` or `close-cancel` (decision 0059).
     func close(via trigger: CloseTrigger) async {
-        if holdsRefusedEpisode() { return }
+        if holdsRefusedEpisode() || holdsRefusedMarker() { return }
         commitDrafts()
         (ownAlert, exportAlert) = (nil, nil)
         unusedFiles = nil

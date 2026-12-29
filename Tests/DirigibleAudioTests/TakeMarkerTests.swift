@@ -152,12 +152,12 @@ struct TakeMarkerTests {
         finalizeHold.open()
         try await stopping.value
 
-        // The settle waits for a held write before it stops the second take.
+        // The settle waits for a held listen turn before it stops the second take.
         _ = try await start(studio)
         let take = try #require(studio.session.recording?.take)
         let settleHold = AsyncGate()
         defer { settleHold.open() }
-        let held = Task { await studio.serialized { await settleHold.wait() } }
+        let held = Task { await studio.listenTurns.run { await settleHold.wait() } }
         await settleHold.entered()
         let settle = Task { await studio.settle() }
         await until("the settle did not begin") { studio.settling }

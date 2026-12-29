@@ -245,9 +245,9 @@ import Observation
         poolChanged(from: before, agent: agent)
     }
 
-    /// Ends a running import, export, package job, and agent read (0040, 0019, 0072, 0062), turns off each Listener,
-    /// releases every monitor device, stops a take that records, then waits for a start, a finalize, an import,
-    /// a read of a package file, and every write in progress. With `saveError`, it writes the session once more; `saveError` stays
+    /// Turns off each Listener, ends the take (`endTake()`), then ends a running import, export, package job, and
+    /// agent read (0040, 0019, 0072, 0062), and waits for each of them in full, for a finalize, for a read of a
+    /// package file, and for every write in progress. With `saveError`, it writes the session once more; `saveError` stays
     /// only when that write fails too. Then it ends the peak pass (decision 0017) and the raw sweep job (0071). After
     /// it returns, no device is held, no take records, and no export, read, write, pass, or sweep runs. While
     /// a writer is late, it waits for no pass and keeps no backup (decision 0030).
@@ -258,21 +258,15 @@ import Observation
         endImport(.close)
         endReads(.close)
         await endListen()
+        // Before each wait for a job: a job on a disk that hangs must not hold the end of the take.
+        await endTake()
         await endExport(.close)
         await endArchive(.close)
         await readsEnded()
         await stopPlay()
         await closeEffectPreview()
-        // The monitor order does not wait for a finalize in progress.
-        monitorRequest = []
-        await monitorTurns.run { await applyMonitor() }
-        while true {
-            // A start or a finalize in progress holds an earlier ticket.
-            await startsQueued()
-            await serialized {}
-            guard case .recording = transport else { break }
-            try? await stop(.requested)
-        }
+        // A finalize that another stop started holds an earlier ticket.
+        await serialized {}
         await secondCopyWait?.value
         if saveError != nil {
             scheduleSave()

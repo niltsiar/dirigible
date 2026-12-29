@@ -50,14 +50,14 @@ extension Studio {
         }
     }
 
-    /// Stops the job of this studio and of each studio of `otherStudios`, and waits for each job
-    /// that does not wait for its turn: such a job sees the hold at the start of its turn and ends.
+    /// Stops the job of this studio and of each studio of `otherStudios`, and waits for the own job.
+    /// `exportEnd()` waits for the other ones, with a limit. No take start waits for a job that waits
+    /// for its turn: such a job sees the hold at the start of its turn and ends.
     /// A take start calls it after it sets `isStarting` and before its `serialized` call: the job
     /// asks for a turn of its own chain, so a wait for it inside a turn does not end.
     func rawSweepsEnded() async {
-        let studios = [self] + otherStudios()
-        for studio in studios { studio.rawSweepJob.task?.cancel() }
-        for studio in studios where !studio.rawSweepJob.waitsForTurn { await studio.rawSweep }
+        for studio in [self] + otherStudios() { studio.rawSweepJob.task?.cancel() }
+        if !rawSweepJob.waitsForTurn { await rawSweep }
     }
 
     /// Cancels the job, so a read ends at its next segment or WAV block, and waits for it.
@@ -67,9 +67,9 @@ extension Studio {
     }
 
     /// Waits while a take start of this studio runs up to its `begin` or its throw. A start waits for
-    /// the sweep jobs before it takes its ticket, so `settle()` calls it before each `serialized`
-    /// call: then the settle comes after the start in the chain and stops its take. The monitor app
-    /// task of `startAppMonitors` calls it before its guard, so it sees the take writers of a start.
+    /// the sweep jobs before it takes its ticket, so `endTake()` calls it before it reads the
+    /// transport: then a close stops the take of that start. The monitor app task of `startAppMonitors`
+    /// calls it before its guard, so it sees the take writers of a start.
     func startsQueued() async {
         while isStarting { await withCheckedContinuation { startWaits.append($0) } }
     }

@@ -58,6 +58,13 @@ extension SessionWindow {
         return true
     }
 
+    /// The sheet of an export or a package job. A take hides it: its own export can be held on a disk
+    /// that hangs, and the sheet would cover the take (decision 0019).
+    var showsExportSheet: Bool {
+        guard let studio, !canStop else { return false }
+        return studio.exportProgress != nil || studio.archiveRun != nil
+    }
+
     /// Input Levels: only in the open phase, like the other Record items.
     var canMonitor: Bool {
         if case .open = phase { return true }

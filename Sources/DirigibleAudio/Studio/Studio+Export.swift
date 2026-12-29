@@ -106,54 +106,73 @@ extension Studio {
     }
 
     /// `endExport` and `endReads` of this studio, `endExport`, `endImport`, `stopArchive`, and
-    /// `endReads` of each other studio, and the end of each job of `copyJobs`, for a take start
-    /// (`prepareTake`, off the main actor): capture comes first across windows (decisions 0019,
-    /// 0040, 0062, 0072, and 0079). Nil when no export, import, package job, read, or copy runs:
-    /// then the start needs no main-actor turn for it. An export, an import, a read, or a copy that
-    /// starts during the take start runs on; the disk check of the take watches the export, the
-    /// import, the package job, and the copy.
+    /// `endReads` of each other studio, the end of each job of `copyJobs`, and the end of the raw
+    /// sweep of each other studio (`rawSweepsEnded()` cancelled it), for a take start (`prepareTake`,
+    /// off the main actor): capture comes first across windows (decisions 0019, 0040, 0062, 0071,
+    /// 0072, and 0079). All the waits end at `jobEndLimit`: a job on a disk that hangs goes on, keeps
+    /// its slot, and clears it at its end. Nil when none of them runs: then the start needs no
+    /// main-actor turn for it. An export, an import, a read, or a copy that starts during the take
+    /// start runs on; the disk check of the take watches the export, the import, the package job, and
+    /// the copy.
     func exportEnd() -> (@MainActor @Sendable () async -> Void)? {
-        let others = otherStudios().filter {
+        let studios = otherStudios()
+        let others = studios.filter {
             $0.exportJob != nil || $0.importRun != nil || $0.archiveRun != nil || !$0.readRuns.isEmpty
         }
         let copies = copyJobs?.jobs ?? []
-        guard exportJob != nil || !readRuns.isEmpty || !others.isEmpty || !copies.isEmpty else { return nil }
+        let sweeps = studios.compactMap { $0.rawSweepJob.waitsForTurn ? nil : $0.rawSweepJob.task }
+        guard exportJob != nil || !readRuns.isEmpty || !others.isEmpty || !copies.isEmpty || !sweeps.isEmpty
+        else { return nil }
         return { [weak self] in
-            self?.endReads(.take)
-            await self?.endExport(.take)
+            guard let self else { return }
+            endReads(.take)
             for studio in others {
                 studio.endReads(.take)
-                await studio.endExport(.take, yielding: true)
                 studio.endImport(.take)
                 studio.stopArchive(.take)
             }
-            for job in copies { await job.end() }
+            // The tasks are on the main actor before the wait, so each job has its cancel flag when
+            // the wait ends, also at the limit.
+            var ends = [Task { await self.endExport(.take) }]
+            ends += others.map { studio in Task { await studio.endExport(.take, yielding: true) } }
+            ends += copies.map { job in Task { await job.end() } }
+            let waits = ends + sweeps
+            _ = await bounded(by: ContinuousClock.now + environment.jobEndLimit) {
+                for wait in waits { await wait.value }
+            }
         }
     }
 
     /// Ends the exports of the other studios and the jobs of `copyJobs` to the volume of the
     /// package, and the imports, the archive jobs, and the debleed analysis of an effect preview of
     /// the other studios whose package is on it, for the disk check of a take. True when an export
-    /// or a copy ran, when this call set the flag of an import, or when it stopped an analysis. An
-    /// import whose flag is already set (by Cancel, `settle()`, or another take) does not count,
-    /// so a stalled import read cannot keep the take from its disk-low stop at the next check (code
-    /// gate 2). The volume reads run off the main actor. The take can end during a read and cancel
-    /// the calling task: this call then ends no further job.
+    /// or a copy ended in `jobEndLimit`, when this call set the flag of an export, a copy, or an
+    /// import, or when it stopped an analysis. A job that does not end and whose flag is already set
+    /// (by Cancel, `settle()`, or another take) does not count, so a stalled job cannot keep the take
+    /// from its disk-low stop at the next check (code gate 2). The volume reads run off the main
+    /// actor, and one with no answer in `jobEndLimit` counts as another volume. The take can end
+    /// during a wait and cancel the calling task: this call then ends no further job.
     func endOtherExports(onVolumeOf lock: PackageLock) async -> Bool {
+        let onVolume = environment.onVolume
         func mustEnd(_ item: URL) async -> Bool {
-            await environment.onVolume(item, lock) && !Task.isCancelled
+            let limit = ContinuousClock.now + environment.jobEndLimit
+            let answer = await bounded(by: limit) { await onVolume(item, lock) }
+            return answer == true && !Task.isCancelled
+        }
+        func ends(_ end: @escaping @MainActor @Sendable () async -> Void) async -> Bool {
+            await bounded(by: ContinuousClock.now + environment.jobEndLimit) { await end() } != nil
         }
         var ended = false
         for job in copyJobs?.jobs ?? [] {
             if await mustEnd(job.url.deletingLastPathComponent()) {
-                await job.end()
-                ended = true
+                let isFirst = !job.yielded
+                if await ends({ await job.end() }) || isFirst { ended = true }
             }
         }
         for studio in otherStudios() {
             if let job = studio.exportJob, await mustEnd(job.url.deletingLastPathComponent()) {
-                await studio.endExport(.take, yielding: true)
-                ended = true
+                let isFirst = studio.exportStop == nil
+                if await ends({ await studio.endExport(.take, yielding: true) }) || isFirst { ended = true }
             }
             if studio.importRun != nil, await mustEnd(studio.url) {
                 if studio.endImport(.take) { ended = true }

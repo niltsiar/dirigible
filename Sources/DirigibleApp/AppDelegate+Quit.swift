@@ -1,10 +1,10 @@
 import AppKit
 
 extension AppDelegate {
-    /// During a take, one question. A refused episode draft stops Quit, as it stops Close. Then every
-    /// window settles. While a copy writer of the app writes, also with no window open, Quit asks
-    /// again after each Wait of `copyWaitLimit`. A writer that missed the stop limit gives one more
-    /// question, and so does a window whose last save still failed.
+    /// During a take, one question. A refused episode draft stops Quit, as it stops Close. Then the
+    /// takes of all windows end, and every window settles. While a copy writer of the app writes, also
+    /// with no window open, Quit asks again after each Wait of `copyWaitLimit`. A writer that missed the
+    /// stop limit gives one more question, and so does a window whose last save still failed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
         let writing = secondCopyWriters.count > 0 || !lateWriters.names.isEmpty
@@ -25,6 +25,15 @@ extension AppDelegate {
         agents.stop()
         let open = Array(windows.values)
         Task {
+            // All takes first: a settle can wait for ever for a job on a disk that hangs.
+            let takes = open.map { window in
+                Task {
+                    // The window follows this toggle, and the end of the take would start its monitor again.
+                    window.monitoring = false
+                    await window.studio?.endTake()
+                }
+            }
+            for take in takes { await take.value }
             for window in open { await window.settle() }
             // The settle waits for a copy at most the stop limit. Quit now ends the copy queues.
             let writers = secondCopyWriters

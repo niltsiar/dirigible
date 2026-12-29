@@ -117,9 +117,7 @@ struct SessionView: View {
                 }
             }
             // An AppKit sheet: the close button is off while it shows (probe S1).
-            .sheet(
-                isPresented: Binding(get: { studio.exportProgress != nil || studio.archiveRun != nil }, set: { _ in })
-            ) {
+            .sheet(isPresented: Binding(get: { model.showsExportSheet }, set: { _ in })) {
                 ExportSheet(model: model, studio: studio)
             }
             // The list of Remove Unused Files (decision 0047). Only its buttons and Esc close it.

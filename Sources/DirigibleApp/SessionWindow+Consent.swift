@@ -65,6 +65,8 @@ final class ConsentRequest {
     /// True when the sheet shows the grant checkbox (C1), and the state of that checkbox.
     let offersGrant: Bool
     var grantChecked = false
+    /// The window grant that this take starts under, or nil (`endGrant`).
+    @ObservationIgnored var grant: ConsentGrant?
     /// The names of the request tracks with an app route (C9).
     let appTracks: [String]
     /// The route of each request track at the ask: the routes that the sheet shows.
@@ -273,15 +275,17 @@ extension SessionWindow {
     func endGrant() {
         agentRecord.grant = nil
         consent?.grantChecked = false
+        if !holdsTake { consent?.grant = nil }
     }
 
     /// Close and Quit, also when the user then cancels it: the window grant, a start that waits for the
-    /// microphone prompt, and the request end. A request whose Studio start runs answers with its take.
+    /// microphone prompt, and the request end. While the Studio has the take, the start and its request go
+    /// on, also in the first Studio start, before the prompt: the user can cancel a Quit to keep the take.
     func closeConsent() {
         endGrant()
+        if holdsTake { return }
         agentRecord.start = nil
-        guard let consent, consent.phase != .starting || !isTakeRunning else { return }
-        endConsent(consent, app?.terminating == true ? .busy(.quit) : .closed)
+        if let consent { endConsent(consent, app?.terminating == true ? .busy(.quit) : .closed) }
     }
 
     /// True while a request waits or starts: then Command-R is off. A request that the app checks

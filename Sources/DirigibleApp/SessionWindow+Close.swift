@@ -34,6 +34,8 @@ extension SessionWindow {
             listened = []
             let hadLate = !studio.lateWriterNames.isEmpty
             await studio.settle()
+            // The Studio start can end in the settle and show the first microphone prompt.
+            closeConsent()
             // Only the window can offer Retry Finalize, so the close that found the writer keeps it.
             if !hadLate, let late = studio.lateWriterNames.first {
                 cancelUnsavedClose()

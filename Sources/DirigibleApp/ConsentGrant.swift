@@ -75,7 +75,8 @@ struct AgentTake: Equatable {
 
 /// The agent record state of a window that outlives one request (decision 0050).
 struct AgentRecordState {
-    /// The take start of the window that goes on, of the user or an agent. A Close and a Quit clear it.
+    /// The take start of the window that goes on, of the user or an agent. A Close and a Quit clear it when
+    /// the Studio has no take.
     var start: UUID?
     var grant: ConsentGrant?
     /// The agent take that records now, or nil (C12).
@@ -124,9 +125,10 @@ func recordOverTracks(_ session: Session, _ tracks: [TrackID], from start: Frame
 }
 
 extension SessionWindow {
-    /// True when the window grant covers the request now (decision 0050).
+    /// True when the window grant, or the grant that the take starts under, covers the request now (decision
+    /// 0050).
     func grantCovers(_ consent: ConsentRequest) -> Bool {
-        guard let grant = agentRecord.grant, let session = studio?.session else { return false }
+        guard let grant = consent.grant ?? agentRecord.grant, let session = studio?.session else { return false }
         return grant.covers(
             consent.tracks, seconds: consent.seconds, connection: consent.connection, in: session,
             over: recordOverTracks(session, consent.tracks, from: consent.start), now: agentRecord.now())
@@ -139,6 +141,7 @@ extension SessionWindow {
     /// stops no take: the user can cancel a Quit to keep it.
     func grantTake(_ consent: ConsentRequest) async -> RecordAnswer {
         consentExpired = nil
+        consent.grant = agentRecord.grant
         consent.begin()
         let start = await startTake(
             armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll

@@ -10,7 +10,8 @@ import Testing
 /// The take of a call that ended during the start (decision 0050): a take of a click stays, because the user
 /// gave consent for it, and a take under a grant stops.
 extension ConsentTests {
-    enum Hold: CaseIterable { case prompt, save }
+    /// `lookup` is the first Studio start, before the microphone prompt.
+    enum Hold: CaseIterable { case lookup, prompt, save }
 
     /// Holds the next take start at `hold`. `reached` is true while the start waits there.
     func holdStart(_ hold: Hold, _ model: SessionWindow, _ studio: Studio) -> (gate: EventGate, reached: () -> Bool) {
@@ -18,9 +19,20 @@ extension ConsentTests {
             let gate = holdPrompts(model, studio).gate
             return (gate, { gate.waiting })
         }
+        if hold == .lookup {
+            let gate = holdPrompts(model, studio).gate
+            return (gate, holdWrites(studio, gate))
+        }
         let gate = EventGate()
         studio.environment.beforeTakeSave = { await gate.wait() }
         return (gate, { gate.waiting })
+    }
+
+    /// Holds the package writes of `studio`, so the next Studio start waits before its device lookup. The
+    /// result is true while it waits.
+    private func holdWrites(_ studio: Studio, _ gate: EventGate) -> () -> Bool {
+        Task { await studio.serialized { await gate.wait() } }
+        return { gate.waiting && studio.isStarting }
     }
 
     @Test(arguments: Hold.allCases) func aGrantTakeStopsWhenItsCallEnded(at hold: Hold) async throws {
@@ -36,7 +48,7 @@ extension ConsentTests {
         gate.open()
 
         let value = await answer.value
-        let ended: RecordAnswer = hold == .prompt ? .ended : .endedTake(take: 2)
+        let ended: RecordAnswer = hold == .save ? .endedTake(take: 2) : .ended
         #expect(value == ended, "\(value)")
         #expect(studio.transport == .idle && studio.pendingTake == nil, "the take of an ended call records")
         #expect(notices.posts.isEmpty && model.agentRecord.take == nil && model.consent == nil)
@@ -85,7 +97,7 @@ extension ConsentTests {
         app.setAgents(false)
         gate.open()
 
-        let ended: RecordAnswer = hold == .prompt ? .ended : .endedTake(take: 2)
+        let ended: RecordAnswer = hold == .save ? .endedTake(take: 2) : .ended
         #expect(await second.value == .reply(ended.reply(package: path)))
         #expect(studio.transport == .idle && studio.pendingTake == nil, "the take of an ended call records")
         #expect(model.agentRecord.grant == nil && model.agentRecord.take == nil && model.consent == nil)
@@ -113,20 +125,24 @@ extension ConsentTests {
     enum KeptEnd { case quitQuestion, refusedQuit, alwaysAsk, switchOff }
 
     /// The switch is not here for a grant: it ends the call.
-    nonisolated static let keptEnds: [(Starter, KeptEnd)] = [
-        (.click, .quitQuestion), (.click, .refusedQuit), (.click, .alwaysAsk), (.click, .switchOff),
-        (.grant, .quitQuestion), (.grant, .refusedQuit), (.grant, .alwaysAsk),
-    ]
+    nonisolated static let keptEnds = [Hold.lookup, .save].flatMap { hold -> [(Starter, KeptEnd, Hold)] in
+        [
+            (.click, .quitQuestion, hold), (.click, .refusedQuit, hold), (.click, .alwaysAsk, hold),
+            (.click, .switchOff, hold), (.grant, .quitQuestion, hold), (.grant, .refusedQuit, hold),
+            (.grant, .alwaysAsk, hold),
+        ]
+    }
 
     /// The end of the grant is not the end of the call: a take whose Studio start runs records. The user keeps
     /// it with Cancel at the question of the Quit, or a refused text of another window stops the Quit. The
-    /// grant stays gone, and a click with the box on gives no new one.
+    /// grant stays gone, and a click with the box on gives no new one. In the first Studio start, the take
+    /// records after the prompt.
     @Test(arguments: ConsentTests.keptEnds)
-    func anEndOfTheGrantKeepsTheTakeThatStarts(starter: Starter, end: KeptEnd) async throws {
+    func anEndOfTheGrantKeepsTheTakeThatStarts(starter: Starter, end: KeptEnd, at hold: Hold) async throws {
         let (other, _) = try await window("other")
         let (model, studio) = try await window()
         if starter == .grant { try await giveGrant(model, studio) }
-        let (gate, reached) = holdStart(.save, model, studio)
+        let (gate, reached) = holdStart(hold, model, studio)
         defer { gate.open() }
         let answer = ask(model, connection: Self.seven)
         if starter == .click {
@@ -158,6 +174,66 @@ extension ConsentTests {
         other.episodeDraft = nil
         await model.close()
         await other.close()
+    }
+
+    /// Stop and Close in the first Studio start, and Cancel at "Close anyway?". The user chose to stop, so the
+    /// answer to the microphone prompt then starts no take, and the window does not wait for it.
+    @Test func aCloseInTheFirstStartGivesNoTake() async throws {
+        let (model, studio) = try await window()
+        model.armed = ["t1"]
+        let save = studio.environment.saveSession
+        studio.environment.saveSession = { _, _ throws(SessionFileError) in
+            throw .writeFailed(step: "test", errno: EIO)
+        }
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t2", to: "Bed") }
+        await until("the save does not fail") { studio.saveError != nil }
+        let (prompts, writes) = (holdPrompts(model, studio), EventGate())
+        defer {
+            writes.open()
+            prompts.gate.open()
+        }
+        let reached = holdWrites(studio, writes)
+        let answer = ask(model)
+        try click(record: true, in: try await sheet(model))
+        await until("the start does not hold") { reached() }
+
+        model.requestClose(via: .other)
+        try #require(model.alert == .confirmStopAndClose)
+        let close = Task { await model.confirmStopAndClose() }
+        await until("the close does not start") { if case .closing = model.phase { true } else { false } }
+        writes.open()
+        await close.value
+        try #require(model.alert == .confirmUnsavedClose)
+        model.cancelUnsavedClose()
+        studio.environment.saveSession = save
+
+        #expect(model.consent == nil && model.canRecord, "the window still waits for the prompt")
+        prompts.gate.open()
+        #expect(await answer.value == .closed)
+        await until("the prompt does not end") { prompts.answers == 1 }
+        #expect(studio.isIdle, "the take of a closed start records")
+        await model.close()
+    }
+
+    /// A Stop can come before the start replies. A Close after it answers with the take, which exists.
+    @Test func aCloseAfterAnEarlyStopAnswersWithTheTake() async throws {
+        let (model, studio) = try await window()
+        let gate = EventGate()
+        defer { gate.open() }
+        studio.environment.afterStart = { await gate.wait() }
+        let answer = ask(model)
+        try click(record: true, in: try await sheet(model))
+        await until("the start does not hold") { gate.waiting }
+        let stop = Task { await model.stop() }
+        await until("the take does not end") { studio.transport == .finalizing(take: 1) }
+
+        let close = Task { await model.close() }
+        await until("the close does not start") { if case .closing = model.phase { true } else { false } }
+        gate.open()
+
+        #expect(await answer.value == .started(take: 1, tracks: ["Host"], seconds: 30))
+        await stop.value
+        await close.value
     }
 
     /// Control: the switch after the reply of the grant take does not stop it.

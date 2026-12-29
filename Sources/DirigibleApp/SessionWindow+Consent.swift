@@ -152,7 +152,8 @@ extension SessionWindow {
         -> RecordAnswer
     {
         let answer = await answerRecord(request, agent: agent, connection: connection)
-        logAgentEnd(request, agent: agent, connection: connection, answer)
+        // On `.archived` the server unarchives and asks again, so the request did not end.
+        if answer != .refused(.archived) { logAgentEnd(request, agent: agent, connection: connection, answer) }
         return answer
     }
 
@@ -170,6 +171,7 @@ extension SessionWindow {
         do throws(StudioError) { tracks = try consentTracks(request.armed, in: studio.session) } catch {
             return .refused(error)
         }
+        if studio.isArchived { return .refused(.archived) }
         let start = request.playhead ?? studio.playhead
         let consent = ConsentRequest(
             agent: agent, tracks: tracks, start: start, seconds: request.seconds,

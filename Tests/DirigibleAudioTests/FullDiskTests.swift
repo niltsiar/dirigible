@@ -277,6 +277,29 @@ struct FullDiskTests {
         #expect(try Self.visibleFiles(volume) == ["filler"])
     }
 
+    /// The copy of an MP3 of 1 MB does not fit in 400 KB: the old file stays (run complete-tags, C11).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func aTagWriteOnAFullDiskKeepsTheOldFile() throws {
+        let folder = try TemporaryFolder()
+        let volume = folder.url.appending(path: "volume")
+        try Self.mount(volume)
+        defer { Self.run(["detach", volume.path, "-force"]) }
+        let audio = try Data(contentsOf: ID3TagTests().writeSine("audio.mp3", tag: []))
+        let bytes = audio + Data(repeating: 0x55, count: 1_000_000)
+        let out = volume.appending(path: "show.mp3")
+        try bytes.write(to: out)
+        let old = ConfirmedFile(at: out)
+        try Self.fill(volume, leaving: 400_000, with: volume.appending(path: "filler"))
+
+        #expect(throws: TagWriteError.file(errno: ENOSPC)) {
+            try writeTags(
+                ID3FileTagTests.episode(title: "New"), toMP3: out, package: { volume }, isCancelled: { false })
+        }
+        let same = try Data(contentsOf: out) == bytes
+        #expect(same && ConfirmedFile(at: out) == old, "the old file changed")
+        #expect(try Self.visibleFiles(volume) == ["filler", "show.mp3"])
+    }
+
     /// The files in `volume` with no leading dot (the system adds some), and every `.tmp` file.
     static func visibleFiles(_ volume: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: volume.path).filter {

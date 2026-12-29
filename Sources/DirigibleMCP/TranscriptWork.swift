@@ -171,24 +171,33 @@ package enum TakeImportError: Error {
 
 /// The work of a `transcript export` command or a `transcript_export` call after its arguments are
 /// checked (decision 0061). It is the one owner of the form of `out`, the refusals, and the warning
-/// lines, as `ChaptersWork` is for the chapters export. `Session.subtitleFile` owns the file text.
+/// lines, as `ChaptersWork` is for the chapters export. `Session.transcriptFile` owns the file text.
 package struct TranscriptExportWork: Sendable {
     /// An absolute path outside each session package.
     let out: String
-    let format: SubtitleFormat
+    let form: TranscriptForm
     let transcript: Int?
     let replace: Bool
     let spelling: OptionSpelling
 
-    /// Refuses an `out` that does not end in `.srt` or `.vtt`, or that is in a session package.
-    package init(out: String, transcript: Int?, replace: Bool, spelling: OptionSpelling = .tool) throws(ToolError) {
-        guard let format = SubtitleFormat(pathExtension: URL(filePath: out).pathExtension) else {
-            throw ToolError("\(spelling("out")) must end in .srt or .vtt.")
+    /// Refuses an `out` that does not end in `.srt`, `.vtt`, or `.txt`, or that is in a session package, and
+    /// `eachWord` for a text file.
+    package init(
+        out: String, transcript: Int?, eachWord: Bool, replace: Bool, spelling: OptionSpelling = .tool
+    ) throws(ToolError) {
+        guard var form = TranscriptForm(pathExtension: URL(filePath: out).pathExtension) else {
+            throw ToolError("\(spelling("out")) must end in .srt, .vtt, or .txt.")
+        }
+        if eachWord {
+            guard case .subtitles(let format, _) = form else {
+                throw ToolError("\(spelling("each_word")) needs a .srt or .vtt file.")
+            }
+            form = .subtitles(format, eachWord: true)
         }
         if let transcript, transcript < 1 { throw ToolError("The transcript must be 1 or more.") }
         try ExportText.checkOutsidePackages(URL(filePath: out))
-        (self.out, self.format, self.transcript, self.replace, self.spelling) = (
-            out, format, transcript, replace, spelling
+        (self.out, self.form, self.transcript, self.replace, self.spelling) = (
+            out, form, transcript, replace, spelling
         )
     }
 
@@ -198,12 +207,12 @@ package struct TranscriptExportWork: Sendable {
     /// tool.
     package func render(_ session: Session) throws(ToolError) -> (text: String, warnings: [String]) {
         do throws(SubtitleError) {
-            let (text, left) = try session.subtitleFile(ofTranscript: transcript, as: format)
+            let (text, left) = try session.transcriptFile(ofTranscript: transcript, as: form)
             let warnings =
                 left == 0
                 ? []
                 : [
-                    "Warning: \(left) cue\(left == 1 ? " has" : "s have") no length and \(left == 1 ? "is" : "are") left out."
+                    "Warning: \(left) subtitle\(left == 1 ? " has" : "s have") no length and \(left == 1 ? "is" : "are") left out."
                 ]
             return (text, warnings)
         } catch {

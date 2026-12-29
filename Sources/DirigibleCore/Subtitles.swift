@@ -7,7 +7,7 @@ public struct Cue: Hashable, Sendable {
     public let text: String
 }
 
-/// Why a transcript gives no cues.
+/// Why a transcript gives no file.
 public enum SubtitleError: Error, Hashable, Sendable {
     /// The session has no transcript.
     case noTranscript
@@ -17,15 +17,15 @@ public enum SubtitleError: Error, Hashable, Sendable {
     case unknownTranscript(Int)
     /// The file of this transcript did not load.
     case notLoaded(Int)
-    /// The transcript has no word on the timeline with a length.
+    /// The transcript has no word on the timeline, or a subtitle file has no subtitle with a length.
     case noCue
 }
 
 extension Session {
-    /// The cues of a transcript in timeline order, and the count of units left out because their
-    /// range has no length (decision 0061). `number` nil picks the only transcript. One unit at one
-    /// start on two tracks (one file on both) is one cue, with the later end.
-    public func cues(ofTranscript number: Int?) throws(SubtitleError) -> (cues: [Cue], left: Int) {
+    /// The units of a transcript in timeline order, also those with no length (decision 0061).
+    /// `number` nil picks the only transcript. One unit at one start on two tracks (one file on
+    /// both) is one cue, with the later end. An empty list throws `.noCue`.
+    func units(ofTranscript number: Int?) throws(SubtitleError) -> [Cue] {
         let ids = transcripts.keys.sorted()
         let id: TranscriptID
         if let number {
@@ -46,19 +46,60 @@ extension Session {
                 units.append((word.occurrence.word, start, end, word.text))
             }
         }
-        let cues = units.filter { $0.end > $0.start }.map { Cue(start: $0.start, end: $0.end, text: $0.text) }
-        guard !cues.isEmpty else { throw .noCue }
-        return (cues, units.count - cues.count)
+        guard !units.isEmpty else { throw .noCue }
+        return units.map { Cue(start: $0.start, end: $0.end, text: $0.text) }
     }
 
-    /// The SRT or WebVTT file text of a transcript, and the count of units left out because their
-    /// range has no length: the one owner of the text of `dirigible transcript export`,
+    /// The file text of a transcript, and the count of subtitles left out because they have no
+    /// length (0 for text): the one owner of the text of `dirigible transcript export`,
     /// `transcript_export`, and File > Export Transcript. `number` nil picks the only transcript.
-    public func subtitleFile(ofTranscript number: Int?, as format: SubtitleFormat) throws(SubtitleError) -> (
+    public func transcriptFile(ofTranscript number: Int?, as form: TranscriptForm) throws(SubtitleError) -> (
         text: String, left: Int
     ) {
-        let (cues, left) = try cues(ofTranscript: number)
-        return (format.text(cues, sampleRate: sampleRate), left)
+        let units = try units(ofTranscript: number)
+        switch form {
+        case .text:
+            let paragraphs = ReadableCues(joining: units, sampleRate: sampleRate).paragraphs
+            return (paragraphs.map(\.text).joined(separator: "\n\n") + "\n", 0)
+        case .subtitles(let format, let eachWord):
+            let subtitles =
+                eachWord
+                ? units
+                : ReadableCues(joining: units, sampleRate: sampleRate).cues.map { cue in
+                    let lines = ReadableCues.lines(of: cue.text, width: format.lineWidth)
+                    return Cue(start: cue.start, end: cue.end, text: lines.joined(separator: "\n"))
+                }
+            let shown = subtitles.filter { $0.end > $0.start }
+            guard !shown.isEmpty else { throw .noCue }
+            return (format.text(shown, sampleRate: sampleRate), subtitles.count - shown.count)
+        }
+    }
+}
+
+/// What Export Transcript writes.
+public enum TranscriptForm: Hashable, Sendable {
+    /// SRT or WebVTT. With `eachWord`, one subtitle for each stored word or cue; else readable subtitles.
+    case subtitles(SubtitleFormat, eachWord: Bool)
+    /// Plain text with paragraphs.
+    case text
+
+    /// The form of an extension in any case, or nil. `srt` and `vtt` give readable subtitles, and `txt` gives text.
+    public init?(pathExtension: String) {
+        if let format = SubtitleFormat(pathExtension: pathExtension) {
+            self = .subtitles(format, eachWord: false)
+        } else if pathExtension.lowercased() == "txt" {
+            self = .text
+        } else {
+            return nil
+        }
+    }
+
+    /// The extension of a file of this form, in lower case.
+    public var pathExtension: String {
+        switch self {
+        case .subtitles(let format, _): format.pathExtension
+        case .text: "txt"
+        }
     }
 }
 
@@ -73,6 +114,9 @@ public enum SubtitleFormat: Sendable, CaseIterable {
         case .vtt: "vtt"
         }
     }
+
+    /// The characters of a line in a readable file: the Podcast Namespace limits.
+    var lineWidth: Int { self == .srt ? ReadableCues.lineWidth : 2 * ReadableCues.lineWidth + 1 }
 
     /// The form of an extension in any case, or nil.
     public init?(pathExtension: String) {

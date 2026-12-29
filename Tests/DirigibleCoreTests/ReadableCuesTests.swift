@@ -121,7 +121,7 @@ struct ReadableCuesTests {
         try lifted.clear(30_000..<72_000, on: ["host"])
 
         func rows(_ session: Session) throws -> [String] {
-            Self.rows(ReadableCues(joining: try session.cues(ofTranscript: 1).cues, sampleRate: 48_000).cues)
+            Self.rows(ReadableCues(joining: try session.units(ofTranscript: 1), sampleRate: 48_000).cues)
         }
         #expect(try rows(session) == ["0 1525 one two five six"])
         #expect(try rows(lifted) == ["0 625 one two", "1600 2400 five six"])

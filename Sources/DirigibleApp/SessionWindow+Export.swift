@@ -54,7 +54,7 @@ struct ChapterWarningsShown: Equatable {
     }
 }
 
-/// The count of cues that an exported transcript file leaves out because they have no length, the
+/// The count of subtitles that an exported transcript file leaves out because they have no length, the
 /// name of the file, and the session revision of the export.
 struct TranscriptLeftOutShown: Equatable {
     let count: Int
@@ -322,7 +322,7 @@ extension SessionWindow {
     /// File > Export Transcript: the save panel, then the file of `dirigible transcript export` for
     /// the session of the Save click, so an agent edit while the panel shows is in the file. The
     /// write runs off the main actor (`Studio.exportTranscript`). A fault shows its alert. A file
-    /// that leaves out cues with no length shows the banner of `transcriptLeftOut`.
+    /// that leaves out subtitles with no length shows the banner of `transcriptLeftOut`.
     func exportTranscript() {
         guard let studio = exportStudio, let window, let app else { return }
         let transcripts = studio.session.transcriptNames
@@ -338,7 +338,7 @@ extension SessionWindow {
             Task {
                 do throws(TranscriptExportError) {
                     let left = try await studio.exportTranscript(
-                        session, transcript: target.transcript, as: target.format, to: target.url)
+                        session, transcript: target.transcript, as: target.form, to: target.url)
                     guard left > 0 else { return }
                     transcriptLeftOut = TranscriptLeftOutShown(
                         count: left, file: target.url.lastPathComponent, revision: revision)

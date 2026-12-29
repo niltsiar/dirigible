@@ -73,8 +73,8 @@ extension L10n {
         // The window beeps for it and shows no alert.
         case .rippleBlocked: return errorSessionOther.text
         // The banner Cancel ends a level or a duck, so the window shows no alert for it (decision 0049).
-        // Only an agent read gives `readYielded` and `readClosed`, and the agent gets its text (decision 0062).
-        case .levelCancelled, .duckCancelled, .readYielded, .readClosed: return errorSessionOther.text
+        // Only an agent call gives `readYielded`, `readClosed`, and `tags`, and the agent gets its text (0045, 0062).
+        case .levelCancelled, .duckCancelled, .readYielded, .readClosed, .tags: return errorSessionOther.text
         // The banner Cancel ends a ride, so the window shows no alert for it.
         case .rideCancelled: return errorSessionOther.text
         case .rideRead(let code): return errorRideRead.format(Int(code))

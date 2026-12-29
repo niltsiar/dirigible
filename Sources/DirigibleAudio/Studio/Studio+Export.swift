@@ -4,6 +4,14 @@ import os
 
 /// The export that a Studio runs (decision 0019). One stored value, as `play` and `peakLoad`.
 struct ExportJob {
+    enum Kind {
+        case export
+        /// A Save as Template copy (decision 0079): Remove Unused Files waits for its end.
+        case template
+        /// The tags of a finished MP3 (decision 0045): it shows no sheet, and an archive runs beside it.
+        case tags
+    }
+
     /// One more for each export, so a late progress hop of an ended export changes nothing.
     let number: Int
     /// The target, or the first target of a set: the disk check of a take in another studio ends
@@ -16,8 +24,7 @@ struct ExportJob {
     let report: @MainActor @Sendable (Double) -> Void
     /// A cancel of it reaches the cancel flag of the GCD job; its end is the end of the job.
     let task: Task<Void, Never>
-    /// A Save as Template copy (decision 0079): Remove Unused Files waits for its end.
-    var isTemplate = false
+    var kind = Kind.export
     /// The presets of a preset set, in file order (decision 0080).
     var presets: [PresetRef]?
 }
@@ -29,14 +36,14 @@ public enum ExportStop: Sendable {
 }
 
 extension Studio {
-    /// The fraction of the running export, in 0...1. Nil when no export runs.
-    public var exportProgress: Double? { exportJob?.progress }
+    /// The fraction of the running export, in 0...1. Nil when no export runs, and for a tag write.
+    public var exportProgress: Double? { writesTags ? nil : exportJob?.progress }
 
     /// The number, the count, and the name of the file in hand of a running split export.
     public var exportFile: ExportPartsProgress? { exportJob?.file }
 
     /// True while the job in the export slot is a Save as Template copy (decision 0079).
-    public var savesTemplate: Bool { exportJob?.isTemplate == true }
+    public var savesTemplate: Bool { exportJob?.kind == .template }
 
     /// The faults of the files that `source` reads, off the main actor: the media question
     /// before an export (decision 0003). Nil when the check cannot run: the package left its

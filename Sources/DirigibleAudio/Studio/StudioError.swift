@@ -51,6 +51,9 @@ public enum StudioError: Error, Hashable, Sendable {
     /// A take in another studio, or the take disk check of another studio, ended a template copy
     /// (decision 0079). Nothing was made.
     case templateYielded
+    /// A tag write to a finished MP3 refused, stopped, or failed (decision 0045). The file did not
+    /// change. `exportStop` gives the cause of a stop.
+    case tags(TagWriteError)
     /// The import failed or was cancelled (decision 0040).
     case audioImport(ImportError)
     /// A take in another studio ended the import of `file` (decisions 0019 and 0040). The session

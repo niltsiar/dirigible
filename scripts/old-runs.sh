@@ -11,9 +11,10 @@
 # Steps for each other due folder:
 # 1. Recordings: each audio file that the app recorded (take<n>-<n>-<n> in Clips/ or Capture/ at any
 #    depth of a package) gets a copy in corpus/app-takes/<run>/, with the timing files beside these
-#    folders: Capture/*.sidecar, Capture/*.anchor, and session.xml. So does each audio file whose name
-#    stands in run.md. A file stays out when the corpus has its bytes. For a take, the corpus must also
-#    have a session and the same sidecars and anchors beside it. No copy overwrites a file with other bytes.
+#    folders: Capture/*.sidecar, Capture/*.anchor, and session.xml. So does each audio or video file
+#    whose file name stands in a .md or .tsv file at the top of the run folder. A file stays out when
+#    the corpus has its bytes. For a take, the corpus must also have a session and the same sidecars
+#    and anchors beside it. No copy overwrites a file with other bytes.
 # 2. Holdouts: a new folder with the same name keeps eval*/keys.md, eval/scores.tsv,
 #    eval/holdout-fails.txt, and the first row of decisions.tsv, because eval/run.sh,
 #    check-eval-keys.sh, and check-governance.sh read them there. The status line of its run.md names
@@ -77,6 +78,7 @@ in_corpus() { # <file> <package, or nothing>; twin gets the corpus file with the
     while IFS= read -r -d '' same; do
         twin="$same"
         # A probe copy of a corpus package can have an edited session, so only its place counts.
+        [[ -n "$2" ]] || return 0
         [[ ! -f "$2/session.xml" || -f "${same%/*/*}/session.xml" ]] || continue
         for timing in "$2"/Capture/*.sidecar "$2"/Capture/*.anchor; do
             [[ ! -f "$timing" ]] || cmp -s "$timing" "${same%/*/*}/${timing#"$2/"}" || continue 2
@@ -87,17 +89,17 @@ in_corpus() { # <file> <package, or nothing>; twin gets the corpus file with the
 }
 keep_recordings() { # <run>: step 1; adds to the global kept
     local file package timing list="$archive/$1.list"
-    /usr/bin/find "$runs/$1" -name .build -prune -o -type f \( -iname '*.wav' -o -iname '*.caf' -o -iname '*.flac' \
-        -o -iname '*.aif' -o -iname '*.aiff' -o -iname '*.m4a' -o -iname '*.mp3' -o -iname '*.f32' \) -print0 > "$list" || return 1
+    /usr/bin/find -E "$runs/$1" -type d \( -name .build -o -name 'ModuleCache*' -o -name module-cache \) -prune \
+        -o -type f -iregex '.*\.(wav|caf|flac|aiff?|m4a|mp3|f32|pcm|raw|opus|aac|ogg|mov|mp4|m4v)' -print0 > "$list" || return 1
     while IFS= read -r -d '' file; do
         package=""
         if [[ "$file" =~ ^(.*\.dirigible(/.*)?)/(Clips|Capture)/take[0-9]+-[0-9]+-[0-9]+\.[a-z0-9]+$ ]]; then
             package="${BASH_REMATCH[1]}"
         else
-            grep -qF -- "${file##*/}" "$runs/$1/run.md" || continue
+            grep -qF -- "${file##*/}" "$runs/$1"/*.md "$runs/$1"/*.tsv || continue
         fi
         ! in_corpus "$file" "$package" || continue
-        for timing in "$package"/Capture/*.sidecar "$package"/Capture/*.anchor "$package/session.xml"; do
+        [[ -z "$package" ]] || for timing in "$package"/Capture/*.sidecar "$package"/Capture/*.anchor "$package/session.xml"; do
             [[ ! -f "$timing" ]] || clone "$timing" || return 1
         done
         clone "$file" "$twin" || return 1 # a clone of the twin takes no space

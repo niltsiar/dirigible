@@ -96,6 +96,12 @@ extension DeviceEventTests {
             let expected = clean ? cycle + 1 : min(cycle + 1, 8)
             await until("cycle \(cycle): no back") { hal.inputs("mic").count == expected }
         }
+        if clean {
+            let input = SyntheticInput(hal, "mic")
+            var clock = DeviceClock()
+            input.play(run(&clock, 0.01))
+            await input.wait()
+        }
         await writer.finish()
 
         #expect(hal.inputs("mic").count == (clean ? 11 : 8))
@@ -161,7 +167,8 @@ extension DeviceEventTests {
 extension DeviceEventTests {
     /// Tries 1 and 2 throw `.undone`, so each keeps one input; try 3 attaches. A monitor writer
     /// with a keep limit of 2 stops at 2 tries and reports `.retryStopped` once, at its next try.
-    /// Control: a take writer (no limit) goes past 2: its try 3 attaches, so no later try comes.
+    /// Control: a take writer (no limit) goes past 2: its try 3 attaches, so no later try comes, and
+    /// the first record shows it.
     /// Each try waits for the backoff window of the try before it (250 ms, then 500 ms), and the
     /// 5 events wait in the first window.
     @Test(arguments: [true, false])
@@ -181,7 +188,11 @@ extension DeviceEventTests {
 
         for _ in 0..<5 { writer.post(.devicesChanged, from: nil) }
         let end: LiveTrack.State = monitor ? .retryStopped : .recording
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        if !monitor { input.play(run(&clock, 0.01)) }
         await until("no \(end) state") { log.states(arm: 1).contains(end) }
+        await input.wait()
         await writer.finish()
 
         #expect(hal.tries("mic").count == (monitor ? 2 : 3))

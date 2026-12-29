@@ -35,6 +35,8 @@ struct TrackSegments {
     private var wavFrames = 0.0  // `deviceFrames` with an open file, at the session rate.
     /// The cause of the first gap of each arm.
     var gaps: [Int: TakeResult.Gap] = [:]
+    /// The state of a track with an open segment, which a reopen reports.
+    var openState = LiveTrack.State.recording
     /// The journal of the `disk write-failed` lines (decision 0059).
     private let log: DiagnosticLog
     /// The forward sample-time jumps for the `device input-gap` lines of the writer.
@@ -152,7 +154,7 @@ struct TrackSegments {
         for index in outputs.indices {
             guard let failed = outputs[index].failedAt, deviceFrames - failed >= second else { continue }
             if open(index, at: record, fileFrame: current.fileFrame) {
-                report(.state(take: take, arm: outputs[index].arm, .recording, status: nil))
+                report(.state(take: take, arm: outputs[index].arm, openState, status: nil))
             }
         }
         let checkpoint = Checkpoint(

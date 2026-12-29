@@ -63,15 +63,20 @@ extension DeviceWriter {
         hasRecord = false
         outcome = .attached
         checkAccess()
-        if before == .notAttached { reportFirst() }
+        if before == .notAttached, !comesBack { reportStates() }
         return true
     }
 
-    /// The first report of the writer, at its first attach: `.recording` for a device, and for an
-    /// app its `runningState`. It replaces the state of the take start.
-    private func reportFirst() {
-        appState = runningState
-        for arm in tracks.arms { report(.state(take: tracks.take, arm: arm, appState, status: nil)) }
+    /// Reports `runningState`, or `.writeFailed` for an arm with a write error: at the first attach,
+    /// where it replaces the state of the take start, and at the first record of a come back.
+    func reportStates() {
+        comesBack = false
+        tracks.openState = runningState
+        let failed = tracks.failedArms
+        for arm in tracks.arms {
+            let state = failed.contains(arm) ? .writeFailed : tracks.openState
+            report(.state(take: tracks.take, arm: arm, state, status: nil))
+        }
     }
 
     /// The device as the lookup finds it now with the routed channels. For an app, a new tap and
@@ -95,12 +100,10 @@ extension DeviceWriter {
     /// Lost to running when the device is present with the routed channels and attaches.
     func comeBack() {
         guard phase == .lost else { return }
+        comesBack = true
         let attached = attach()
         noteComeBack(attached: attached)
         guard attached else { return }
         for arm in tracks.arms { signals[arm]?.comeBack() }
-        appState = .recording
-        for arm in tracks.arms { report(.state(take: tracks.take, arm: arm, .recording, status: nil)) }
-        reportAppState()
     }
 }

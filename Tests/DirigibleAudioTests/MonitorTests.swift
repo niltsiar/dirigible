@@ -60,14 +60,17 @@ struct MonitorTests {
 
         hal.set("duo", id: 7)
         studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
+        let input = SyntheticInput(hal, "duo")
+        var clock = DeviceClock()
+        input.play(clock.run(seconds: 0.1))
+        await input.wait()
         await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
-        #expect(hal.current("duo") != nil)
         await studio.settle()
         _ = folder
     }
 
-    /// A come back reports `.monitoring` at its attach. Only a record, also one of zeros, says that
-    /// the device works again (run first-episode, C7).
+    /// After the attach of a come back, the track stays lost. Only a record, also one of zeros, says
+    /// that the device works again (run first-episode, C7).
     @Test func aComeBackHasNoInputUntilItsFirstRecord() async throws {
         let (folder, url) = try await package()
         let hal = TestHAL([duo])
@@ -86,11 +89,12 @@ struct MonitorTests {
 
         hal.set("duo", id: 8)
         studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
         await until("an attach with no record gives input") { studio.liveTracks["t1"]?.hasInput == false }
+        #expect(studio.liveTracks["t1"]?.state == .deviceLost)
         input.play(clock.run(seconds: 0.1, value: 0))
         await input.wait()
         await until("the first record gives no input") { studio.liveTracks["t1"]?.hasInput == true }
+        await until("the first record does not end the loss") { studio.liveTracks["t1"]?.state == .monitoring }
         await studio.settle()
         _ = folder
     }
@@ -120,7 +124,7 @@ struct MonitorTests {
         await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
         hal.set("duo", id: 8)
         studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
+        await until("duo did not attach again") { hal.inputs("duo").count == 2 }
         input.play(
             records([zeros], layout: [2], rate: 48_000, sampleStart: 336_000, hostStart: takeStart + 7_000_000_000))
         await input.wait()

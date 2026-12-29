@@ -87,12 +87,16 @@ extension DeviceWriter {
         return silence.warns ? .noSound : .recording
     }
 
-    /// Reports `runningState` of an app writer: one report for each change.
+    /// Reports `runningState` of an app writer: one report for each change. An arm with a write
+    /// error gets it when its next segment opens.
     func reportAppState() {
-        guard app != nil, input?.key != nil else { return }
+        guard app != nil, input?.key != nil, !comesBack else { return }
         let state = runningState
-        guard state != appState else { return }
-        appState = state
-        for arm in tracks.arms { report(.state(take: tracks.take, arm: arm, state, status: nil)) }
+        guard state != tracks.openState else { return }
+        tracks.openState = state
+        let failed = tracks.failedArms
+        for arm in tracks.arms where !failed.contains(arm) {
+            report(.state(take: tracks.take, arm: arm, state, status: nil))
+        }
     }
 }

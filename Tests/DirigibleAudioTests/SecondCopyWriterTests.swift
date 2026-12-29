@@ -167,7 +167,7 @@ struct SecondCopyWriterTests {
                 uid: "duo", name: "Duo", nominalRate: rate, availableRates: [rate...rate], channelsPerBuffer: [2],
                 latency: 0))
         hal.set("duo", id: id, device: back)
-        await until("duo did not come back") { log.states(arm: 1).last == .recording }
+        await until("duo did not attach again") { hal.inputs("duo").count == 2 }
         clock.sampleTime = 0
         clock.headerRate = rate
         clock.realRate = rate

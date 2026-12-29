@@ -93,8 +93,8 @@ struct ReadableSubtitles: Hashable, Sendable {
 private struct Joiner {
     private let units: [Cue]
     private let sampleRate: Int
-    /// The characters before each unit, with a space after each text. The last entry is the size of all units.
-    private let offsets: [Int]
+    /// The place of each unit in the joined text of all units, in characters.
+    private let places: [Range<Int>]
     /// True for each phrase. When half of the units are phrases, they are the cues of a subtitle file, and a
     /// short cue such as "Yes." stays alone too.
     let staysAlone: [Bool]
@@ -102,9 +102,13 @@ private struct Joiner {
     init(units: [Cue], sampleRate: Int) {
         self.units = units
         self.sampleRate = sampleRate
-        var offsets = [0]
-        for unit in units { offsets.append(offsets[offsets.count - 1] + unit.text.count + 1) }
-        self.offsets = offsets
+        var places: [Range<Int>] = []
+        for (index, unit) in units.enumerated() {
+            let space = index > 0 && needsSpace(units[index - 1].text, unit.text) ? 1 : 0
+            let start = (places.last?.upperBound ?? 0) + space
+            places.append(start..<(start + unit.text.count))
+        }
+        self.places = places
         let phrases = units.map(\.text.isPhrase)
         let areCues = 2 * phrases.count { $0 } >= phrases.count
         staysAlone = phrases.map { $0 || areCues }
@@ -141,15 +145,21 @@ private struct Joiner {
     /// `group` in parts that fit, each cut near the middle: after a clause mark in the middle half, else at any word.
     private func split(_ group: Range<Int>) -> [Range<Int>] {
         guard !fits(group) else { return [group] }
-        let start = offsets[group.lowerBound]
-        let size = offsets[group.upperBound] - start
-        func distance(_ place: Int) -> Int { abs(2 * (offsets[place] - start) - size) }
-        let places = group.dropFirst().filter(startsLater)
-        let clauses = places.filter { 2 * distance($0) <= size && units[$0 - 1].text.ends(withOneOf: clauseMarks) }
-        guard let place = (clauses.isEmpty ? places : clauses).min(by: { distance($0) < distance($1) }) else {
+        let text = characters(of: group)
+        /// The difference of the sizes of the two parts.
+        func distance(_ place: Int) -> Int {
+            abs((places[place - 1].upperBound - text.lowerBound) - (text.upperBound - places[place].lowerBound))
+        }
+        let cuts = group.dropFirst().filter(startsLater)
+        let clauses = cuts.filter { 2 * distance($0) <= text.count && units[$0 - 1].text.ends(withOneOf: clauseMarks) }
+        guard let cut = (clauses.isEmpty ? cuts : clauses).min(by: { distance($0) < distance($1) }) else {
             return [group]
         }
-        return split(group.lowerBound..<place) + split(place..<group.upperBound)
+        return split(group.lowerBound..<cut) + split(cut..<group.upperBound)
+    }
+
+    private func characters(of group: Range<Int>) -> Range<Int> {
+        places[group.lowerBound].lowerBound..<places[group.upperBound - 1].upperBound
     }
 
     /// Two lines, and 7 s, the longest time of the Netflix general rules.
@@ -157,9 +167,10 @@ private struct Joiner {
         let units = units[group]
         let start = self.units[group.lowerBound].start
         let end = units.reduce(start) { max($0, $1.end) }
-        let characters = offsets[group.upperBound] - offsets[group.lowerBound] - group.count
         // The count comes first: without it, each cut of a long group makes its whole text again.
-        guard characters <= 2 * ReadableSubtitles.lineWidth + 1, end - start <= frames(7000, at: sampleRate) else {
+        guard characters(of: group).count <= 2 * ReadableSubtitles.lineWidth + 1,
+            end - start <= frames(7000, at: sampleRate)
+        else {
             return false
         }
         let lines = ReadableSubtitles.lines(of: joined(units.map(\.text)), width: ReadableSubtitles.lineWidth)
@@ -172,11 +183,16 @@ private func frames(_ milliseconds: Int, at sampleRate: Int) -> Frames {
     Frames((milliseconds * sampleRate + 999) / 1000)
 }
 
-/// The texts with one space between two, but none between two characters of a script that writes no spaces.
+/// A space goes between two texts, but not between two characters of a script that writes none.
+private func needsSpace(_ last: String, _ next: String) -> Bool {
+    guard let last = last.last, let first = next.first else { return false }
+    return !(last.isUnspaced && first.isUnspaced)
+}
+
 private func joined(_ texts: [String]) -> String {
     var text = ""
     for next in texts {
-        if let last = text.last, let first = next.first, !(last.isUnspaced && first.isUnspaced) { text += " " }
+        if needsSpace(text, next) { text += " " }
         text += next
     }
     return text

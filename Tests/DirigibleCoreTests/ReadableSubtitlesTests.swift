@@ -114,6 +114,18 @@ struct ReadableSubtitlesTests {
         #expect(ReadableSubtitles.lines(of: run + "Swift" + run, width: 32) == [run, "Swift" + run.dropLast(3), "あああ"])
     }
 
+    /// The size of a text with one unit for each character has no spaces, so a subtitle holds 64 characters. A
+    /// longer text is cut at its middle, with only the spaces that it has.
+    @Test func aUnitForEachCharacterFillsTheTwoLines() {
+        func sizes(_ texts: [String]) -> [Int] {
+            Self.join(texts.enumerated().map { ($0 * 50, $0 * 50 + 50, $1) }).subtitles.map(\.text.count)
+        }
+        #expect(sizes(Array(repeating: "あ", count: 64)) == [64])
+        #expect(sizes(Array(repeating: "あ", count: 66)) == [33, 33])
+        #expect(sizes(Array(repeating: "あ", count: 34) + Array(repeating: "ああああ", count: 9)) == [34, 36])
+        #expect(sizes(Array(repeating: "a", count: 20) + Array(repeating: "microbus", count: 4)) == [37, 37])
+    }
+
     /// C7. A paragraph starts after 1.5 s, after a sentence at 600 characters, and after any subtitle at 1,200.
     @Test func theParagraphs() {
         /// The count of paragraphs of a cue with `size` characters that ends in `end`, and a cue `pause` after it.

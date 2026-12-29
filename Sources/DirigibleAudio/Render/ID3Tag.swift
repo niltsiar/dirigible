@@ -62,33 +62,58 @@ func id3Tag(_ episode: Episode, artwork: Data? = nil, chapters: [ID3Chapter] = [
         // Flags 3: the top-level table, in order.
         let head: [UInt8] = Array("toc".utf8) + [0, 3, UInt8(chapters.count)]
         let toc = head + ids.flatMap { $0 }
-        frames.append(frame("CTOC", toc + frame("TIT2", [1] + utf16("Chapters"))))
+        frames.append(ID3Frame(id: "CTOC", body: toc + textFrame("TIT2", "Chapters").bytes(.v3)))
         for (id, chapter) in zip(ids, chapters) {
             // 0xFFFFFFFF byte offsets: a player uses the times.
             let times = bigEndian(UInt32(chapter.start)) + bigEndian(UInt32(chapter.end))
-            var body = id + times + [UInt8](repeating: 0xFF, count: 8) + frame("TIT2", [1] + utf16(chapter.title))
+            var body = id + times + [UInt8](repeating: 0xFF, count: 8) + textFrame("TIT2", chapter.title).bytes(.v3)
             // WXXX: ISO-8859-1, an empty description, then the URL.
-            if let url = chapter.url { body += frame("WXXX", [0, 0] + Array(url.utf8)) }
+            if let url = chapter.url { body += ID3Frame(id: "WXXX", body: [0, 0] + Array(url.utf8)).bytes(.v3) }
             // APIC: ISO-8859-1, the MIME type, picture type 0 (other), an empty description.
             if let image = chapter.image {
-                body += frame("APIC", [0] + Array(image.mime.utf8) + [0, 0, 0] + image.data)
+                body += ID3Frame(id: "APIC", body: [0] + Array(image.mime.utf8) + [0, 0, 0] + image.data).bytes(.v3)
             }
-            frames.append(frame("CHAP", body))
+            frames.append(ID3Frame(id: "CHAP", body: body))
         }
     }
-    let body = frames.flatMap { $0 }
-    return Array("ID3".utf8) + [3, 0, 0] + (try tagHeaderSize(body.count)) + body
+    let body = frames.flatMap { $0.bytes(.v3) }
+    return Array("ID3".utf8) + [ID3Version.v3.rawValue, 0, 0] + (try tagHeaderSize(body.count)) + body
 }
+
+/// The versions that Dirigible reads and writes. Another version has no value here.
+enum ID3Version: UInt8 {
+    case v3 = 3
+    case v4 = 4
+}
+
+/// An ID3v2 frame: its ID, its two flag bytes, and its body, as the file holds them.
+struct ID3Frame: Hashable, Sendable {
+    let id: String
+    var flags: [UInt8] = [0, 0]
+    let body: [UInt8]
+
+    /// The frame in a tag of `version`: only the form of the size differs.
+    func bytes(_ version: ID3Version) -> [UInt8] {
+        let size =
+            switch version {
+            case .v3: bigEndian(UInt32(body.count))
+            case .v4: syncsafe(body.count)
+            }
+        return Array(id.utf8) + size + flags + body
+    }
+}
+
+private func textFrame(_ id: String, _ value: String) -> ID3Frame { ID3Frame(id: id, body: [1] + utf16(value)) }
 
 /// The encoder tag of an MP3 (`TENC`) and of an M4A (`©too`).
 let encoderName = "Dirigible"
 
 /// The frames of a non-empty episode.
-private func episodeFrames(_ episode: Episode, artwork: Data?) -> [[UInt8]] {
+private func episodeFrames(_ episode: Episode, artwork: Data?) -> [ID3Frame] {
     let language = episode.language?.code ?? "XXX"
-    var frames: [[UInt8]] = []
+    var frames: [ID3Frame] = []
     func text(_ id: String, _ value: String?) {
-        if let value { frames.append(frame(id, [1] + utf16(value))) }
+        if let value { frames.append(textFrame(id, value)) }
     }
     text("TIT2", episode.title?.text)
     text("TALB", episode.show?.text)
@@ -105,37 +130,35 @@ private func episodeFrames(_ episode: Episode, artwork: Data?) -> [[UInt8]] {
     text("TCON", "Podcast")
     text("TLAN", episode.language?.code)
     text("TCOP", episode.copyright?.text)
-    if episode.explicit { frames.append(frame("TXXX", [1] + utf16("ITUNESADVISORY") + [0, 0] + utf16("1"))) }
+    if episode.explicit {
+        frames.append(ID3Frame(id: "TXXX", body: [1] + utf16("ITUNESADVISORY") + [0, 0] + utf16("1")))
+    }
     if let summary = episode.summary {
-        frames.append(frame("COMM", [1] + Array(language.utf8) + utf16("") + [0, 0] + utf16(summary.text)))
+        frames.append(
+            ID3Frame(id: "COMM", body: [1] + Array(language.utf8) + utf16("") + [0, 0] + utf16(summary.text)))
     }
     text("TDES", episode.notes?.text)
     if let url = episode.episodeURL {
-        frames.append(frame("WOAF", Array(url.text.utf8)))
-        frames.append(frame("WXXX", [0, 0] + Array(url.text.utf8)))
+        frames.append(ID3Frame(id: "WOAF", body: Array(url.text.utf8)))
+        frames.append(ID3Frame(id: "WXXX", body: [0, 0] + Array(url.text.utf8)))
     }
     // WFED as a URL frame: AVFoundation reads a text frame with its encoding byte as an empty URL.
     // Only the presence of PCST counts (LAME id3tag.c).
-    if let url = episode.feedURL { frames.append(frame("WFED", Array(url.text.utf8))) }
-    frames.append(frame("PCST", [0, 0, 0, 1]))
+    if let url = episode.feedURL { frames.append(ID3Frame(id: "WFED", body: Array(url.text.utf8))) }
+    frames.append(ID3Frame(id: "PCST", body: [0, 0, 0, 1]))
     text("TGID", episode.guid?.text)
     if let artwork, let name = episode.artwork {
         // ISO-8859-1, the MIME type, picture type 3 (front cover), and an empty description.
         let mime = name.isPNG ? "image/png" : "image/jpeg"
-        frames.append(frame("APIC", [0] + Array(mime.utf8) + [0, 3, 0] + artwork))
+        frames.append(ID3Frame(id: "APIC", body: [0] + Array(mime.utf8) + [0, 3, 0] + artwork))
     }
     return frames
-}
-
-/// A v2.3 frame: the ID, a plain big-endian size, no flags, and the body.
-private func frame(_ id: String, _ body: [UInt8]) -> [UInt8] {
-    Array(id.utf8) + bigEndian(UInt32(body.count)) + [0, 0] + body
 }
 
 /// The 4 bytes of `value`, the most significant byte first.
 func bigEndian(_ value: UInt32) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } }
 
-/// The tag size of the header: 7 bits in each byte.
+/// The size of a tag, and of a v2.4 frame: 7 bits in each byte.
 private func syncsafe(_ size: Int) -> [UInt8] {
     [21, 14, 7, 0].map { UInt8((size >> $0) & 0x7F) }
 }

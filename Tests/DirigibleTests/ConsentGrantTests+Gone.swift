@@ -167,13 +167,16 @@ extension ConsentTests {
         gate.open()
 
         let value = await answer.value
-        guard case .started(let take, _, _, _, let note) = value else {
+        guard case .started(let take, _, _, _, _) = value else {
             Issue.record("no take: \(value)")
             return
         }
         #expect(studio.transport == .recording(take: take) && model.agentRecord.take?.take == take, "the take stopped")
         #expect(model.agentRecord.grant == nil, "a grant is older than its end")
-        #expect(note?.secondsLeft == (starter == .grant ? 0 : nil) && isGrantTake(value) == (starter == .grant))
+        #expect(isGrantTake(value) == (starter == .grant))
+        let text = try replyText(value, isError: false)
+        #expect(text.contains("the window grant ended during the start") == (starter == .grant), "\(text)")
+        #expect(!text.contains("covers this connection"), "\(text)")
         await model.stop()
         other.episodeDraft = nil
         await model.close()

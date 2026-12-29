@@ -64,21 +64,26 @@ extension EditRules {
 }
 
 /// The window grant after a take start (decision 0050): its end on the wall clock, the take
-/// length that it has left, and true when the take started with no sheet.
+/// length that it has left, and true when the take started with no sheet. `end` is nil for a grant that
+/// ended during the start.
 package struct GrantNote: Equatable, Sendable {
-    package let end: Date
+    /// Seconds since the reference date. With a `Date?` here, the async call that returns the answer aborts
+    /// (Swift 6.2.4, debug build).
+    private let end: TimeInterval?
     package let secondsLeft: Double
     package let noSheet: Bool
 
-    package init(end: Date, secondsLeft: Double, noSheet: Bool) {
-        (self.end, self.secondsLeft, self.noSheet) = (end, secondsLeft, noSheet)
+    package init(end: Date?, secondsLeft: Double, noSheet: Bool) {
+        (self.end, self.secondsLeft, self.noSheet) = (end?.timeIntervalSinceReferenceDate, secondsLeft, noSheet)
     }
 
     /// The text of the grant in a reply. The time is HH:MM in the time zone of the Mac.
     var text: String {
+        guard let end else { return "the window grant ended during the start, so the next take needs a Record click." }
         let format = DateFormatter()
         (format.locale, format.dateFormat) = (Locale(identifier: "en_US_POSIX"), "HH:mm")
-        return "a window grant of the user covers this connection until \(format.string(from: end)), the window "
+        let time = format.string(from: Date(timeIntervalSinceReferenceDate: end))
+        return "a window grant of the user covers this connection until \(time), the window "
             + "close, or a new connection, with \(Int(secondsLeft / 60)) min of takes left. A cancel of a call or a "
             + "new agent session makes a new connection."
     }
@@ -138,7 +143,7 @@ package enum RecordAnswer: Equatable, Sendable {
             text =
                 "The request ended during the start of take \(take), so Dirigible stopped the take. The session keeps "
                 + "what it recorded."
-        case .closed: text = "A close of the window of \(package) or a Quit ended the request before the take started."
+        case .closed: text = "A close of the window of \(package) ended the request before the take started."
         case .minimized: text = "The window of \(package) is minimized. Ask the user to show it, then try again."
         case .busy(let busy): text = busy.message(package: package)
         // The app asked for the access, so the CLI text that names the terminal is wrong here.

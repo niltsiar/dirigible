@@ -158,13 +158,12 @@ extension SessionWindow {
             return .endedTake(take: take)
         }
         var grant: GrantNote?
-        if case .started = start {
+        if case .started(let take) = start {
             agentRecord.grant?.secondsLeft -= consent.seconds
             let left = agentRecord.grant
-            // A grant that ended during the start covers no later take.
-            grant = GrantNote(end: left?.wallEnd ?? .now, secondsLeft: left?.secondsLeft ?? 0, noSheet: true)
+            grant = GrantNote(end: left?.wallEnd, secondsLeft: left?.secondsLeft ?? 0, noSheet: true)
+            agentTakeStarted(consent, take: take)
         }
-        if case .started(let take) = start { agentTakeStarted(consent, take: take) }
         if start.isBusy { beep() }
         return endConsent(consent, answer(start, consent, grant: grant))
     }

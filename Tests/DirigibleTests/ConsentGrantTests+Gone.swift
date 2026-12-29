@@ -37,7 +37,8 @@ extension ConsentTests {
         gate.open()
 
         let value = await answer.value
-        #expect(value == (hold == .prompt ? .ended : .endedTake(take: 2)), "\(value)")
+        let ended: RecordAnswer = hold == .prompt ? .ended : .endedTake(take: 2)
+        #expect(value == ended, "\(value)")
         #expect(studio.transport == .idle && studio.pendingTake == nil, "the take of an ended call records")
         #expect(notices.posts.isEmpty && model.agentRecord.take == nil && model.consent == nil)
         #expect(model.agentRecord.grant?.secondsLeft == (switchOff ? nil : 7200), "the grant lost time")

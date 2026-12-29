@@ -223,7 +223,7 @@ struct StudioExportYieldTests {
     @Test(arguments: [false, true]) func theFirstStopIsTheCause(other: Bool) async throws {
         let gate = Gate()
         defer { gate.open() }
-        let (studioB, _, export) = try await exportB(gate)
+        let (studioB, b, export) = try await exportB(gate)
         let a = try await ExportStudioFixture.make()
         let taking = other ? try await a.open() : studioB
         if other { taking.otherStudios = { [studioB] } }
@@ -236,6 +236,7 @@ struct StudioExportYieldTests {
         #expect(studioB.exportStop == .user, "the reply blames the take")
         try await start.value
         try await taking.stopRecording()
+        withExtendedLifetime((a, b)) {}
     }
 
     /// The free space is low while B has a temporary file next to its target. A take in A starts

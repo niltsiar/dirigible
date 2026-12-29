@@ -20,7 +20,6 @@ More skills come from `mattpocock/skills` (https://github.com/mattpocock/skills,
 | Skill | Source path | Copyright |
 |---|---|---|
 | `diagnosing-bugs` | `skills/engineering/diagnosing-bugs` | Matt Pocock |
-| `domain-modeling` | `skills/engineering/domain-modeling` | Matt Pocock |
 | `pr` | `skills/in-progress/pr` (see `pr/CREDITS.md`) | Matt Pocock |
 | `research` | `skills/engineering/research` | Matt Pocock |
 | `writing-for-agents` | `skills/productivity/writing-for-agents` | Matt Pocock |

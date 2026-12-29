@@ -50,17 +50,18 @@ enum TranscribeNotice: Equatable {
 
 /// The tracks that got no words from a job. It has at least one track.
 struct TranscribeResult: Hashable {
-    /// The names of the tracks in whose audio the engine found no words.
+    /// The names of the tracks in whose audio the engine found no words, or that lost their clips during the job.
     let noWords: [String]
     /// The names of the tracks that the job passed over, because their audio has words of another transcript.
     let skipped: [String]
     /// False for a job on one track: its text names no track.
     let isList: Bool
 
-    /// Nil when each track of `request` got words. A track that has no clip at its turn gets no line.
+    /// Nil when each track of `request` got words or is gone.
     init?(_ outcome: TranscribeOutcome, of request: TranscribeRequest) {
         isList = request.tracks.count > 1 || !request.noWords.isEmpty
-        let without = Set(outcome.done.filter { $0.id == nil }.map(\.track))
+        let empty = outcome.skipped.filter { $0.reason == .noClip }.map(\.track)
+        let without = Set(outcome.done.filter { $0.id == nil }.map(\.track) + empty)
         let passed = Set(outcome.skipped.filter { $0.reason == .hasWords }.map(\.track))
         noWords = request.noWords + request.tracks.filter { without.contains($0.id) }.map(\.name)
         skipped = request.tracks.filter { passed.contains($0.id) }.map(\.name)

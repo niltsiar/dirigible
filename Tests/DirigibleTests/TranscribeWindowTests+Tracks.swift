@@ -120,6 +120,28 @@ import os
             await model.close()
         }
 
+        /// C6: during track 1, track 2 loses its clips, as after Split Stereo to Mono, and track 3 goes.
+        @Test func theBannerNamesATrackThatLostItsClips() async throws {
+            let (hold, calls) = (Gate(), EngineCalls(initialState: []))
+            defer { hold.open() }
+            let (model, studio) = try await open(Self.engine(calls: calls, hold: hold), change: Self.threeTracks)
+            model.start(Self.request(["t1", "t2", "t3"]))
+            await until("the engine holds in track 1") { hold.isHeld }
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                try session.removeClips(["c2"])
+                try session.removeTrack("t3")
+            }
+            hold.open()
+            await jobEnds(model)
+
+            guard case .result(let result, _, _)? = model.transcribe.notice else {
+                Issue.record("notice \(String(describing: model.transcribe.notice))")
+                return
+            }
+            #expect(result.noWords == ["T2"] && result.skipped.isEmpty)
+            await model.close()
+        }
+
         /// C15: the model file changes before track 2. The picked file runs track 2 only, whose audio has the
         /// words of track 1.
         @Test(.tags(.goodTest)) func chooseFileRunsTheTracksThatAreNotDone() async throws {

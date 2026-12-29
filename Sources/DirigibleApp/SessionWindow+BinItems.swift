@@ -80,9 +80,10 @@ extension SessionWindow {
 
     /// Opens the name field of a bin, an item, a store group, or a favorite. An open field commits
     /// first. A take or a run, or a target that the session or the store as last read does not have,
-    /// does nothing.
+    /// does nothing. A bin or an item of an archived session unarchives first.
     func beginBinRename(_ target: BinRename) {
-        guard canEdit, let bins = studio?.session.bins else { return }
+        guard canEdit, let studio else { return }
+        let bins = studio.session.bins
         let favorites = app?.favorites.bins ?? []
         let known =
             switch target {
@@ -92,6 +93,11 @@ extension SessionWindow {
             case .favorite(let id): favorites.contains { $0.items.contains { $0.id == id } }
             }
         guard known else { return }
+        switch target {
+        case .bin, .item:
+            if studio.isArchived { return unarchiveFirst { [weak self] in self?.beginBinRename(target) } }
+        case .favoriteBin, .favorite: break
+        }
         finishBinRename(save: true)
         leadingPane.binRename = target
         leadingPane.binsTable?.source?.openField()

@@ -73,6 +73,8 @@ extension SessionWindow {
 
     var canRetry: Bool { idleStudio?.pendingTake != nil }
     var canEdit: Bool { idleStudio != nil }
+    /// True when a field can take a text: an archived session refuses each edit (decision 0072).
+    var canType: Bool { canEdit && studio?.isArchived == false }
     var canUndo: Bool { idleStudio?.canUndo == true }
     var canRedo: Bool { idleStudio?.canRedo == true }
 
@@ -212,6 +214,16 @@ extension SessionWindow {
         edit(ripple: false) { s throws(SessionError) in
             try s.addTrack(name: L10n.trackDefaultName.format(s.tracks.count + 1), layout: .mono)
         }
+    }
+
+    /// Starts the rename of `track`: its name field takes the text focus. During a take the name
+    /// is read-only, so it beeps. An archived session unarchives first.
+    func startRename(_ track: TrackID) {
+        guard canEdit, let studio else { return beep() }
+        guard let row = studio.session.tracks.firstIndex(where: { $0.id == track }) else { return }
+        if studio.isArchived { return unarchiveFirst { [weak self] in self?.startRename(track) } }
+        renamingTrack = track
+        timelineView?.headers.host.focusName(row: row)
     }
 
     /// Saves the typed name of the track. The draft goes also when the rename is refused, so

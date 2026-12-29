@@ -59,7 +59,9 @@ struct EpisodeInspector: View {
                 ArtworkWell(
                     url: episode.artwork.map { studio.url.appending(path: $0.path) }, identifier: "episode.artwork",
                     label: .episodeArtwork, noneLabel: .episodeArtworkNone, set: model.setArtwork,
-                    choose: model.chooseArtwork, remove: model.removeArtwork)
+                    choose: model.chooseArtwork, remove: model.removeArtwork
+                )
+                .disabled(!model.canType)
                 header(.episodeDetails)
                 Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 6) {
                     row(.title, .episodeTitle, episode)
@@ -78,6 +80,7 @@ struct EpisodeInspector: View {
                             L10n.episodeExplicit.key,
                             isOn: Binding(get: { episode.explicit }, set: { model.setExplicit($0) })
                         )
+                        .disabled(!model.canType)
                         .accessibilityIdentifier("episode.explicit")
                     }
                 }
@@ -168,11 +171,16 @@ struct EpisodeInspector: View {
         }
     }
 
-    private func field(
+    @ViewBuilder private func field(
         _ name: EpisodeField, label: L10n, _ episode: Episode, prompt: L10n? = nil, axis: Axis = .horizontal
     ) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            TextField(text: text(name, episode), prompt: prompt.map { Text($0.key) }, axis: axis) { Text(label.key) }
+        if studio.isArchived {
+            archivedText(name, label, episode)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                TextField(text: text(name, episode), prompt: prompt.map { Text($0.key) }, axis: axis) {
+                    Text(label.key)
+                }
                 .labelsHidden()
                 .focused($focus, equals: name)
                 .onAppear { giveFocus() }
@@ -185,8 +193,13 @@ struct EpisodeInspector: View {
                 }
                 .accessibilityIdentifier("episode.\(name)")
                 .frame(maxWidth: .infinity)
-            refusalText(name)
+                refusalText(name)
+            }
         }
+    }
+
+    private func archivedText(_ name: EpisodeField, _ label: L10n, _ episode: Episode) -> some View {
+        ArchivedText(text: episode.text(of: name), label: label, identifier: "episode.\(name)")
     }
 
     /// The rule of the field after a refused commit (code gate 1 item 2). Library code has no UI
@@ -213,18 +226,24 @@ struct EpisodeInspector: View {
     }
 
     private func notesEditor(_ episode: Episode) -> some View {
-        TextEditor(text: text(.notes, episode))
-            .font(.system(size: 11))
-            .frame(height: notesExpanded ? 320 : 96)
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
-            .focused($focus, equals: .notes)
-            .onKeyPress(.return, phases: .down) { press in
-                guard press.modifiers.contains(.command) else { return .ignored }
-                if !model.holdsRefusedEpisode() { model.focusLanes() }
-                return .handled
+        Group {
+            if studio.isArchived {
+                ScrollView { archivedText(.notes, .episodeNotes, episode).padding(.horizontal, 5) }
+            } else {
+                TextEditor(text: text(.notes, episode))
+                    .font(.system(size: 11))
+                    .focused($focus, equals: .notes)
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.command) else { return .ignored }
+                        if !model.holdsRefusedEpisode() { model.focusLanes() }
+                        return .handled
+                    }
+                    .accessibilityLabel(Text(L10n.episodeNotes.key))
+                    .accessibilityIdentifier("episode.notes")
             }
-            .accessibilityLabel(Text(L10n.episodeNotes.key))
-            .accessibilityIdentifier("episode.notes")
+        }
+        .frame(height: notesExpanded ? 320 : 96)
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
     }
 
     private func text(_ name: EpisodeField, _ episode: Episode) -> Binding<String> {
@@ -352,23 +371,4 @@ extension SessionWindow {
         episode.artwork = nil
         edit(ripple: false) { s in s.setEpisode(episode) }
     }
-}
-
-/// The take sync lines of the Episode inspector (decision 0061), as `dirigible info` gives them:
-/// one line for each take with audio, in take order, then one line for each anchor read fault.
-/// `text` gives the value of a key.
-func takeSyncLines(
-    _ sync: [Int: TakeSync], faults: [FinalizeError], sampleRate: Int, locale: Locale = .current,
-    text: (L10n) -> String = { $0.text }
-) -> [String] {
-    let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(3)).grouping(.never)
-        .sign(strategy: .always()).rounded(rule: .toNearestOrAwayFromZero).locale(locale)
-    return sync.sorted { $0.key < $1.key }.map { take, state in
-        switch state {
-        case .inSync(let offset):
-            String(format: text(.episodeTakeSyncIn), take, (Double(offset) / Double(sampleRate)).formatted(style))
-        case .broken(let from, _):
-            String(format: text(.episodeTakeSyncBroken), take, takeSyncClock(from, rate: sampleRate))
-        }
-    } + faults.map { String(format: text(.episodeTakeSyncFault), $0.fault.file) }
 }

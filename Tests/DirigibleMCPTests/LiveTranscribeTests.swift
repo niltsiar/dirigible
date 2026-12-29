@@ -94,5 +94,28 @@ import os
             #expect(outcome == .reply(.result(text: text, isError: false)), "\(outcome)")
             await studio.settle()
         }
+
+        /// C10: a call with no `model`.
+        @Test func theDefaultModelFollowsTheLanguage() async throws {
+            let studio = try await open([], language: OSAllocatedUnfairLock(initialState: nil))
+            let small = studio.environment.modelStore.folder.appending(path: WhisperModel.smallQ51.fileName)
+            FileManager.default.createFile(atPath: small.path, contents: Data([1]))
+            let models = OSAllocatedUnfairLock(initialState: [CheckedModel.Source]())
+            studio.environment.transcribe = { model, _, count, _, _, _, _ throws(TranscribeError) in
+                models.withLock { $0.append(model.source) }
+                return Transcription(pieces: Array(repeating: [], count: count), language: "es")
+            }
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+
+            for language in ["es", "en", nil] {
+                var arguments: [String: any Sendable] = ["package": package.path, "track": "t1"]
+                if let language { arguments["language"] = language }
+                let outcome = await send(folder.socket, "transcribe", arguments)
+                #expect(outcome == .reply(.result(text: "Imported 0 words.", isError: false)), "\(outcome)")
+            }
+            #expect(models.withLock { $0 } == [.catalog(.smallQ51), .catalog(.base), .catalog(.base)])
+            await studio.settle()
+        }
     }
 #endif

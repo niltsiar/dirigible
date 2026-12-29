@@ -8,6 +8,13 @@ public enum WhisperModel: String, CaseIterable, Sendable {
     case largeV3TurboQ50 = "large-v3-turbo-q5_0"
     case tinyQ51 = "tiny-q5_1"
 
+    /// The model of a job with no choice of the user and no model memory of the sheet. Spanish gets
+    /// `smallQ51`: in the C27 probe it made fewer errors than `base`, at 0.7 times the clip length on an
+    /// Intel Mac.
+    public static func standard(for language: WhisperLanguage) -> WhisperModel {
+        language == .code("es") ? .smallQ51 : .base
+    }
+
     public var fileName: String { "ggml-\(rawValue).bin" }
 
     public var byteCount: Int {

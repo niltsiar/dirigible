@@ -5,8 +5,9 @@ import Foundation
 /// Why a transcription on the files changes nothing.
 package enum TranscribeFailure: Error {
     case session(SessionError)
-    /// The model folder has no file of the model: its path.
-    case noModel(String)
+    /// No file at the path of the model. `option` is the option that gives another catalog model, or nil
+    /// for a model file of the user.
+    case noModel(String, option: String?)
     /// The model file does not have the byte count and the SHA-256 of the catalog: its path.
     case checksum(String)
     case engine(TranscribeError)
@@ -15,7 +16,9 @@ package enum TranscribeFailure: Error {
     package var message: String {
         switch self {
         case .session(let error): error.message
-        case .noModel(let path): "no whisper model at \(path)"
+        case .noModel(let path, let option):
+            "no whisper model at \(path)"
+                + (option.map { ". Put the file there, or give \($0) with another model." } ?? "")
         case .checksum(let path): "the whisper model at \(path) does not match its checksum"
         case .engine(let error): error.message
         case .cancelled: "the transcription was cancelled."
@@ -33,8 +36,9 @@ package struct TranscribeWork: Sendable {
     let model: WhisperModelChoice
     /// The transcript name. Nil is the track name.
     let name: String?
+    let spelling: OptionSpelling
 
-    /// No `model` and no `modelFile` is the model base. The error text: an unknown language, an
+    /// No `model` and no `modelFile` is `WhisperModel.standard(for:)`. The error text: an unknown language, an
     /// unknown model name, or both a model and a model file, named as `spelling` spells them.
     package init(
         track: String, language: String, model: String?, modelFile: String?, name: String?,
@@ -47,12 +51,13 @@ package struct TranscribeWork: Sendable {
         switch (model, modelFile) {
         case (.some, .some): throw ToolError("Give \(spelling("model")) or \(spelling("model_file")), not both.")
         case (nil, let file?): choice = .file(URL(filePath: file), passed: nil)
-        case (let given, nil):
-            let entry = given ?? WhisperModel.base.rawValue
-            guard let catalog = WhisperModel(rawValue: entry) else { throw ToolError("unknown model \(entry)") }
+        case (let given?, nil):
+            guard let catalog = WhisperModel(rawValue: given) else { throw ToolError("unknown model \(given)") }
             choice = .catalog(catalog)
+        case (nil, nil): choice = .catalog(.standard(for: parsed))
         }
         (self.track, self.language, self.model, self.name) = (TrackID(track), parsed, choice, name)
+        self.spelling = spelling
     }
 
     /// The lines of a transcription, as `importLines` gives them for an import, then the SHA-256 of
@@ -102,7 +107,9 @@ package struct TranscribeWork: Sendable {
         switch model {
         case .catalog(let entry):
             let file = WhisperModelStore.folder().appending(path: entry.fileName)
-            guard FileManager.default.fileExists(atPath: file.path) else { throw .noModel(file.path) }
+            guard FileManager.default.fileExists(atPath: file.path) else {
+                throw .noModel(file.path, option: spelling("model"))
+            }
             guard let track = session.track(track) else { throw .session(.unknownTrack(track)) }
             guard let checked = entry.checked(at: file) else { throw .checksum(file.path) }
             return (track, checked)
@@ -112,7 +119,7 @@ package struct TranscribeWork: Sendable {
                 return (track, try ModelFileCheck.run(url, passed: passed, stop: isCancelled))
             } catch {
                 switch error {
-                case .unreadable(errno: ENOENT): throw .noModel(url.path)
+                case .unreadable(errno: ENOENT): throw .noModel(url.path, option: nil)
                 case .stopped: throw .cancelled
                 default: throw .engine(.modelFile(error))
                 }

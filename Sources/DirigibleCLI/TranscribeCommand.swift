@@ -29,8 +29,9 @@ struct TranscribeCommand: ParsableCommand {
     @Option(help: "auto, or a whisper language code, for example es.") var language = "auto"
     @Option(
         help: ArgumentHelp(
-            "The model: base (the default), small-q5_1 (more accurate and slower), or large-v3-turbo-q5_0 (most "
-                + "accurate and slowest).")
+            "The model: base, small-q5_1 (more accurate and slower), or large-v3-turbo-q5_0 (most accurate and "
+                + "slowest). The default is small-q5_1 for the language es, and base for each other language and "
+                + "for auto.")
     )
     var model: String?
     @Option(help: ArgumentHelp("A ggml whisper model file, in place of --model.", valueName: "path"))

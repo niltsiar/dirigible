@@ -19,8 +19,8 @@ struct TranscribeCommandTests {
         return package
     }
 
-    /// Runs `dirigible transcribe PKG <arguments>` with `models` as the model folder. Each argument
-    /// is one shell word with no quote.
+    /// Runs `dirigible transcribe PKG <arguments>` with `models` as the model folder. The arguments
+    /// are shell words with no quote.
     static func transcribe(
         _ package: TemporaryPackage, models: URL, _ arguments: String...
     ) async throws -> CLIResult {
@@ -57,6 +57,20 @@ struct TranscribeCommandTests {
         #expect(result.status == 1 && result.stdout.isEmpty, "\(result)")
         #expect(result.stderr.hasPrefix("Error: ") && result.stderr.contains("t9"), "\(result)")
         #expect(try package.xml() == before)
+    }
+
+    /// C10: the refusal of an empty model folder names the file of the default model and the option.
+    @Test(arguments: [
+        ("--language es", "ggml-small-q5_1.bin"), ("--language en", "ggml-base.bin"), ("", "ggml-base.bin"),
+        ("--language es --model base", "ggml-base.bin"),
+    ])
+    func theDefaultModelFollowsTheLanguage(options: String, file: String) async throws {
+        let package = try Self.package()
+        let result = try await Self.transcribe(package, models: package.folder, "--track t1", options)
+        let path = package.folder.appending(path: file).path
+        let expected =
+            "Error: no whisper model at \(path). Put the file there, or give --model with another model.\n"
+        #expect(result == CLIResult(status: 1, stdout: "", stderr: expected), "\(result)")
     }
 
     /// The folder of `scripts/fetch-whisper-test-model.sh`: the models and the VAD model.

@@ -43,8 +43,8 @@ struct TranscribeDraft: Equatable {
     var beforeChoice: ModelEntry?
 
     /// Nil with no track. `selected` is the first track when it is nil or not in `tracks`. The
-    /// model is `remembered`, the model of the last job for `language` (U21), else the model of
-    /// `languageModel(_:)`.
+    /// model is `remembered`, the model of the last job for `language` (U21), else
+    /// `WhisperModel.standard(for:)`.
     init?(
         tracks: [Choice], selected: TrackID?, onDisk: Set<WhisperModel>, language: WhisperLanguage,
         kept: KeptModelFile? = nil, remembered: ModelEntry? = nil
@@ -54,23 +54,16 @@ struct TranscribeDraft: Equatable {
         self.onDisk = onDisk
         self.language = language
         self.kept = kept
-        model = .catalog(Self.languageModel(language))
+        model = .catalog(.standard(for: language))
         track = tracks.contains { $0.id == selected } ? selected ?? first.id : first.id
         select(Self.firstModel(for: language, kept: kept, remembered: remembered))
     }
 
-    /// The model that a sheet with `language` starts on (C19): `remembered`, else the model of the
-    /// language. A remembered file needs a kept file.
+    /// The model that a sheet with `language` starts on (C19): `remembered`, else the standard model of
+    /// the language. A remembered file needs a kept file.
     static func firstModel(for language: WhisperLanguage, kept: KeptModelFile?, remembered: ModelEntry?) -> ModelEntry {
         if let remembered, remembered != .file || kept != nil { return remembered }
-        return .catalog(languageModel(language))
-    }
-
-    /// The model of a language choice with no job yet. Spanish starts at More Accurate: in the C27
-    /// probe it made fewer errors than Standard, at 0.7 times the clip length on an Intel Mac.
-    /// Other languages start at Standard.
-    static func languageModel(_ language: WhisperLanguage) -> WhisperModel {
-        language == .code("es") ? .smallQ51 : .base
+        return .catalog(.standard(for: language))
     }
 
     var words: Int { tracks.first { $0.id == track }?.words ?? 0 }
@@ -124,7 +117,7 @@ struct TranscribeDraft: Equatable {
     /// The kept file is missing at the sheet open: a selection of it gives the language rule.
     mutating func keptFileIsMissing() {
         keptMissing = true
-        if model == .file { select(.catalog(Self.languageModel(languageBeforeFile ?? language))) }
+        if model == .file { select(.catalog(.standard(for: choice))) }
     }
 
     /// The entries of the Model pop-up, nil for a divider (U16): the catalog models, the kept

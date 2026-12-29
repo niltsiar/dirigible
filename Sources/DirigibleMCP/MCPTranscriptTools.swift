@@ -35,8 +35,9 @@ private let language = Param.defaulted(
     .string, "auto")
 private let model = Param<String?>.optional(
     "model",
-    "The model name: base (the default), small-q5_1 (more accurate and slower), or large-v3-turbo-q5_0 (most "
-        + "accurate and slowest).", .string)
+    "The model name: base, small-q5_1 (more accurate and slower), or large-v3-turbo-q5_0 (most accurate and "
+        + "slowest). The default is small-q5_1 for the language es, and base for each other language and for auto.",
+    .string)
 private let modelFile = Param<String?>.optional(
     "model_file",
     "The absolute path of a ggml whisper model file, in place of model. Dirigible checks it in a helper process "

@@ -208,7 +208,7 @@ if [[ -n "$wt" ]]; then
     fi
 fi
 
-echo "free before: $(free_kib "$run") KiB"
+echo "free before: $(free_kib "$main") KiB"
 if [[ -n "$wt" ]]; then
     if [[ -d "$scratch" ]]; then
         while IFS= read -r -d '' file; do
@@ -373,4 +373,4 @@ echo "moved: $moved_n items, $moved_kb KiB"
 echo "deleted: $del_n items, $del_kb KiB"
 sweep_trash || echo "teardown-run: the trash sweep failed; the next teardown runs it again" >&2
 "$(dirname "$0")/old-runs.sh" || echo "teardown-run: old-runs.sh failed; the next teardown runs it again" >&2
-echo "free after: $(free_kib "$run") KiB"
+echo "free after: $(free_kib "$main") KiB" # old-runs.sh can move $run

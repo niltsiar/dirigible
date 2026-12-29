@@ -493,6 +493,11 @@ td "$run"
 td_swept 'the sweep'
 [[ ! -e "$t/main/.scratchpads/runs/q" && -f "$trash_root/$today/q/run.md" && -f "$run/run.md" ]] || fail "teardown, the old run: $(cat "$t/out")"
 grep -qF "old run: q -> trash/$today/q" "$t/out" || fail "teardown, the old run: no line: $(cat "$t/out")"
+# The last step can move the run of the teardown itself.
+td_sweep_setup own-run
+cp "$t/main/.scratchpads/runs/q/decisions.tsv" "$run"
+td "$run"
+[[ $code -eq 0 && ! -e "$run" ]] && grep -qE '^free after: [0-9]+ KiB$' "$t/out" || fail "teardown, a run that goes itself: exit $code: $(cat "$t/out")"
 # A sweep that fails, then an old-runs.sh that fails.
 td_sweep_setup sweep-fails
 chflags uchg "$trash_root/$(ago 15)/r/f"

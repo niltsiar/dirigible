@@ -798,6 +798,7 @@
 "subtitle.record.time" = "%@ resterend";
 "subtitle.pre.roll" = "Pre-roll";
 "banner.low.record.time.left" = "Er is minder dan %@ opnametijd over op deze schijf. Maak schijfruimte vrij voordat je opneemt.";
+"banner.saves.nothing" = "Er wordt niets bewaard. Sluit de schijf van de sessie aan of druk op Stop.";
 "banner.use.headphones" = "Gebruik een koptelefoon, zodat de stem van de gast niet in je microfoon komt.";
 "banner.monitor.headphones" = "Gebruik een koptelefoon om de monitor te horen.";
 "banner.export.report" = "%1$@ geëxporteerd met %2$.1f LUFS.";

@@ -798,6 +798,7 @@
 "subtitle.record.time" = "%@ restantes";
 "subtitle.pre.roll" = "Pré-roll";
 "banner.low.record.time.left" = "Il reste moins de %@ d’enregistrement sur ce disque. Libérez de l’espace disque avant d’enregistrer.";
+"banner.saves.nothing" = "Rien n\U2019est enregistré. Connectez le disque de la session ou cliquez sur Arrêter.";
 "banner.use.headphones" = "Utilisez un casque pour que la voix de l\U2019invité n\U2019entre pas dans votre micro.";
 "banner.monitor.headphones" = "Utilisez un casque pour entendre le monitoring.";
 "banner.export.report" = "%1$@ exporté à %2$.1f LUFS.";

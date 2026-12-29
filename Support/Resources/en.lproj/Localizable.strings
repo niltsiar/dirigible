@@ -798,6 +798,7 @@
 "subtitle.record.time" = "%@ left";
 "subtitle.pre.roll" = "Pre-roll";
 "banner.low.record.time.left" = "Less than %@ of record time left on this disk. Free up disk space before you record.";
+"banner.saves.nothing" = "Nothing is being saved. Connect the session disk or press Stop.";
 "banner.use.headphones" = "Use headphones to keep the guest's voice out of your microphone.";
 "banner.monitor.headphones" = "Use headphones to hear the monitor.";
 "banner.export.report" = "Exported %1$@ at %2$.1f LUFS.";

@@ -6,15 +6,18 @@ extension Studio {
     /// Each check interval: stops the take when the free space is less than the WAV bytes of the take
     /// plus 1 GB. Before the stop, it ends the jobs of the other studios on that volume
     /// (`endOtherExports`) and checks again. A volume that gives no answer, as a pulled disk, stops
-    /// nothing: it only clears `recordTimeLeft` until the next answer. It also sets `recordTimeLeft` of
-    /// the `channels` of the take for the window subtitle, and writes `disk threshold` once at each fall
-    /// of the free space under a `diskThresholds` value.
+    /// nothing: it only clears `recordTimeLeft` until the next answer, and sets `savesNothing` at the
+    /// second check in a row that finds `recordsNothing`. It also sets `recordTimeLeft` of the `channels`
+    /// of the take for the window subtitle, and writes `disk threshold` once at each fall of the free
+    /// space under a `diskThresholds` value.
     func watchDisk(channels: Int) -> Task<Void, Never> {
         let (lock, environment, writers) = (lock, environment, Array(writers.values))
         let rate = session.sampleRate
         return Task { [weak self] in
             // The thresholds that the free space of the last check was under.
             var under = 0
+            // The checks in a row with no file. One alone can fall in a renewal of the lock.
+            var unsaved = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: environment.diskCheckInterval)
                 var wav: Int64 = 0
@@ -22,6 +25,9 @@ extension Studio {
                 let answer = await freeBytes(of: lock, environment)
                 // The stop cancels on the main actor, so a tick after it sets nothing.
                 guard !Task.isCancelled else { return }
+                // An answer alone opens no file, so it does not end the state.
+                unsaved = self?.recordsNothing == true && (answer == nil || unsaved > 1) ? unsaved + 1 : 0
+                self?.savesNothing = unsaved > 1
                 guard let free = answer else {
                     self?.recordTimeLeft = nil
                     continue
@@ -46,6 +52,14 @@ extension Studio {
                 return
             }
         }
+    }
+
+    /// No file gets the audio of the take: a track has a write error, each other track records no more,
+    /// and the second copy of each track is stopped.
+    private var recordsNothing: Bool {
+        let ended: Set<LiveTrack.State> = [.writeFailed, .deviceLost, .notStarted]
+        let copies = secondCopyTakes[generation].map { armed.count - $0.arms.stopped } ?? 0
+        return copies == 0 && liveStates.values.contains(.writeFailed) && liveStates.values.allSatisfy(ended.contains)
     }
 
     /// The WAV bytes that the finalize of the pending take needs (`wavBytes(of:in:sampleRate:)`) and

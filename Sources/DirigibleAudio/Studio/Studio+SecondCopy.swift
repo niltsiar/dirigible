@@ -66,12 +66,18 @@ struct SecondCopyArms: Sendable {
         return before != state
     }
 
-    /// A stopped arm shows over a recording one; between stopped arms, the lowest rank shows.
-    var shown: SecondCopyState {
-        let causes = states.values.flatMap(\.values).compactMap { state -> SecondCopyCause? in
+    private var causes: [SecondCopyCause] {
+        states.values.flatMap(\.values).compactMap { state in
             if case .stopped(let cause) = state { cause } else { nil }
         }
-        return causes.min { $0.rank < $1.rank }.map(SecondCopyState.stopped) ?? .recording
+    }
+
+    /// The number of the arms that are stopped now.
+    var stopped: Int { causes.count }
+
+    /// A stopped arm shows over a recording one; between stopped arms, the lowest rank shows.
+    var shown: SecondCopyState {
+        causes.min { $0.rank < $1.rank }.map(SecondCopyState.stopped) ?? .recording
     }
 
     /// The kept cause, else `unfinished` while fewer than `writers` copy writers sent `finished`,

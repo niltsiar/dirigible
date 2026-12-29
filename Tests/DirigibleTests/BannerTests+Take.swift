@@ -10,6 +10,26 @@ import os
 
 /// The record-over chip, the transport warnings, and Use headphones (ui-shell A17, A18, B2c).
 extension BannerTests {
+    /// The row shows only while the take records, and VoiceOver hears it.
+    @Test func aTakeThatSavesNothingShowsAWarningRow() async throws {
+        let (model, studio, _, chrome) = try await open()
+        // No check of the disk watch sets the state during the test.
+        studio.environment.diskCheckInterval = .seconds(60)
+        var heard: [String] = []
+        chrome.announce = { text, _ in heard.append(text) }
+        await model.record()
+        try #require(studio.transport == .recording(take: 1))
+        #expect(!model.shown.banners.contains(.savesNothing))
+
+        studio.savesNothing = true
+        await until("no row") { model.shown.banners.contains(.savesNothing) }
+        await until("VoiceOver does not hear the row") { heard.contains(L10n.bannerSavesNothing.text) }
+        #expect(WindowBanner.savesNothing.kind == .warning)
+        await model.stop()
+        await until("the row stays after Stop") { !model.shown.banners.contains(.savesNothing) }
+        await model.close()
+    }
+
     // MARK: A17, A18
 
     /// Code gate 1 item 1: the chip is in the header corner of the ruler band, so a mouse-down on

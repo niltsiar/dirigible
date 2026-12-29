@@ -289,6 +289,7 @@ struct ChromeState: Equatable {
             rate: studio.session.sampleRate, recordTimeLeft: subtitleLeft, preRoll: preRolling,
             dragMode: model.dragMode, archive: archive)
         var banners: [WindowBanner] = []
+        if recording, studio.savesNothing { banners.append(.savesNothing) }
         if archive != nil { banners.append(.archived) }
         if let stop = studio.playbackStop { banners.append(.playbackStopped(stop)) }
         if !studio.missingMedia.isEmpty {

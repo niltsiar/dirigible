@@ -488,6 +488,7 @@ enum L10n: String, CaseIterable {
     case subtitleRecordTime = "subtitle.record.time"
     case subtitlePreRoll = "subtitle.pre.roll"
     case bannerLowRecordTimeLeft = "banner.low.record.time.left"
+    case bannerSavesNothing = "banner.saves.nothing"
     case bannerUseHeadphones = "banner.use.headphones"
     case bannerMonitorHeadphones = "banner.monitor.headphones"
     case bannerExportReport = "banner.export.report"

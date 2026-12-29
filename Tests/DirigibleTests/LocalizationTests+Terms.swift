@@ -52,6 +52,7 @@ private let namedCommands: [(text: L10n, titles: [L10n])] = [
     (.favoritesEmptyHint, [.menuEditAddToFavorites]),
     (.errorExportArtwork, [.menuFileEpisodeInfo]),
     (.bannerExportTitleMissing, [.menuFileEpisodeInfo]),
+    (.bannerSavesNothing, [.transportStop]),
     (.errorExportChapterImage, [.menuMarkers, .menuMarkersInfo]),
     (.alertPlaceNoClip, [.menuUnplacedPlacePlayhead]),
     (.errorSegmentNoSidecar, [.menuUnplacedPlacePlayhead]),

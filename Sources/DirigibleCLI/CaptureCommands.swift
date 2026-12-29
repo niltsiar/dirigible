@@ -164,6 +164,13 @@ private func recordTake(
         guard let track = studio.session.track(id), case .app(let bundleID) = track.route else { continue }
         warn("Track \(track.name) records \(bundleID). People in the call get no notice from Dirigible.")
     }
+    let watch = Task {
+        while !studio.savesNothing {
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+        }
+        warn("Nothing is being saved. Connect the session disk.")
+    }
+    defer { watch.cancel() }
     let result: TakeResult
     do throws(StudioError) {
         do throws(StudioError) {

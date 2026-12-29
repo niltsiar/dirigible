@@ -67,6 +67,7 @@ struct BannerValueTests {
             ("syncCut", WindowBanner.syncCut(cut, press: 1).text),
             ("sessionImported", WindowBanner.sessionImported(importCheck, press: 1).text),
             ("saveError", L10n.bannerSaveError.text),
+            ("savesNothing", WindowBanner.savesNothing.text),
         ]
         let take = TakeResult(
             take: 3, end: .diskLow, gaps: ["t1": .deviceLost, "t2": .writeFailed], droppedFrames: ["t1": 512],

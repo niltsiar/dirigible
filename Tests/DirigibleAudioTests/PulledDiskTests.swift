@@ -124,6 +124,31 @@ struct PulledDiskTests {
         withExtendedLifetime(other) {}
     }
 
+    /// The disk goes away during a take with no second copy: `savesNothing` is set until the return.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func aPulledDiskWithNoCopySaysThatNothingIsSaved() async throws {
+        defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
+        try await mountShow()
+        let hal = TestHAL([usbMic])
+        let studio = try await studio(hal)
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock(hostNanos: Double(try #require(studio.session.recording).takeStartHostTimeNanos))
+        input.play(clock.run(seconds: 600), pace: .lagging(nanos: 0))
+        await until("the track does not record") { studio.liveTracks["t1"]?.state == .recording }
+        #expect(!studio.savesNothing)
+
+        try await pull()
+        await until("nothing says that no file gets the audio") { studio.savesNothing || studio.transport == .idle }
+        #expect(studio.transport == .recording(take: 1))
+        try await attach()
+        await until("the track did not record again") { studio.liveTracks["t1"]?.state == .recording }
+        await until("the state stays after the return") { !studio.savesNothing }
+
+        try await studio.stopRecording()
+        await input.wait()
+    }
+
     /// The disk goes away during a take: the take goes on, and its second copy, on another disk,
     /// gets 3 s more. After the return, the track records in a new segment. The disk rule counts no
     /// frame of the time between, because no WAV gets it.
@@ -155,6 +180,7 @@ struct PulledDiskTests {
 
         #expect(studio.transport == .recording(take: 1))
         #expect(studio.recordTimeLeft == nil)
+        #expect(!studio.savesNothing)
         #expect(studio.liveTracks["t1"]?.state == .writeFailed)
         #expect(writer.wavBytes == counted)
         try await attach()

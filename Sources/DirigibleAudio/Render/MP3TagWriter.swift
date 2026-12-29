@@ -31,6 +31,8 @@ public struct TagWriteReport: Hashable, Sendable {
     public let endTags: Set<EndTag>
     /// The titles that the episode title replaced (`ID3FileTag.replacedTitles`).
     public let replacedTitles: [String?]
+    /// The track numbers that the episode number replaced (`ID3FileTag.replacedNumbers`).
+    public let replacedNumbers: [String?]
 }
 
 /// Writes the tags of `episode` to the MP3 at `url`, and copies each byte after the old tag. `url` is
@@ -71,7 +73,7 @@ func writeTags(
     guard try hasMP3Audio(from: old.audioStart, fileSize: size, read: read) else { throw .notMP3 }
     let report = TagWriteReport(
         endTags: try endTags(from: old.audioStart, fileSize: size, read: read),
-        replacedTitles: old.replacedTitles(by: episode))
+        replacedTitles: old.replacedTitles(by: episode), replacedNumbers: old.replacedNumbers(by: episode))
     let tag = try old.merged(with: episode, artwork: try readArtwork(of: episode, package: package))
     if isCancelled() { throw .cancelled }
 

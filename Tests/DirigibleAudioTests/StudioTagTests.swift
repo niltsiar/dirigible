@@ -119,7 +119,7 @@ struct StudioTagTests {
         }
         gate.open()
 
-        #expect(try await write.value == TagWriteReport(endTags: [], replacedTitles: []))
+        #expect(try await write.value == TagWriteReport(endTags: [], replacedTitles: [], replacedNumbers: []))
         #expect(try target.frameIDs() == ["TIT2", "TENC", "TCON", "PCST"])
         #expect(studio.exportJob == nil, "the slot is free")
     }

@@ -364,8 +364,8 @@ let episodeTools = [
         "episode_tag",
         "Write the episode fields to the tags of an MP3 file that exists, as dirigible episode tag. The audio and "
             + "the session do not change. A field with no value keeps the tag of the file. A file with no encoder "
-            + "tag gets Dirigible; a file with one keeps it. With no title, the episode title replaces the title "
-            + "of the file, and the reply names both. The text is the warning lines, or OK.",
+            + "tag gets Dirigible; a file with one keeps it. With no title or no track_number, the value of "
+            + "the episode replaces that of the file, and the reply names both. The text is the warning lines, or OK.",
         [tagPath, tagTitle, tagNumber], saves: false, batch: .alone
     ) { a throws(ToolError) in
         let (path, title, number) = (try a[tagPath], try a[tagTitle], try a[tagNumber])

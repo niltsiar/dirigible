@@ -10,8 +10,8 @@ func stopMessage(_ stop: ExportStop?, noun: String, nothing: String = "No file w
     }
 }
 
-/// The text of a long call that a stop of the agent server ended: the user turned the server off,
-/// or quits.
+/// The text of a call that a stop of the agent server ended: the user turned the server off, or
+/// quits. A short call gets it only before it runs.
 func serverStopMessage(_ work: ToolWork) -> String {
     switch work {
     case .export(let export) where export.split != nil || !export.presets.isEmpty:
@@ -30,7 +30,6 @@ func serverStopMessage(_ work: ToolWork) -> String {
     case .splitStereo: "Dirigible stopped its agent server, so the split stopped. No track was added."
     case .clipRender(let render): "Dirigible stopped its agent server, so the \(render.noun) stopped. No clip changed."
     case .loudness: "Dirigible stopped its agent server, so the loudness measure stopped."
-    // `AgentServer` gives this text only for long work, and a chapters export does not cancel.
     case .read: "Dirigible stopped its agent server, so the read stopped."
     case .transcribe: "Dirigible stopped its agent server, so the transcription stopped. No words were added."
     case .chapters, .transcriptExport, .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins,
@@ -38,6 +37,6 @@ func serverStopMessage(_ work: ToolWork) -> String {
         .episodeInfo,
         .prune, .archive, .record, .transport,
         .words, .takeMap, .batch:
-        "Dirigible stopped its agent server, so the call stopped."
+        "Dirigible stopped its agent server, so the call did not run."
     }
 }

@@ -1,18 +1,40 @@
 import DirigibleCore
 
-/// Why a job passes over a track.
+/// Why a job leaves out a track. A track with two reasons gets the first one in this order.
 public enum TranscribeSkip: Hashable, Sendable {
     /// The session has no track with this ID.
     case gone
     case noClip
+    /// It is muted or not soloed. Only `TranscribePlan` gives this reason: the state at the start counts.
+    case unheard
     /// Its audio has words of a transcript that the job did not write, and the job does not replace them.
     case hasWords
 }
 
-/// A track that a job passed over.
+/// A track that a job or its plan left out.
 public struct SkippedTrack: Hashable, Sendable {
     public let track: TrackID
     public let reason: TranscribeSkip
+}
+
+/// The tracks of a Transcribe All Tracks job and the tracks that it leaves out, both in session order.
+public struct TranscribePlan: Hashable, Sendable {
+    public let tracks: [TrackID]
+    public let skipped: [SkippedTrack]
+
+    public init(_ session: Session, replace: Bool) {
+        let heard = Set(session.heardTracks(in: nil).map(\.id))
+        var (tracks, skipped): ([TrackID], [SkippedTrack]) = ([], [])
+        for id in session.tracks.map(\.id) {
+            let skip = session.transcribeSkip(id, replace: replace, job: JobTranscripts())
+            if let reason = skip == .noClip || heard.contains(id) ? skip : .unheard {
+                skipped.append(SkippedTrack(track: id, reason: reason))
+            } else {
+                tracks.append(id)
+            }
+        }
+        (self.tracks, self.skipped) = (tracks, skipped)
+    }
 }
 
 extension Session {

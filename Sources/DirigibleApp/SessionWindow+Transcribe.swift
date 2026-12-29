@@ -20,14 +20,15 @@ struct TranscribeJobShown: Equatable {
     var text: String {
         switch stage {
         case .download(let fraction): L10n.transcribeBannerDownload.format(Self.percent(fraction))
-        case .transcribe(let fraction): L10n.transcribeBannerRunning.format(request.trackName, Self.percent(fraction))
+        case .transcribe(let fraction, _, _, _):
+            L10n.transcribeBannerRunning.format(request.trackName, Self.percent(fraction))
         case .check, .checked, nil: L10n.transcribeBannerRunning.format(request.trackName, 0)
         }
     }
 
     var fraction: Double {
         switch stage {
-        case .download(let fraction), .transcribe(let fraction): min(1, max(0, fraction))
+        case .download(let fraction), .transcribe(let fraction, _, _, _): min(1, max(0, fraction))
         case .check, .checked, nil: 0
         }
     }
@@ -164,7 +165,7 @@ extension SessionWindow {
                         self?.keepModelFile(url, record, for: request.choice)
                     }
                 }
-                if let end = outcome.end { throw end }
+                if let error = outcome.end ?? outcome.failed.first?.error { throw error }
                 // A track with no clip has no words too.
                 if !outcome.skipped.isEmpty || outcome.done.contains(where: { $0.id == nil }) {
                     self?.notify(in: studio) { .noWords(revision: $0, press: $1) }

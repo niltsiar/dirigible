@@ -13,7 +13,7 @@ func liveTranscribe(
             tracks: [work.track], replace: true, language: work.language, model: work.model, name: work.name,
             agent: call.agent
         ) { stage in report(toolFraction(stage)) }
-        if let end = outcome.end { throw end }
+        if let error = outcome.end ?? outcome.failed.first?.error { throw error }
         var lines = outcome.done.flatMap { done in
             TranscribeWork.lines(
                 id: done.id, kept: done.kept, skipped: done.skipped, untimed: done.untimed, dropped: done.dropped,
@@ -47,7 +47,7 @@ func toolFraction(_ stage: TranscribeProgress) -> Double {
     switch stage {
     case .download(let fraction): 0.2 * fraction
     case .check, .checked: 0
-    case .transcribe(let fraction): 0.2 + 0.8 * fraction
+    case .transcribe(let fraction, _, _, _): 0.2 + 0.8 * fraction
     }
 }
 

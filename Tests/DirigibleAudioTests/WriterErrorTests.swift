@@ -106,6 +106,34 @@ extension DeviceEventTests {
         #expect(abs(arm1.map { nanos(from: takeStart + 2_000_000_000, to: $0.upperBound) }.max() ?? .max) <= 1000)
     }
 
+    /// Arm 2 has a write error, and then the device goes and comes back before arm 2 can open a file
+    /// again. The first record shows arm 1 as recording and arm 2 with its write error.
+    @Test func aComeBackKeepsTheWriteError() async throws {
+        try FileManager.default.createDirectory(
+            at: folder.url.appending(path: "take1-2-1.sidecar"), withIntermediateDirectories: true)
+        let hal = TestHAL([duo])
+        let writer = duoWriter(hal, drain: .milliseconds(50))
+        let input = SyntheticInput(hal, "duo")
+        var clock = DeviceClock()
+        input.play(run(&clock, 0.3, layout: [2]))
+        await input.wait()
+        await until("arm 2 has no write error") { log.states(arm: 2).last == .writeFailed }
+
+        hal.set("duo", id: nil)
+        writer.post(.alive(false), from: hal.current("duo"))
+        await until("duo is not lost") { log.states(arm: 2).last == .deviceLost }
+        hal.set("duo", id: 1)
+        writer.post(.devicesChanged, from: nil)
+        await until("duo did not attach again") { hal.inputs("duo").count == 2 }
+        clock.sampleTime = 0
+        input.play(run(&clock, 0.01, layout: [2]))
+        await input.wait()
+        await writer.finish()
+
+        #expect(log.states(arm: 1) == [.recording, .deviceLost, .recording])
+        #expect(log.states(arm: 2) == [.recording, .writeFailed, .deviceLost, .writeFailed])
+    }
+
     /// Expects that the written spans of `arm` in all level reports start at `first` and end at
     /// `last` (nil: not checked), that one span ends at the start of `gap`, and that no span holds
     /// a time in `gap`. A slow suite can split the records into more drains, so the test asserts

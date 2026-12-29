@@ -202,9 +202,10 @@ extension DeviceEventTests {
     }
 
     /// A try that finds no device makes no HAL object, so it opens no backoff window: the next
-    /// device-list event that finds the device attaches at once. The drain tick is 1 h away, so
-    /// only an event can make a try.
-    @Test func aDeviceThatComesBackAfterAnAbsenceAttachesAtTheEvent() async throws {
+    /// device-list event that finds the device attaches at once. The track stays lost until the
+    /// first record. The drain tick is 1 h away, so only an event can make a try, and the finish
+    /// drains the record.
+    @Test func aDeviceThatAttachesWithNoRecordStaysLost() async throws {
         let hal = TestHAL([mic])
         let url = folder.url
         let writer = DeviceWriter(
@@ -219,10 +220,14 @@ extension DeviceEventTests {
         hal.set("mic", id: 1)
         writer.post(.devicesChanged, from: nil)
         await writer.started()
-        let attaches = hal.inputs("mic").count
-        await writer.finish()
+        #expect(hal.inputs("mic").count == 2, "the event after the absence did not attach")
+        #expect(log.states(arm: 1) == [.recording, .deviceLost], "an attach with no record ends the loss")
 
-        #expect(attaches == 2, "the event after the absence did not attach")
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(run(&clock, 0.01))
+        await input.wait()
+        await writer.finish()
         #expect(log.states(arm: 1) == [.recording, .deviceLost, .recording])
     }
 }

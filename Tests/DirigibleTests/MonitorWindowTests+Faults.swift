@@ -48,7 +48,7 @@ extension MonitorWindowTests {
             #expect(["Guest", "Zoom"].filter { text?.contains($0) == true } == names, "\(state): \(text ?? "nil")")
         }
 
-        // The writer reports the come back at its attach, before a record.
+        // Only a record makes the next loss a new one, not a state with no input.
         announced.texts = []
         await set(.deviceLost, hasInput: true, of: "host", in: window, studio)
         await set(.recording, of: "host", in: window, studio)

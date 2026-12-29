@@ -46,9 +46,9 @@ final class DeviceWriter: @unchecked Sendable {
     var kept = 0
     /// True after the writer reported `.retryStopped`.
     var retryStopped = false
-    /// The last `runningState` that an app writer reported: `.waitingForApp`, `.noAccess`,
-    /// `.noSound`, or `.recording`.
-    var appState = LiveTrack.State.recording
+    /// True from the start of a come back to the first record after it. Until that record, the
+    /// tracks keep `.deviceLost`.
+    var comesBack = false
     /// True after a grant check of a monitor app tap gave `'!hog'`, until a noErr check or a
     /// sample that is not zero (decision 0006).
     var noAccess = false
@@ -325,6 +325,7 @@ final class DeviceWriter: @unchecked Sendable {
         }
         // The level report reads only spans of frames that the files hold.
         tracks.commit()
+        if comesBack, hosts != nil { reportStates() }
         dropped.wrappingIncrement(by: lost, ordering: .relaxed)
         if lost > 0 { drops.add(Int64(lost), at: .now) }
         wavByteCount.store(tracks.wavBytes, ordering: .relaxed)

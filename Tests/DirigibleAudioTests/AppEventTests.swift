@@ -81,6 +81,26 @@ struct AppEventTests {
         #expect(taps == 2, "a gone main sub-device rebuilds")
     }
 
+    /// The app quits while its track has a write error. The track shows the error until its next
+    /// segment opens, after 1 s of frames, and then that it waits for the app.
+    @Test func aReopenKeepsWaitingForApp() async throws {
+        let writer = await writer([41])
+        try FileManager.default.createDirectory(
+            at: folder.url.appending(path: "take1-1-1.sidecar"), withIntermediateDirectories: true)
+        var clock = DeviceClock()
+        await play(&clock)
+        await until("no write error") { log.states(arm: 1).last == .writeFailed }
+        await change(writer, to: [])
+
+        let input = SyntheticInput(hal, Self.uid)
+        input.play(clock.run(seconds: 1.2))
+        await input.wait()
+        await writer.finish()
+
+        #expect(try stems().contains("take1-1-2"), "no segment opened after the error")
+        #expect(log.states(arm: 1) == [.recording, .writeFailed, .waitingForApp])
+    }
+
     /// The rebuild rule (W1, code gate 2 F2): a found process that the tap lacks, or a reported
     /// output that is not the main sub-device of the running aggregate (`out` here). No reported
     /// output, or the same device, keeps the tap.

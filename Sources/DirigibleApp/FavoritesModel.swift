@@ -26,6 +26,8 @@ import Observation
     @ObservationIgnored private var landed = 0
     /// The reloads that wait for a newer read to land.
     @ObservationIgnored private(set) var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The store edits of the windows that have not ended: a Quit waits for them (`editFavorites`).
+    @ObservationIgnored var openEdits = 0
     /// Runs before each store read, off the main actor. A test holds a read here.
     @ObservationIgnored var readStep: @Sendable () async -> Void = {}
 

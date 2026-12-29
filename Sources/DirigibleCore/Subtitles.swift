@@ -99,7 +99,7 @@ extension Session {
         }
         let voiceOf = Dictionary(uniqueKeysWithValues: zip(tracks.map(\.id), voices))
         let shown = fileWords(of: ids)
-        guard !shown.isEmpty else { throw isSeveral ? .noHeardWord : .noCue }
+        guard !shown.isEmpty else { throw isSeveral ? SubtitleError.noHeardWord : SubtitleError.noCue }
         return shown.map { word, end in
             SpokenUnit(
                 transcript: word.occurrence.word.transcript, voice: voiceOf[word.track]!,

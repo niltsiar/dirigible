@@ -232,7 +232,7 @@ struct TranscriptExportCommandTests {
     /// this, and a transcript whose words are all under trimmed audio does not count.
     @Test(
         arguments: [
-            (.one, [], hostText, ""), (.one, ["--speakers"], "host: " + hostText, ""),
+            (Voices.one, [], hostText, ""), (.one, ["--speakers"], "host: " + hostText, ""),
             (.one, ["--no-speakers"], hostText, ""), (.two, [], bothText, ""), (.two, ["--speakers"], bothText, ""),
             (.two, ["--no-speakers"], withoutNames(bothText), ""), (.mutedGuest, [], "host: " + hostText, oneUnheard),
             (.soloedHost, [], "host: " + hostText, oneUnheard), (.hiddenGuest, [], hostText, ""),

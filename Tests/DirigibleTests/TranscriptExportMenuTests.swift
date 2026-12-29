@@ -79,7 +79,7 @@ import Testing
     /// answer of the panel gives the file of the command with the same choice.
     @Test(
         arguments: [
-            (.subtitles(.srt, eachWord: false), 1, false, "1\n00:00:01,010 --> 00:00:01,120\none two\n"),
+            (TranscriptForm.subtitles(.srt, eachWord: false), 1, false, "1\n00:00:01,010 --> 00:00:01,120\none two\n"),
             (
                 .subtitles(.srt, eachWord: true), 1, false,
                 "1\n00:00:01,010 --> 00:00:01,020\none\n\n2\n00:00:01,110 --> 00:00:01,120\ntwo\n"

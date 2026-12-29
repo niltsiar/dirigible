@@ -123,16 +123,18 @@ struct SpeakerSubtitlesTests {
     }
 
     /// C4. Line 1 of a subtitle with a name has the whole name and the start of the text.
-    @Test(arguments: [
-        ("Ana", kana, false, "Ana: \(kana.prefix(27))\n\(kana.suffix(13))"),
-        (longName, kana, false, "\(longName): あ\n\(kana.dropFirst())"),
-        (longName, "I think that we can do it today", false, "\(longName): I\nthink that we can do it today"),
-        (
-            "Built-in Microphone Left Channel", "I think that we can do it today", false,
-            "Built-in Microphone Left Channel: I\nthink that we can do it today"
-        ),
-        (longName, "I think that we can do it today", true, "\(longName): I think that we can do it today"),
-    ]) func lineOneHasTheNameAndText(name: String, text: String, eachWord: Bool, expected: String) {
+    @Test(
+        arguments: [
+            ("Ana", kana, false, "Ana: \(kana.prefix(27))\n\(kana.suffix(13))"),
+            (longName, kana, false, "\(longName): あ\n\(kana.dropFirst())"),
+            (longName, "I think that we can do it today", false, "\(longName): I\nthink that we can do it today"),
+            (
+                "Built-in Microphone Left Channel", "I think that we can do it today", false,
+                "Built-in Microphone Left Channel: I\nthink that we can do it today"
+            ),
+            (longName, "I think that we can do it today", true, "\(longName): I think that we can do it today"),
+        ] as [(String, String, Bool, String)])
+    func lineOneHasTheNameAndText(name: String, text: String, eachWord: Bool, expected: String) {
         let file = Self.file(.srt, [(0, 300, "Yes.", 1, "Luis"), (1000, 3000, text, 2, name)], eachWord: eachWord)
         #expect(Self.texts(ofSRT: file) == ["Luis: Yes.", expected])
     }
@@ -249,7 +251,8 @@ struct SpeakerSubtitlesTests {
     static func fault(of units: [Unit]) -> String? {
         var expected: [TrackID?: [String]] = [:]
         for unit in inOrder(units) {
-            expected[TrackID(unit.track), default: []] += unit.text.split(separator: " ").map(String.init)
+            let track: TrackID? = TrackID(unit.track)
+            expected[track, default: []] += unit.text.split(separator: " ").map(String.init)
         }
         for eachWord in [false, true] {
             let (named, bare) = (list(units, eachWord: eachWord), list(units, names: false, eachWord: eachWord))

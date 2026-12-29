@@ -60,7 +60,7 @@ struct LiveSplitTests {
     /// track and no new WAV, and the agent gets the text of its cause.
     @Test(arguments: [
         (ExportStop.user, "The user cancelled the split in Dirigible. No track was added."),
-        (.take, "A take started in Dirigible, so the split stopped. No track was added."),
+        (.take, "Dirigible stopped the split for a take. No track was added."),
     ])
     func aStopEndsTheSplit(stop: ExportStop, text: String) async throws {
         let hold = Gate(at: 2)

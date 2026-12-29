@@ -47,7 +47,7 @@ extension Studio {
         do throws(SessionImportError) {
             let imported = try importSession(
                 from: source, into: session, in: package, identity: lock.identity, at: at, markers: markers,
-                freeBytes: { environment.freeBytes(lock) }, progress: progress,
+                freeBytes: { environment.freeSpace(lock) }, progress: progress,
                 isCancelled: {
                     environment.importStep()
                     return flags.isCancelled

@@ -196,7 +196,7 @@ extension Studio {
             return flags.stopsNow
         }
         var seams = ArchiveSeams()
-        seams.freeBytes = { _ in environment.freeBytes(lock) }
+        seams.freeBytes = { _ in environment.freeSpace(lock) }
         seams.archive = { file, package, rate, _ throws(ClipArchiveFault) in
             try archiveClip(file, in: package, rate: rate, isCancelled: block)
         }

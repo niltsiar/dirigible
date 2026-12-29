@@ -69,6 +69,39 @@ struct DiskRuleTests {
         #expect(try Session(contentsOf: url).recording == nil)
     }
 
+    /// A volume that gives no answer keeps the take and shows no record time, until it answers again.
+    /// Control: an answer of 0 bytes stops the take.
+    @Test(arguments: [nil, 0] as [Int64?])
+    func aCheckWithNoAnswerKeepsTheTake(answer: Int64?) async throws {
+        let studio = try await studio(TestHAL([mic]), free: FreeBytes())
+        let (free, checks) = (LockedBox<Int64>(), StepCounter())
+        free.value = 100_000_000_000
+        studio.environment.freeBytes = { _ in
+            _ = checks.next()
+            return free.value
+        }
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        await until("no record time left") { studio.recordTimeLeft != nil }
+
+        free.value = answer
+        guard answer == nil else {
+            await until("the take did not stop") { studio.transport == .idle }
+            #expect(studio.lastTake?.end == .diskLow)
+            return
+        }
+        await untilTwoDiskChecks(studio, checks)
+
+        #expect(studio.transport == .recording(take: 1))
+        #expect(studio.recordTimeLeft == nil)
+        free.value = 100_000_000_000
+        await until("no record time left after the answer") {
+            studio.recordTimeLeft != nil || studio.transport != .recording(take: 1)
+        }
+        #expect(studio.transport == .recording(take: 1))
+        try await studio.stopRecording()
+        #expect(studio.lastTake?.end == .requested)
+    }
+
     /// A mono device with the UID of `mic`, at `rate`.
     func device(rate: Double) -> InputDevice {
         InputDevice(
@@ -154,6 +187,17 @@ struct DiskRuleTests {
             try await studio.stopRecording()
             return
         }
+        await #expect(throws: StudioError.diskLow) { try await studio.startRecording(armed: ["t1"], playhead: 0) }
+        #expect(try Data(contentsOf: sessionXML) == before)
+        #expect(!FileManager.default.fileExists(atPath: url.appending(path: "Capture").path))
+    }
+
+    /// A start on a volume that gives no answer throws and changes nothing.
+    @Test func aStartWithNoAnswerRefuses() async throws {
+        let before = try Data(contentsOf: sessionXML)
+        let studio = try await studio(TestHAL([mic]), free: FreeBytes())
+        studio.environment.freeBytes = { _ in nil }
+
         await #expect(throws: StudioError.diskLow) { try await studio.startRecording(armed: ["t1"], playhead: 0) }
         #expect(try Data(contentsOf: sessionXML) == before)
         #expect(!FileManager.default.fileExists(atPath: url.appending(path: "Capture").path))

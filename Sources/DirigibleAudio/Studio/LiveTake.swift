@@ -269,7 +269,7 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
     do { take = try SegmentName.nextTake(in: lock.package(), session: session) } catch { throw .file(error) }
     if let endExport { await endExport() }
     let disk = environment.log.begin(.disk, "free-begin")
-    let free = environment.freeBytes(lock)
+    let free = environment.freeSpace(lock)
     disk.end("free", ["bytes": .number(free)])
     guard free >= diskMargin else { throw .diskLow }
     let heard = try await anchor?().get()
@@ -283,8 +283,9 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
     return (started, free)
 }
 
-/// The free bytes of the volume of the package that `lock` holds, off the main actor.
-@concurrent nonisolated func freeBytes(of lock: PackageLock, _ environment: CaptureEnvironment) async -> Int64 {
+/// The free bytes of the volume of the package that `lock` holds, off the main actor. Nil when the
+/// volume gives no answer.
+@concurrent nonisolated func freeBytes(of lock: PackageLock, _ environment: CaptureEnvironment) async -> Int64? {
     environment.freeBytes(lock)
 }
 

@@ -213,7 +213,7 @@ func takeClips(of finalized: Session, before: Session) -> [Clip] {
     }
     // The disk rule of a finalize, for one segment.
     let needed = wavBytes(of: [name], in: package, sampleRate: session.sampleRate) + diskMargin
-    let free = environment.freeBytes(lock)
+    let free = environment.freeSpace(lock)
     guard free >= needed else { return outcome(session, .placementSpace(needed: needed, free: free)) }
     let placed: Session
     do throws(FinalizeError) {

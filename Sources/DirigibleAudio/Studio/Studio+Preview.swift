@@ -212,7 +212,7 @@ extension Studio {
         let engine = EffectPreview(
             package: { [lock] () throws(SessionFileError) in try lock.package() },
             output: environment.playerOutput, rate: session.sampleRate, start: environment.startEngine,
-            readFault: environment.clipRenderRead, freeBytes: { [lock, environment] in environment.freeBytes(lock) },
+            readFault: environment.clipRenderRead, freeBytes: { [lock, environment] in environment.freeSpace(lock) },
             progress: { [weak self] value in Task { @MainActor in self?.effectPreviewAnalyzed(value) } },
             ended: { [weak self] number in
                 guard let self else { return }

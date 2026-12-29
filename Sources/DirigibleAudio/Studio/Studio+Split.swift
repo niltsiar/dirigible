@@ -64,7 +64,7 @@ private func derivations(of parts: [SplitPart], before: Session, after: Session)
         do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }
         do throws(SplitError) {
             let split = try splitStereo(
-                clips, names: names, of: session, in: package, freeBytes: { environment.freeBytes(lock) },
+                clips, names: names, of: session, in: package, freeBytes: { environment.freeSpace(lock) },
                 progress: progress,
                 isCancelled: {
                     environment.importStep()

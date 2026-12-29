@@ -108,6 +108,8 @@ extension Studio {
             return .state(.stopped(at: play.playhead))
         }
         guard next != current else { return .state(state(from: play.playhead)) }
+        // A closing window starts no play. The commands of a play that still sounds act.
+        guard current != nil || !settling else { return .state(.stopped(at: play.playhead)) }
         play.playback = .playing(next)
         guard current == nil else {
             let number = await endFeed(stop: false)
@@ -196,6 +198,10 @@ extension Studio {
         let stopped = play.feed
         play.feed += 1
         play.playback = .stopped
+        if let player = play.player {
+            // The take start stops the Player in its turn of the write chain, which can wait.
+            Task { @concurrent [feed = play.feed] in await player.apply(.stop, number: feed) }
+        }
         holdLoudness()
         return stopped
     }

@@ -96,6 +96,19 @@ struct TranscribeCommandTests {
         #expect(try package.xml() == before)
     }
 
+    /// The track has words, so the work asks for the model only with `--replace`.
+    @Test func replaceReachesTheWork() async throws {
+        let package = try Self.package()
+        let cue = try TranscriptFile(data: Data(#"{"words":[{"word":"cue","start":0.5,"end":0.6}]}"#.utf8))
+        try package.edit { _ = try $0.importTranscript(cue, name: "import", track: "t1", at: 0) }
+
+        let kept = try await Self.transcribe(package, models: package.folder)
+        let replaced = try await Self.transcribe(package, models: package.folder, "--replace")
+
+        #expect(kept.status == 0 && kept.stderr.hasPrefix("t1: Skipped: the track has words."), "\(kept)")
+        #expect(replaced.status == 1 && replaced.stderr.hasPrefix("Error: no whisper model at "), "\(replaced)")
+    }
+
     /// The folder of `scripts/fetch-whisper-test-model.sh`: the models and the VAD model.
     static var fetched: URL {
         let cache = ProcessInfo.processInfo.environment["XDG_CACHE_HOME"].map { URL(filePath: $0) }

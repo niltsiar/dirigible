@@ -223,6 +223,28 @@ import os
             await studio.settle()
         }
 
+        /// The argument `replace` reaches the job: track 1 has a word, and track 2 has none.
+        @Test func replaceTakesATrackThatHasWords() async throws {
+            let studio = try await openTwoTracks()
+            let cue = try TranscriptFile(data: Data(#"{"words":[{"word":"cue","start":0.5,"end":0.6}]}"#.utf8))
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                _ = try session.importTranscript(cue, name: "import", track: "t1", at: 0)
+            }
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+
+            let outcome = await send(folder.socket, "transcribe", ["package": package.path, "replace": true])
+
+            guard case .reply(.result(_, isError: false)) = outcome else {
+                Issue.record("\(outcome)")
+                return
+            }
+            for track: TrackID in ["t1", "t2"] {
+                #expect(studio.session.words(on: [track]).map(\.text) == ["hola"], "\(track)")
+            }
+            await studio.settle()
+        }
+
         /// C13: a stop of the agent server during a track. The text is fixed for the call.
         @Test(
             arguments: [(nil, "Finished tracks keep their words."), ("t2", "No words were added.")]

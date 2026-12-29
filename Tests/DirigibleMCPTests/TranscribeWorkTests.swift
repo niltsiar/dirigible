@@ -58,21 +58,21 @@ struct TranscribeWorkTests {
     }
 
     /// Runs the command, with `script` at the start of each track. `after` runs when a track has its result.
-    /// Gives the output lines.
+    /// Gives the output lines, and whether a track failed.
     func run(
         track: String? = nil, replace: Bool = false, script: @escaping Script, after: (TrackID) -> Void = { _ in }
-    ) throws -> (stdout: [String], stderr: [String]) {
+    ) throws -> (stdout: [String], stderr: [String], hasFailed: Bool) {
         let work = try TranscribeWork(
             track: track, replace: replace, language: "es", model: nil, modelFile: nil, name: nil, spelling: .cli)
         var (stdout, stderr): ([String], [String]) = ([], [])
-        try work.run(
+        let hasFailed = try work.run(
             package.url, log: { .disabled }, one: Self.one(script),
             each: { track, result in
                 let output = work.output(track, result)
                 (stdout, stderr) = (stdout + output.stdout, stderr + output.stderr)
                 after(track)
             })
-        return (stdout, stderr)
+        return (stdout, stderr, hasFailed)
     }
 
     static let unreadable = TranscribeFailure.engine(.audioRead(file: "f.wav", errno: ENOENT))
@@ -90,18 +90,41 @@ struct TranscribeWorkTests {
             output.stdout == [
                 "t1: 1", "t1: Imported 1 word.", "t2: 2", "t2: Imported 1 word.", "t3: 3", "t3: Imported 1 word.",
             ])
-        #expect(output.stderr.isEmpty, "\(output)")
+        #expect(output.stderr.isEmpty && !output.hasFailed, "\(output)")
         let names = try Session(contentsOf: package.url).transcripts.values.map(\.name).sorted()
         #expect(names == ["Guest", "Host", "Music"])
     }
 
-    /// C12: the audio file of track 2 cannot be read.
+    /// C12: the audio file of track 2 cannot be read. The command then exits 1.
     @Test func aFailedTrackGivesItsLineAndTheOthersRun() throws {
         let output = try run { track, _, _ throws(TranscribeFailure) in if track == "t2" { throw Self.unreadable } }
 
         #expect(output.stdout == ["t1: 1", "t1: Imported 1 word.", "t3: 2", "t3: Imported 1 word."])
-        #expect(output.stderr.count == 1)
+        #expect(output.stderr.count == 1 && output.hasFailed)
         #expect(output.stderr.first?.hasPrefix("t2: Error: f.wav: cannot read the audio files: ") == true, "\(output)")
+    }
+
+    /// `--replace`, and `--track` alone, replace the word that track 2 has on the disk.
+    @Test(arguments: [nil, "t2"]) func aTrackWithWordsGetsNewWords(track: String?) throws {
+        try importCue(on: "t2")
+
+        let output = try run(track: track, replace: track == nil) { _, _, _ in }
+
+        #expect(output.stderr.isEmpty, "\(output)")
+        #expect(try words(on: "t2") == ["hola"])
+    }
+
+    /// C18: tracks 1 and 2 play the same audio. The words of track 1 do not stop track 2.
+    @Test func wordsOfTheJobDoNotStopATrackWithTheSameAudio() throws {
+        try edit { session in
+            try session.removeClips(["c2"])
+            try session.place(Clip(id: "c2", file: "f1", start: 0, offset: 0, length: 48_000), on: "t2")
+        }
+
+        let output = try run { _, _, _ in }
+
+        #expect(output.stderr.isEmpty, "\(output)")
+        #expect(try words(on: "t1") == ["hola"] && words(on: "t2") == ["hola"])
     }
 
     /// C12: a fault of the engine on track 2 ends the job, and track 1 keeps its words.

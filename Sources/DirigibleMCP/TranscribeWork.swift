@@ -138,12 +138,13 @@ package struct TranscribeWork: Sendable {
     /// the result of a track after its save, with no lock held. With no `track`, a track that got its first words
     /// since the plan is skipped, and a track whose audio cannot be read lets the next one run; each other fault
     /// ends the job. No kept word writes nothing. The Mac does not sleep during the job. `progress` gets the
-    /// fraction of the whole job, weighted by the audio length of each track.
+    /// fraction of the whole job, weighted by the audio length of each track. True when the audio of a track
+    /// could not be read.
     package func run(
         _ package: URL, log: () -> DiagnosticLog, progress: @escaping (Double) -> Void = { _ in },
         isCancelled: @escaping @Sendable () -> Bool = { false }, one: TranscribeOne? = nil,
         each: (TrackID, TrackResult) -> Void
-    ) throws(EditFailure<TranscribeFailure>) {
+    ) throws(EditFailure<TranscribeFailure>) -> Bool {
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Dirigible transcribes audio")
         defer { ProcessInfo.processInfo.endActivity(activity) }
@@ -166,6 +167,7 @@ package struct TranscribeWork: Sendable {
         var before = 0
         var written = JobTranscripts()
         var passed: PassedModelFile?
+        var hasFailed = false
         for (id, length) in tracks {
             guard !isCancelled() else { throw .body(.cancelled) }
             let start = Double(before)
@@ -191,9 +193,11 @@ package struct TranscribeWork: Sendable {
             } catch {
                 guard track == nil, case .body(.engine(.audioRead)) = error else { throw error }
                 result = .failed(error.message(package: package.path))
+                hasFailed = true
             }
             each(id, result)
         }
+        return hasFailed
     }
 
     /// Adds `words` to `session` as a transcript of the job, and gives its lines.
@@ -259,7 +263,7 @@ package struct TranscribeWork: Sendable {
         var results: [(TrackID, TrackResult)] = []
         var end: String?
         do throws(EditFailure<TranscribeFailure>) {
-            try run(
+            _ = try run(
                 package, log: control.log, progress: { control.report($0) },
                 isCancelled: { control.isCancelled() }, one: one, each: { results.append(($0, $1)) })
         } catch {

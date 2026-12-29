@@ -44,7 +44,8 @@ struct ID3FileTagTests {
     static func frames(_ tag: [UInt8]) throws -> (version: UInt8, frames: [Raw]) {
         try #require(tag.count >= 10 && tag[..<3] == [0x49, 0x44, 0x33] && tag[5] == 0)
         let base = tag[3] == 4 ? 128 : 256
-        #expect(tag[6..<10].reduce(0) { $0 * 128 + Int($1) } == tag.count - 10, "the size of the tag")
+        let size: Int = tag[6..<10].reduce(0) { $0 * 128 + Int($1) }
+        #expect(size == tag.count - 10, "the size of the tag")
         var (at, result) = (10, [Raw]())
         while at < tag.count {
             let end = at + 10 + tag[(at + 4)..<(at + 8)].reduce(0) { $0 * base + Int($1) }

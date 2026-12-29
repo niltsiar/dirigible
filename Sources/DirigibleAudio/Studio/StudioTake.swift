@@ -201,6 +201,21 @@ extension Studio {
         try await stop(.requested)
     }
 
+    /// Releases every monitor device, waits for a take start in progress, and stops a take that
+    /// records, with no wait for a job or for another write. A finalize that another stop started runs
+    /// on. `settle()` calls it before its first wait for a job, and Quit calls it for every window
+    /// before the first `settle()` (decision 0014).
+    public func endTake() async {
+        // The monitor order does not wait for a finalize in progress.
+        monitorRequest = []
+        await monitorTurns.run { await applyMonitor() }
+        while true {
+            await startsQueued()
+            guard case .recording = transport else { return }
+            try? await stop(.requested)
+        }
+    }
+
     func stop(_ end: TakeEnd) async throws(StudioError) {
         if case .finalizing = transport { throw .busy }
         guard !isStarting else { throw .busy }

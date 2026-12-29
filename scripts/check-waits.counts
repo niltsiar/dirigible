@@ -16,3 +16,4 @@ Sources/DirigibleAudio/Studio/Studio+SecondCopy.swift	2	The copy wait of a stop 
 Sources/DirigibleApp/AppDelegate+Quit.swift	2	After Wait, Quit polls the copy writers every 50 ms until its wait limit, then asks again
 .claude/hooks/git-guardrails.test.sh	2	One command text holds a background sleep; the crash case leaves a 90 s process that the hook must kill, and a longer one would hang a red run
 Tests/DirigibleAudioTests/Support.swift	1	passTakeTime sleeps 20 ms between reads of the host clock until the take has run for its time, because a stop ends the take at the host time of the stop
+Sources/DirigibleAudio/Studio/Studio+Export.swift	3	The deadlines of jobEndLimit: the wait of a take start for the jobs that it ends, and the volume read and the job wait of the disk check

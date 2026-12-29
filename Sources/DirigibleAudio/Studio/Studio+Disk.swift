@@ -38,6 +38,8 @@ extension Studio {
                 guard free < wav + diskMargin else { continue }
                 // Capture comes first (decision 0019): the next check counts the space again.
                 if await self?.endOtherExports(onVolumeOf: lock) == true { continue }
+                // That call can take seconds, and a job that an earlier check gave up can end in it.
+                guard let left = await freeBytes(of: lock, environment), left < wav + diskMargin else { continue }
                 // The take can end during that call, and another take can record now.
                 guard !Task.isCancelled else { return }
                 environment.log.note(

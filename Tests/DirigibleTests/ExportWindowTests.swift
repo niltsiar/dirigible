@@ -158,6 +158,73 @@ import os
         await modelB.close()
     }
 
+    /// An export that does not end, as on a disk that hangs, covers the window with its sheet, but not
+    /// while a take of that window records (decision 0019).
+    @Test func aTakeHidesTheSheetOfAHeldExport() async throws {
+        let (model, studio, _) = try await window()
+        hold(studio)
+        defer { release.open() }
+        studio.environment.jobEndLimit = .milliseconds(50)
+        let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
+        let export = Task { await model.run(source, target, studio) }
+        await until("the export runs") { studio.exportProgress != nil }
+        #expect(model.showsExportSheet)
+
+        let record = Task { await model.record() }
+
+        await until("the held export holds the take start") { studio.transport == .recording(take: 1) }
+        #expect(studio.exportProgress != nil, "the export ended, so nothing was held")
+        #expect(!model.showsExportSheet)
+        release.open()
+        await record.value
+        await export.value
+        await model.stop()
+        await model.close()
+    }
+
+    /// Two windows record, each beside its own export that does not end. Quit ends both takes, and
+    /// then waits for the exports (decision 0014). The settle order of the windows is random, so
+    /// each window holds an export.
+    @Test func aQuitEndsEachTakeBeforeAHeldExport() async throws {
+        let gates = [Gate(), Gate()]
+        defer { for gate in gates { gate.open() } }
+        var (models, studios): ([SessionWindow], [Studio]) = ([], [])
+        var tasks: [Task<Void, Never>] = []
+        for (index, gate) in gates.enumerated() {
+            let parent = folder.url.appending(path: "\(index)")
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            let (model, studio, _) = try await window(in: parent)
+            studio.environment.exportChunk = { gate.waitOnce() }
+            studio.environment.jobEndLimit = .milliseconds(50)
+            let target = ExportTarget(url: parent.appending(path: "mix.wav"), options: Self.options, confirmed: nil)
+            let source = try #require(model.source(of: .session, in: studio))
+            tasks.append(Task { await model.run(source, target, studio) })
+            await gate.entered()
+            models.append(model)
+            studios.append(studio)
+        }
+        for (model, studio) in zip(models, studios) {
+            tasks.append(Task { await model.record() })
+            await until("a held export holds the take start") { studio.transport == .recording(take: 1) }
+        }
+        var reply: Bool?
+        app.confirmQuit = { _, _, _ in true }
+        app.replyToTerminate = { reply = $0 }
+
+        #expect(app.applicationShouldTerminate(NSApp) == .terminateLater)
+
+        await until("a held export holds the end of a take") {
+            studios.allSatisfy { $0.lastTake != nil && $0.transport == .idle }
+        }
+        #expect(studios.allSatisfy { $0.lastTake?.end == .requested })
+        #expect(reply == nil, "Quit did not wait for the exports")
+        for gate in gates { gate.open() }
+        await until("Quit replies") { reply != nil }
+        #expect(reply == true)
+        for task in tasks { await task.value }
+        for model in models { await model.close() }
+    }
+
     /// Criterion 27: a file with a fault in the range asks first, with its path. Cancel ends the
     /// flow with no panel. Export opens the panel, and the report names the file.
     @Test func aMissingFileAsksFirst() async throws {

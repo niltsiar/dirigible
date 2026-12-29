@@ -23,8 +23,12 @@ One place of a word on the timeline: the word under one clip. A duplicated clip 
 _Avoid_: instance, hit
 
 **Subtitle file**:
-The SRT or WebVTT file that a transcript export writes. It has subtitles, not cues: a subtitle can join several words.
+The SRT or WebVTT file that a transcript export writes, of one or more transcripts. It has subtitles, not cues: a subtitle can join several words.
 _Avoid_: captions file
+
+**Speaker**:
+The name of the track that a word is on. Two tracks with one name are one speaker.
+_Avoid_: person, talker
 
 **Cue**:
 One timed text unit of an imported WebVTT or SRT file, with no word times of its own. A cue shows under the clip that holds its middle. A `transcript cut` of a cue removes the whole cue. A cut by time range shortens a cue when its middle stays, and removes it when its middle goes.

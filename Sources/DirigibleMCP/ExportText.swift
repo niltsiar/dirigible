@@ -207,14 +207,17 @@ package enum ExportText {
     /// then the file is silent.
     package static func unheardLines(_ session: Session, source: ExportSource) -> [String] {
         let unheard = session.unheardCount(in: source.tracks)
-        guard unheard > 0 else { return [] }
-        let line =
-            session.heardTracks(in: source.tracks).isEmpty
-            ? "no track is heard; the file is silent."
-            : unheard == 1
-                ? "1 track is muted or not soloed and is not in the export."
-                : "\(unheard) tracks are muted or not soloed and are not in the export."
-        return ["Warning: \(line)"]
+        guard unheard > 0, session.heardTracks(in: source.tracks).isEmpty else { return unheardLines(unheard) }
+        return ["Warning: no track is heard; the file is silent."]
+    }
+
+    /// One warning line for `count` tracks that are not heard, and none for 0.
+    static func unheardLines(_ count: Int) -> [String] {
+        switch count {
+        case 0: []
+        case 1: ["Warning: 1 track is muted or not soloed and is not in the export."]
+        default: ["Warning: \(count) tracks are muted or not soloed and are not in the export."]
+        }
     }
 
     /// One warning line for each chapter that a file leaves out, in `export` and in

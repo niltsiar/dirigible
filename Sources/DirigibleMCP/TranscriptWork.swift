@@ -177,13 +177,15 @@ package struct TranscriptExportWork: Sendable {
     let out: String
     let form: TranscriptForm
     let transcript: Int?
+    let speakers: Bool?
     let replace: Bool
     let spelling: OptionSpelling
 
     /// Refuses an `out` that does not end in `.srt`, `.vtt`, or `.txt`, or that is in a session package, and
     /// `eachWord` for a text file.
     package init(
-        out: String, transcript: Int?, eachWord: Bool, replace: Bool, spelling: OptionSpelling = .tool
+        out: String, transcript: Int?, eachWord: Bool, speakers: Bool? = nil, replace: Bool,
+        spelling: OptionSpelling = .tool
     ) throws(ToolError) {
         guard var form = TranscriptForm(pathExtension: URL(filePath: out).pathExtension) else {
             throw ToolError("\(spelling("out")) must end in .srt, .vtt, or .txt.")
@@ -196,8 +198,8 @@ package struct TranscriptExportWork: Sendable {
         }
         if let transcript, transcript < 1 { throw ToolError("The transcript must be 1 or more.") }
         try ExportText.checkOutsidePackages(URL(filePath: out))
-        (self.out, self.form, self.transcript, self.replace, self.spelling) = (
-            out, form, transcript, replace, spelling
+        (self.out, self.form, self.transcript, self.speakers, self.replace, self.spelling) = (
+            out, form, transcript, speakers, replace, spelling
         )
     }
 
@@ -207,30 +209,43 @@ package struct TranscriptExportWork: Sendable {
     /// tool.
     package func render(_ session: Session) throws(ToolError) -> (text: String, warnings: [String]) {
         do throws(SubtitleError) {
-            let (text, left) = try session.transcriptFile(ofTranscript: transcript, as: form)
-            let warnings =
+            let (text, left) = try session.transcriptFile(ofTranscript: transcript, as: form, speakers: speakers)
+            var warnings =
                 left == 0
                 ? []
                 : [
                     "Warning: \(left) subtitle\(left == 1 ? " has" : "s have") no length and \(left == 1 ? "is" : "are") left out."
                 ]
+            if transcript == nil, let tracks = session.transcriptTracks() {
+                warnings += ExportText.unheardLines(tracks.unheard)
+            }
             return (text, warnings)
         } catch {
-            throw ToolError(message(error))
+            throw ToolError(message(error, in: session))
         }
     }
 
-    private func message(_ error: SubtitleError) -> String {
+    private func message(_ error: SubtitleError, in session: Session) -> String {
         switch error {
         case .noTranscript: "The session has no transcript."
-        case .severalTranscripts(let numbers):
-            "The session has transcripts \(numbers.map(String.init).joined(separator: ", ")). Give "
-                + "\(spelling("transcript"))\(spelling == .cli ? " <id>" : "")."
         case .unknownTranscript(let number): "The session has no transcript \(number)."
-        case .notLoaded(let number):
-            "Transcript \(number) did not load: its file is missing or damaged. Import the transcript again."
+        case .notLoaded(let number, let name):
+            "Transcript \(number) (\(name)) did not load: its file is missing or damaged. Import the transcript again"
+                + "\(choices(in: session))."
         case .noCue: "The transcript has no word on the timeline."
+        case .noHeardWord:
+            "Every track with words is muted or not soloed. Turn off Mute and Solo\(choices(in: session))."
         }
+    }
+
+    /// The end of the refusal of a file of all transcripts: the ones that can be exported alone. Empty with a
+    /// `transcript`, and when none loaded.
+    private func choices(in session: Session) -> String {
+        let missing = Set(session.transcriptsNotLoaded.map(\.id))
+        let loaded = session.transcriptsOnTimeline.filter { !missing.contains($0.id) }
+        guard transcript == nil, !loaded.isEmpty else { return "" }
+        let list = loaded.map { "\($0.id) (\($0.name))" }.joined(separator: ", ")
+        return ", or give \(spelling("transcript"))\(spelling == .cli ? " <id>" : ""): \(list)"
     }
 
     /// Refuses an item at `out` with no `replace`. An lstat: a dangling link is an item too.

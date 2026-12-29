@@ -833,6 +833,7 @@
 "error.transcript.empty" = "A transcrição não tem nenhuma palavra na linha cronológica. Transcreva uma faixa e volte a exportar.";
 "error.transcript.gone" = "A transcrição já não está na sessão. Volte a importá-la e exporte.";
 "error.transcript.unloaded" = "O ficheiro da transcrição está em falta ou danificado. Importe-o novamente com um agente ou com o comando dirigible.";
+"error.transcript.unheard" = "Todas as faixas com palavras estão sem som ou sem solo. Ative o som e desative o solo, depois volte a exportar.";
 "transcript.notloaded" = "O ficheiro da transcrição %lld (%@) está em falta ou danificado. Importe novamente a transcrição.";
 "menu.file.import.transcript" = "Importar transcrição…";
 "transcript.empty.title" = "Sem transcrição";

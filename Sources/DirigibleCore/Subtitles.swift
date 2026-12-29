@@ -11,56 +11,100 @@ struct Cue: Hashable, Sendable {
 public enum SubtitleError: Error, Hashable, Sendable {
     /// The session has no transcript.
     case noTranscript
-    /// More than one transcript, and none was named.
-    case severalTranscripts([Int])
     /// No transcript has this number.
     case unknownTranscript(Int)
     /// The file of this transcript did not load.
-    case notLoaded(Int)
-    /// The transcript has no word on the timeline, or a subtitle file has no subtitle with a length.
+    case notLoaded(Int, name: String)
+    /// No transcript has a word on the timeline, or a subtitle file has no subtitle with a length.
     case noCue
+    /// Each track with a word is muted or not soloed.
+    case noHeardWord
+}
+
+/// The tracks with words, for a file of all transcripts.
+public struct TranscriptTracks: Hashable, Sendable {
+    /// The count of the tracks that the file has.
+    public let heard: Int
+    /// The names of these tracks as speakers, each one time, in track order.
+    public let speakers: [String]
+    /// The count of the tracks that the file leaves out.
+    public let unheard: Int
 }
 
 extension Session {
-    /// The units of a transcript in timeline order, also those with no length (decision 0061).
-    /// `number` nil picks the only transcript. One unit at one start on two tracks (one file on
-    /// both) is one cue, with the later end. An empty list throws `.noCue`.
-    func units(ofTranscript number: Int?) throws(SubtitleError) -> [SpokenUnit] {
-        let ids = transcripts.keys.sorted()
-        let id: TranscriptID
-        if let number {
-            guard let found = ids.first(where: { $0.number == number }) else { throw .unknownTranscript(number) }
-            id = found
-        } else {
-            guard let only = ids.first else { throw .noTranscript }
-            guard ids.count == 1 else { throw .severalTranscripts(ids.map(\.number)) }
-            id = only
+    /// The transcripts with a word on the timeline, by ID, and those whose file did not load, because nobody can
+    /// know their words. The one count for the names, the mute rule, and the panel.
+    public var transcriptsOnTimeline: [(id: TranscriptID, name: String)] {
+        let shown = Set(tracks.flatMap { shownAnchors(on: $0).map(\.transcript) })
+        return transcripts.values.filter { $0.words == nil || shown.contains($0.id) }.sorted { $0.id < $1.id }
+            .map { ($0.id, $0.name) }
+    }
+
+    /// Nil with fewer than two `transcriptsOnTimeline`.
+    public func transcriptTracks() -> TranscriptTracks? {
+        guard transcriptsOnTimeline.count >= 2 else { return nil }
+        let spoken = Set(tracks.filter { !shownAnchors(on: $0).isEmpty }.map(\.id))
+        let heard = heardTracks(in: spoken)
+        var speakers: [String] = []
+        for track in heard {
+            if let name = SpeakerName(track: track.name)?.text, !speakers.contains(name) { speakers.append(name) }
         }
-        guard transcripts[id]?.words != nil else { throw .notLoaded(id.number) }
-        var units: [(word: WordID, start: Frames, end: Frames, text: String)] = []
-        for word in words() where word.occurrence.word.transcript == id {
-            let (start, end) = (word.range.lowerBound, word.range.upperBound)
-            if let last = units.last, last.word == word.occurrence.word, last.start == start {
+        return TranscriptTracks(heard: heard.count, speakers: speakers, unheard: spoken.count - heard.count)
+    }
+
+    /// The units of a transcript in timeline order, also those with no length (decision 0061). `number` nil takes all
+    /// `transcriptsOnTimeline`. With two or more, only the tracks that you hear give units, and `speakers` nil gives
+    /// the names. One unit at one start on two tracks (one file on both) is one unit of the first of them, with the
+    /// later end. An empty list throws `.noCue` or `.noHeardWord`.
+    func units(ofTranscript number: Int?, speakers: Bool? = nil) throws(SubtitleError) -> [SpokenUnit] {
+        let ids: Set<TranscriptID>
+        if let number {
+            guard let id = transcripts.keys.first(where: { $0.number == number }) else {
+                throw .unknownTranscript(number)
+            }
+            ids = [id]
+        } else {
+            guard !transcripts.isEmpty else { throw .noTranscript }
+            ids = Set(transcriptsOnTimeline.map(\.id))
+        }
+        if let missing = transcriptsNotLoaded.first(where: { ids.contains($0.id) }) {
+            throw .notLoaded(missing.id.number, name: missing.name)
+        }
+        let isSeveral = ids.count >= 2
+        let hasNames = speakers ?? isSeveral
+        let voices = tracks.map { track in
+            Voice(
+                track: hasNames || isSeveral ? track.id : nil,
+                speaker: hasNames ? SpeakerName(track: track.name) : nil)
+        }
+        let voiceOf = Dictionary(uniqueKeysWithValues: zip(tracks.map(\.id), voices))
+        let shown = words(on: isSeveral ? heardTracks(in: nil).map(\.id) : nil)
+        var units: [(word: SpokenWord, end: Frames)] = []
+        for word in shown where ids.contains(word.occurrence.word.transcript) {
+            let end = word.range.upperBound
+            if let last = units.last, last.word.occurrence.word == word.occurrence.word,
+                last.word.range.lowerBound == word.range.lowerBound
+            {
                 units[units.count - 1].end = max(last.end, end)
             } else {
-                units.append((word.occurrence.word, start, end, word.text))
+                units.append((word, end))
             }
         }
-        guard !units.isEmpty else { throw .noCue }
-        return units.map {
+        guard !units.isEmpty else { throw isSeveral ? .noHeardWord : .noCue }
+        return units.map { word, end in
             SpokenUnit(
-                transcript: $0.word.transcript, voice: Voice(track: nil, speaker: nil),
-                cue: Cue(start: $0.start, end: $0.end, text: $0.text))
+                transcript: word.occurrence.word.transcript, voice: voiceOf[word.track]!,
+                cue: Cue(start: word.range.lowerBound, end: end, text: word.text))
         }
     }
 
-    /// The file text of a transcript, and the count of subtitles left out because they have no
-    /// length (0 for text): the one owner of the text of `dirigible transcript export`,
-    /// `transcript_export`, and File > Export Transcript. `number` nil picks the only transcript.
-    public func transcriptFile(ofTranscript number: Int?, as form: TranscriptForm) throws(SubtitleError) -> (
-        text: String, left: Int
-    ) {
-        let units = try units(ofTranscript: number)
+    /// The file text, and the count of subtitles left out because they have no length (0 for text): the
+    /// one owner of the text of `dirigible transcript export`, `transcript_export`, and File > Export
+    /// Transcript. `units(ofTranscript:speakers:)` has the rules of `number` and `speakers`.
+    public func transcriptFile(ofTranscript number: Int?, as form: TranscriptForm, speakers: Bool? = nil)
+        throws(SubtitleError) -> (text: String, left: Int)
+    {
+        let units = try units(ofTranscript: number, speakers: speakers)
         switch form {
         case .text:
             return (SpeakerSubtitles(joining: units, eachWord: false, sampleRate: sampleRate).text, 0)

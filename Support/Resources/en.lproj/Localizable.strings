@@ -833,6 +833,7 @@
 "error.transcript.empty" = "The transcript has no word on the timeline. Transcribe a track, then export again.";
 "error.transcript.gone" = "The transcript is no longer in the session. Import it again, then export.";
 "error.transcript.unloaded" = "The transcript file is missing or damaged. Import it again with an agent or the dirigible command.";
+"error.transcript.unheard" = "Every track with words is muted or not soloed. Turn off Mute and Solo, then export again.";
 "transcript.notloaded" = "The file of transcript %lld (%@) is missing or damaged. Import the transcript again.";
 "menu.file.import.transcript" = "Import Transcript…";
 "transcript.empty.title" = "No Transcript";

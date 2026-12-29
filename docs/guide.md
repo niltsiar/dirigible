@@ -1064,6 +1064,7 @@ Choose **File > Export Transcript...** to write the transcript as subtitles for 
 - Select **One subtitle for each word** for a program that needs the time of each word. It is off each time the panel opens, and it does not apply to Text.
 - When two or more transcripts have words on the timeline, **Transcript** starts at **All Transcripts**: one file with each person, in timeline order. The speaker is the name of the track, so name the tracks first: the panel shows the names. Clear **Speaker names** for a file with no names. A muted track is not in the file. You can also choose one transcript by its number and name. Its file has no names.
 - A transcript of the whole episode has the words of all people under one track. Choose it alone in **Transcript**, or transcribe each track. Else the file can have words twice, with a wrong name.
+- After **Split Stereo to Mono**, all words of an old transcript have the name of the first of the two new tracks. Transcribe the new tracks again, so each person has their own words.
 - When two people talk at the same time, their subtitles overlap. When a microphone also hears the other person, their words can be in the file twice. Clear those parts of the clip, or use [Reduce Bleed](#reduce-bleed) and transcribe the track again.
 - The item is off when the session has no transcript, and during a take or another export, or while an agent writes tags to an MP3.
 - When a file with the name exists, the save panel asks before it replaces it.

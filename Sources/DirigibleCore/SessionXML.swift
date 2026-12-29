@@ -317,6 +317,7 @@ private func episodeElement(_ episode: Episode) -> XMLElement {
     let node = element("episode")
     let attributes: [(String, String?)] = [
         ("title", episode.title?.text), ("show", episode.show?.text), ("author", episode.author?.text),
+        ("composer", episode.composer?.text),
         ("number", episode.number?.description), ("season", episode.season?.description),
         ("date", episode.date?.description), ("language", episode.language?.code),
         ("copyright", episode.copyright?.text), ("explicit", episode.explicit ? "true" : nil),

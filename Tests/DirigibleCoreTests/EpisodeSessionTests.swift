@@ -13,6 +13,7 @@ struct EpisodeSessionTests {
         episode.title = try EpisodeLine("Episodio 12: Café & <ñandú>")
         episode.show = try EpisodeLine("The \"Show\"")
         episode.author = try EpisodeLine("Ana Pérez")
+        episode.composer = try EpisodeLine("Iñaki & <Trío>")
         episode.number = try EpisodeNumber(12)
         episode.season = try EpisodeNumber(3)
         episode.date = try CalendarDate("2026-10-09")
@@ -34,7 +35,8 @@ struct EpisodeSessionTests {
         session.setEpisode(episode)
         try session.write(to: package)
         let text = try String(contentsOf: package.appending(path: "session.xml"), encoding: .utf8)
-        return Data(text.replacingOccurrences(of: "version=\"6\"", with: "version=\"\(version)\"").utf8)
+        return Data(
+            text.replacingOccurrences(of: "version=\"\(session.fileVersion)\"", with: "version=\"\(version)\"").utf8)
     }
 
     @Test func anEpisodeRoundTripsThroughSessionXML() throws {
@@ -68,8 +70,40 @@ struct EpisodeSessionTests {
         #expect(Session(sampleRate: 48_000).fileVersion == 1)
     }
 
-    @Test func theReaderRefusesAnEpisodeBeforeVersionSix() throws {
+    /// C1 of run complete-tags: the composer alone raises the version, and it reads back.
+    @Test func aComposerRoundTripsAndRaisesTheVersion() throws {
+        var session = Session(sampleRate: 48_000)
+        var episode = Episode()
+        episode.composer = try EpisodeLine("Iñaki & <Trío>")
+        session.setEpisode(episode)
+        #expect(session.fileVersion == 29)
+
+        try session.write(to: package)
+        let text = try String(contentsOf: package.appending(path: "session.xml"), encoding: .utf8)
+        #expect(text.contains("version=\"29\""))
+        #expect(try Session(contentsOf: package) == session)
+
+        episode = try Self.fullEpisode()
+        episode.composer = nil
+        session.setEpisode(episode)
+        #expect(session.fileVersion == 6, "an episode with no composer keeps version 6")
+    }
+
+    /// C2 of run complete-tags.
+    @Test func theReaderRefusesAComposerBeforeItsVersion() throws {
         let episode = try Self.fullEpisode()
+        #expect(throws: SessionFileError.invalidValue(element: "episode", attribute: "composer")) {
+            try Session(xml: try xml(episode, version: 28))
+        }
+        #expect(throws: SessionFileError.unsupportedVersion(29), "a version 28 build") {
+            try Session(xml: try xml(episode, version: 29), newest: 28)
+        }
+        #expect(try Session(xml: try xml(episode, version: 29)).episode == episode)
+    }
+
+    @Test func theReaderRefusesAnEpisodeBeforeVersionSix() throws {
+        var episode = try Self.fullEpisode()
+        episode.composer = nil
         #expect(throws: SessionFileError.invalidValue(element: "episode", attribute: "version")) {
             try Session(xml: try xml(episode, version: 5))
         }
@@ -83,7 +117,9 @@ struct EpisodeSessionTests {
     @Test func randomEpisodesRoundTrip() throws {
         var random = SplitMix(seed: 45)
         let full = try Self.fullEpisode()
-        let keys: [WritableKeyPath<Episode, EpisodeLine?>] = [\.title, \.show, \.author, \.copyright, \.guid]
+        let keys: [WritableKeyPath<Episode, EpisodeLine?>] = [
+            \.title, \.show, \.author, \.composer, \.copyright, \.guid,
+        ]
         for _ in 0..<20 {
             var episode = Episode()
             for key in keys where Bool.random(using: &random) { episode[keyPath: key] = full[keyPath: key] }

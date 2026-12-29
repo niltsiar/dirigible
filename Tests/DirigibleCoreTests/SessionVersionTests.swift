@@ -45,8 +45,9 @@ struct SessionVersionTests {
             preRollSessionVersion, followSessionVersion, rideSessionVersion, matchSessionVersion, driftSessionVersion,
             presetSessionVersion, binSessionVersion, archiveSessionVersion, eqSessionVersion, compressorSessionVersion,
             panSessionVersion, deessSessionVersion, debleedSessionVersion, noiseGateSessionVersion,
+            composerSessionVersion,
         ]
-        #expect(frozen == Array(15...28), "the number of a file version never changes")
+        #expect(frozen == Array(15...29), "the number of a file version never changes")
 
         let writer = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Sources/DirigibleCore/SessionWriter.swift")
@@ -83,8 +84,8 @@ struct SessionVersionTests {
 
     /// From 12 on, `fileVersion` is the largest version of the present features. A
     /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, a drift
-    /// link, a track EQ, a track compressor, a track pan, a track de-ess, and a track noise gate, alone
-    /// and together, write the larger constant and read back equal.
+    /// link, a track EQ, a track compressor, a track pan, a track de-ess, a track noise gate, and a composer,
+    /// alone and together, write the larger constant and read back equal.
     @Test func fileVersionIsTheMaxOfThePresentFeatures() throws {
         let repaired = try files.renderedBeforeSource(try files.allRepairs())
         var ridden = repaired
@@ -113,6 +114,8 @@ struct SessionVersionTests {
         let deess = try SessionDeEssFileTests.deess(16_000, 1, bypassed: true)
         let debleeded = try SessionFormatTests.debleeded()
         let gate = try SessionNoiseGateFileTests.gate(-20, 20, bypassed: true)
+        var composed = SessionNoiseGateFileTests.with(gate, panned, tracks: ["r"])
+        composed.setEpisode(try EpisodeSessionTests.fullEpisode())
         let cases: [(Session, Int)] = [
             (repaired, 14), (ridden, rideSessionVersion), (followed, followSessionVersion),
             (riddenFollowed, rideSessionVersion), (matched, matchSessionVersion),
@@ -129,6 +132,7 @@ struct SessionVersionTests {
             (SessionNoiseGateFileTests.with(gate, followed, tracks: ["f"]), noiseGateSessionVersion),
             (SessionNoiseGateFileTests.with(gate, panned, tracks: ["r"]), noiseGateSessionVersion),
             (SessionNoiseGateFileTests.with(gate, debleeded, tracks: ["t1"]), noiseGateSessionVersion),
+            (composed, composerSessionVersion),
             (try withTake(repaired, preRoll: true), preRollSessionVersion),
             (try withTake(followed, preRoll: true), followSessionVersion),
             (try withTake(ridden, preRoll: true), rideSessionVersion),

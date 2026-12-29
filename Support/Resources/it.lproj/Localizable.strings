@@ -235,6 +235,7 @@
 "episode.title" = "Titolo";
 "episode.show" = "Podcast";
 "episode.author" = "Autore";
+"episode.composer" = "Compositore";
 "episode.season" = "Stagione";
 "episode.number" = "Episodio";
 "episode.date" = "Data";

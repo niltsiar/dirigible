@@ -171,6 +171,12 @@ struct ChapterTagTests {
         }
     }
 
+    /// C4 of run complete-tags.
+    @Test func aChapterTagOfAnEmptyEpisodeHasNoEncoder() throws {
+        let tag = try id3Tag(Episode(), chapters: [ID3Chapter(title: "A", start: 0, end: 1_000)])
+        #expect(Self.frames(tag[10...]).map(\.id) == ["CTOC", "CHAP"])
+    }
+
     /// C4b. The header size has 28 bits: a body of `maximumTagSize` passes, one byte more throws.
     @Test func aTagOverTheLimitThrows() throws {
         #expect(try tagHeaderSize(maximumTagSize) == [0x7F, 0x7F, 0x7F, 0x7F])

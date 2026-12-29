@@ -17,6 +17,7 @@ struct EpisodeCommand: ParsableCommand {
         @Option var title: String?
         @Option(help: "The show name (the album).") var show: String?
         @Option(help: "The host or author (the artist).") var author: String?
+        @Option(help: "The composer.") var composer: String?
         @Option(help: "The episode number, from 1 to \(EpisodeNumber.maximum).") var episode: String?
         @Option(help: "The season number, from 1 to \(EpisodeNumber.maximum).") var season: String?
         @Option(help: "The date, YYYY-MM-DD.") var date: String?
@@ -42,8 +43,8 @@ struct EpisodeCommand: ParsableCommand {
 
         func run() throws {
             var fields = EpisodeFields(
-                title: title, show: show, author: author, episode: episode, season: season, date: date,
-                language: language, copyright: copyright, explicit: nil, summary: summary, notes: notes,
+                title: title, show: show, author: author, composer: composer, episode: episode, season: season,
+                date: date, language: language, copyright: copyright, explicit: nil, summary: summary, notes: notes,
                 episodeURL: episodeURL, feedURL: feedURL, guid: guid, artwork: artwork)
             switch explicit {
             case nil: break

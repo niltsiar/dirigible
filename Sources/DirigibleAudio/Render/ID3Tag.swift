@@ -80,6 +80,9 @@ func id3Tag(_ episode: Episode, artwork: Data? = nil, chapters: [ID3Chapter] = [
     return Array("ID3".utf8) + [3, 0, 0] + (try tagHeaderSize(body.count)) + body
 }
 
+/// The encoder tag of an MP3 (`TENC`) and of an M4A (`©too`).
+let encoderName = "Dirigible"
+
 /// The frames of a non-empty episode.
 private func episodeFrames(_ episode: Episode, artwork: Data?) -> [[UInt8]] {
     let language = episode.language?.code ?? "XXX"
@@ -91,6 +94,8 @@ private func episodeFrames(_ episode: Episode, artwork: Data?) -> [[UInt8]] {
     text("TALB", episode.show?.text)
     text("TPE1", episode.author?.text)
     text("TPE2", episode.author?.text)
+    text("TCOM", episode.composer?.text)
+    text("TENC", encoderName)
     text("TRCK", episode.number?.description)
     text("TPOS", episode.season?.description)
     if let date = episode.date {

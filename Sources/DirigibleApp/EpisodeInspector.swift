@@ -67,6 +67,7 @@ struct EpisodeInspector: View {
                     row(.title, .episodeTitle, episode)
                     row(.show, .episodeShow, episode)
                     row(.author, .episodeAuthor, episode)
+                    row(.composer, .episodeComposer, episode)
                     row(.season, .episodeSeason, episode)
                     row(.number, .episodeNumber, episode)
                     row(.date, .episodeDate, episode, prompt: .episodeDatePrompt)
@@ -216,7 +217,7 @@ struct EpisodeInspector: View {
     /// The key of the rule of a field. Nil for Summary and Notes: they refuse no text.
     static func refusal(_ field: EpisodeField) -> L10n? {
         switch field {
-        case .title, .show, .author, .copyright, .guid: .errorEpisodeLine
+        case .title, .show, .author, .composer, .copyright, .guid: .errorEpisodeLine
         case .season, .number: .errorEpisodeNumber
         case .date: .errorEpisodeDate
         case .language: .errorEpisodeLanguage

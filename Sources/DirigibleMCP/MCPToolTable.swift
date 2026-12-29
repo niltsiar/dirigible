@@ -309,6 +309,7 @@ private func episodeText(_ key: String, _ doc: String) -> Param<String?> {
 private let episodeParams = (
     title: episodeText("title", "The title."), show: episodeText("show", "The show name (the album)."),
     author: episodeText("author", "The host or author (the artist)."),
+    composer: episodeText("composer", "The composer."),
     episode: episodeText("episode", "The episode number, from 1 to \(EpisodeNumber.maximum), as text."),
     season: episodeText("season", "The season number, from 1 to \(EpisodeNumber.maximum), as text."),
     date: episodeText("date", "The date, YYYY-MM-DD."),
@@ -328,16 +329,18 @@ let episodeTools = [
     Tool(
         "episode_set", "Set episode fields of the MP3 and M4A exports. The other fields do not change.",
         [
-            episodeParams.title, episodeParams.show, episodeParams.author, episodeParams.episode, episodeParams.season,
-            episodeParams.date, episodeParams.language, episodeParams.copyright, episodeParams.explicit,
-            episodeParams.summary, episodeParams.notes, episodeParams.episodeURL, episodeParams.feedURL,
+            episodeParams.title, episodeParams.show, episodeParams.author, episodeParams.composer,
+            episodeParams.episode, episodeParams.season, episodeParams.date, episodeParams.language,
+            episodeParams.copyright, episodeParams.explicit, episodeParams.summary, episodeParams.notes,
+            episodeParams.episodeURL, episodeParams.feedURL,
             episodeParams.guid, episodeParams.artwork,
         ], batch: .step
     ) { a throws(ToolError) in
         let p = episodeParams
         let fields = EpisodeFields(
-            title: try a[p.title], show: try a[p.show], author: try a[p.author], episode: try a[p.episode],
-            season: try a[p.season], date: try a[p.date], language: try a[p.language], copyright: try a[p.copyright],
+            title: try a[p.title], show: try a[p.show], author: try a[p.author],
+            composer: try a[p.composer], episode: try a[p.episode], season: try a[p.season], date: try a[p.date],
+            language: try a[p.language], copyright: try a[p.copyright],
             explicit: try a[p.explicit], summary: try a[p.summary], notes: try a[p.notes],
             episodeURL: try a[p.episodeURL], feedURL: try a[p.feedURL], guid: try a[p.guid],
             artwork: try a[p.artwork])

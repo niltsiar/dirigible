@@ -1,10 +1,10 @@
 import AppKit
-import DirigibleCore
 import Foundation
 import Testing
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
+@testable import DirigibleCore
 @testable import DirigibleMCP
 
 /// File > Export Transcript (run 2026-10-22-take-sync, C16) on a real session window of 10 s. The
@@ -12,10 +12,11 @@ import Testing
 /// The file of the command is the one that `TranscriptExportWork` writes with the CLI spelling: the
 /// render and the write of `dirigible transcript export`, after `Session(contentsOf:)` of the package.
 @Suite(.serialized) @MainActor struct TranscriptExportMenuTests {
-    /// One call of the save panel: the default name, the transcripts, and its answer.
+    /// One call of the save panel: the default name, the transcripts, their tracks, and its answer.
     struct PanelCall {
         let name: String
         let transcripts: [String]
+        let tracks: TranscriptTracks?
         let answer: @MainActor (TranscriptTarget?) -> Void
     }
 
@@ -31,9 +32,11 @@ import Testing
         NSWindow.allowsAutomaticWindowTabbing = false
         folder = try TemporaryFolder()
         let panel = panel
-        app.chooseTranscriptExport = { _, name, transcripts, done in
+        app.chooseTranscriptExport = { _, name, transcripts, tracks, done in
             panel.calls.append(
-                PanelCall(name: name, transcripts: transcripts.map { "\($0.id.number) \($0.name)" }, answer: done))
+                PanelCall(
+                    name: name, transcripts: transcripts.map { "\($0.id.number) \($0.name)" }, tracks: tracks,
+                    answer: done))
         }
     }
 
@@ -42,26 +45,31 @@ import Testing
     static let guest = #"{"words":[{"word":"guest","start":5.01,"end":5.5}]}"#
     static let srt = TranscriptForm.subtitles(.srt, eachWord: false)
 
-    func importTranscript(_ name: String, _ words: String, into session: inout Session) throws {
-        try session.importTranscript(TranscriptFile(data: Data(words.utf8)), name: name, track: "t1", at: 0)
-    }
-
-    /// A window of a package with track `t1`, a clip of 10 s, and the transcripts.
-    func window(_ transcripts: [(String, String)] = [("Host", host)]) async throws -> (SessionWindow, Studio, URL) {
+    /// A window of a package with `Host` on track `t1`, and `Guest` on track `t2` when `guest` is true. Each track has
+    /// a clip of 10 s on its own file.
+    func window(guest: Bool = false) async throws -> (SessionWindow, Studio, URL) {
         let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 10, audio: true)
         var session = try Session(contentsOf: package)
-        for (name, words) in transcripts { try importTranscript(name, words, into: &session) }
+        try session.importTranscript(TranscriptFile(data: Data(Self.host.utf8)), name: "Host", track: "t1", at: 0)
+        if guest {
+            try writeClip("f2.wav", Array(repeating: 0, count: 480_000), in: package)
+            try session.addFile(AudioFile(id: "f2", path: "f2.wav", layout: .mono, length: 480_000))
+            try session.addTrack("t2", name: "T2", layout: .mono)
+            try session.place(Clip(id: "c2", file: "f2", start: 0, offset: 0, length: 480_000), on: "t2")
+            try session.importTranscript(TranscriptFile(data: Data(Self.guest.utf8)), name: "Guest", track: "t2", at: 0)
+        }
         try session.write(to: package)
         let model = await app.open(package)
         let studio = try #require(await model.opened() ? model.studio : nil)
         return (model, studio, package)
     }
 
-    /// The file of `dirigible transcript export <package> --out <out> [--each-word]`.
-    func commandFile(_ package: URL, _ out: String, eachWord: Bool) throws -> Data {
+    /// The file of `dirigible transcript export <package> --out <out>` with the options of the arguments.
+    func commandFile(_ package: URL, _ out: String, transcript: Int?, eachWord: Bool, speakers: Bool) throws -> Data {
         let url = folder.url.appending(path: out)
         let work = try TranscriptExportWork(
-            out: url.path, transcript: nil, eachWord: eachWord, replace: false, spelling: .cli)
+            out: url.path, transcript: transcript, eachWord: eachWord, speakers: speakers, replace: false,
+            spelling: .cli)
         _ = try work.run(package, path: package.path)
         return try Data(contentsOf: url)
     }
@@ -69,33 +77,98 @@ import Testing
     /// C16, the first test. An edit inserts 1 s at 0 while the panel shows: the file has the
     /// session of the Save click. Control: the session of the panel open gives the old times. Each
     /// answer of the panel gives the file of the command with the same choice.
-    @Test(arguments: [
-        (TranscriptForm.subtitles(.srt, eachWord: false), "1\n00:00:01,010 --> 00:00:01,120\none two\n"),
-        (
-            TranscriptForm.subtitles(.srt, eachWord: true),
-            "1\n00:00:01,010 --> 00:00:01,020\none\n\n2\n00:00:01,110 --> 00:00:01,120\ntwo\n"
-        ),
-        (TranscriptForm.text, "one two\n"),
-    ])
-    func theMenuWritesTheFileOfTheCommand(form: TranscriptForm, expected: String) async throws {
-        let (model, studio, package) = try await window()
+    @Test(
+        arguments: [
+            (.subtitles(.srt, eachWord: false), 1, false, "1\n00:00:01,010 --> 00:00:01,120\none two\n"),
+            (
+                .subtitles(.srt, eachWord: true), 1, false,
+                "1\n00:00:01,010 --> 00:00:01,020\none\n\n2\n00:00:01,110 --> 00:00:01,120\ntwo\n"
+            ),
+            (.text, 1, false, "one two\n"),
+            (
+                .subtitles(.srt, eachWord: false), nil, true,
+                "1\n00:00:01,010 --> 00:00:01,120\nT1: one two\n\n2\n00:00:06,010 --> 00:00:06,500\nT2: guest\n"
+            ),
+            (
+                .subtitles(.srt, eachWord: false), nil, false,
+                "1\n00:00:01,010 --> 00:00:01,120\none two\n\n2\n00:00:06,010 --> 00:00:06,500\nguest\n"
+            ),
+            (.text, nil, true, "T1: one two\n\nT2: guest\n"),
+        ] as [(TranscriptForm, Int?, Bool, String)])
+    func theMenuWritesTheFileOfTheCommand(
+        form: TranscriptForm, transcript: Int?, speakers: Bool, expected: String
+    ) async throws {
+        let (model, studio, package) = try await window(guest: true)
         let file = folder.url.appending(path: "chosen.\(form.pathExtension)")
         model.run(.exportTranscript)
         let call = try #require(panel.calls.first, "the panel showed")
-        #expect(call.name == "timeline" && call.transcripts == ["1 Host"])
+        #expect(call.name == "timeline" && call.transcripts == ["1 Host", "2 Guest"])
+        #expect(call.tracks == TranscriptTracks(heard: 2, speakers: ["T1", "T2"], unheard: 0))
         let agent = AgentName(title: "Claude Code", clientName: "claude-code")
         try studio.edit(ripple: true, agent: agent) { session throws(SessionError) in
-            try session.rippleInsert(48_000, at: 0, on: ["t1"], naming: [])
+            try session.rippleInsert(48_000, at: 0, on: ["t1", "t2"], naming: [])
         }
-        call.answer(TranscriptTarget(url: file, form: form, transcript: 1))
+        call.answer(TranscriptTarget(url: file, form: form, transcript: transcript, speakers: speakers))
         await until("the file is written") { FileManager.default.fileExists(atPath: file.path) }
         await studio.serialized {}
         let eachWord = form == .subtitles(.srt, eachWord: true)
-        let command = try commandFile(package, "command.\(form.pathExtension)", eachWord: eachWord)
+        let command = try commandFile(
+            package, "command.\(form.pathExtension)", transcript: transcript, eachWord: eachWord, speakers: speakers)
         let written = try Data(contentsOf: file)
         #expect(written == command, "the bytes of transcript export")
         #expect(String(decoding: written, as: UTF8.self) == expected)
         #expect(model.exportStep == nil && model.alert == nil)
+        await model.close()
+    }
+
+    /// The panel starts at all transcripts with the names. One transcript has no names, and all transcripts gives the
+    /// box back as the user left it.
+    @Test(arguments: [true, false]) func theChoiceOfThePanel(box: Bool) {
+        let choice = TranscriptChoice(transcript: nil)
+        #expect(choice.speakers)
+        choice.speakers = box
+
+        choice.transcript = 2
+        #expect(!choice.speakers)
+        choice.transcript = nil
+        #expect(choice.speakers == box)
+    }
+
+    /// The panel counts the tracks that a file of all transcripts leaves out.
+    @Test(
+        arguments: [
+            (2, 0, nil), (1, 1, ExportNote(key: .panelExportNoteOne, count: 1)),
+            (1, 2, ExportNote(key: .panelExportNoteMany, count: 2)),
+            (0, 2, ExportNote(key: .errorTranscriptUnheard, count: 2)), (0, 0, nil),
+        ] as [(Int, Int, ExportNote?)])
+    func theNoteOfThePanel(heard: Int, unheard: Int, note: ExportNote?) {
+        #expect(transcriptNote(TranscriptTracks(heard: heard, speakers: [], unheard: unheard)) == note)
+    }
+
+    /// The panel shows the name that the user typed with no Return.
+    @Test func thePanelShowsTheTypedName() async throws {
+        let (model, _, _) = try await window(guest: true)
+        model.drafts["t1"] = "Ana"
+
+        model.run(.exportTranscript)
+
+        let call = try #require(panel.calls.first, "the panel showed")
+        #expect(call.tracks?.speakers == ["Ana", "T2"])
+        call.answer(nil)
+        await model.close()
+    }
+
+    /// A transcript with no word on the timeline gives the alert and no panel.
+    @Test func aSessionWithNoShownWordOpensNoPanel() async throws {
+        let (model, studio, _) = try await window()
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.clear(0..<48_000, on: ["t1"])
+        }
+
+        model.run(.exportTranscript)
+
+        #expect(panel.calls.isEmpty && model.exportStep == nil)
+        #expect(model.alert == .transcriptExport(.cues(.noCue)))
         await model.close()
     }
 
@@ -105,10 +178,13 @@ import Testing
         let other = folder.url.appending(path: "other.srt")
         let before = Set(try FileManager.default.contentsOfDirectory(atPath: folder.url.path))
         model.run(.exportTranscript)
-        try #require(panel.calls.first).answer(nil)
+        let first = try #require(panel.calls.first)
+        #expect(first.transcripts == ["1 Host"] && first.tracks == nil)
+        first.answer(nil)
         model.run(.exportTranscript)
         try #require(panel.calls.count == 2, "the second panel showed")
-        try #require(panel.calls.last).answer(TranscriptTarget(url: other, form: Self.srt, transcript: 1))
+        try #require(panel.calls.last).answer(
+            TranscriptTarget(url: other, form: Self.srt, transcript: 1, speakers: false))
         await until("the file is written") { FileManager.default.fileExists(atPath: other.path) }
         let after = Set(try FileManager.default.contentsOfDirectory(atPath: folder.url.path))
         #expect(after.subtracting(before) == ["other.srt"], "a Cancel writes no file")
@@ -125,7 +201,8 @@ import Testing
         try old.write(to: file)
         try FileManager.default.linkItem(at: file, to: link)
         model.run(.exportTranscript)
-        try #require(panel.calls.first).answer(TranscriptTarget(url: file, form: Self.srt, transcript: 1))
+        try #require(panel.calls.first).answer(
+            TranscriptTarget(url: file, form: Self.srt, transcript: 1, speakers: false))
         await until("the file is replaced") { (try? Data(contentsOf: file)) != old }
         #expect((try Data(contentsOf: link)) == old, "the old file is never written in place")
         #expect(
@@ -140,7 +217,8 @@ import Testing
         let (model, _, _) = try await window()
         let file = folder.url.appending(path: "gone/chosen.srt")
         model.run(.exportTranscript)
-        try #require(panel.calls.first).answer(TranscriptTarget(url: file, form: Self.srt, transcript: 1))
+        try #require(panel.calls.first).answer(
+            TranscriptTarget(url: file, form: Self.srt, transcript: 1, speakers: false))
         await until("the alert shows") { model.alert != nil }
         #expect(model.alert == .transcriptExport(.write(.moveFailed(ENOENT))))
         #expect(!FileManager.default.fileExists(atPath: file.path))

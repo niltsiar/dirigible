@@ -895,6 +895,8 @@
 "notice.unclean.text" = "Dirigible is de vorige keer onverwacht afgesloten.";
 "notice.unclean.later" = "Niet nu";
 "panel.transcript.choice" = "Transcript";
+"panel.transcript.all" = "Alle transcripten";
+"panel.transcript.speakers" = "Namen van sprekers";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
 "panel.transcript.format.text" = "Tekst";

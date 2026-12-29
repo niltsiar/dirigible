@@ -324,25 +324,31 @@ extension SessionWindow {
     var canExportTranscript: Bool { exportStudio.map { !$0.session.transcriptNames.isEmpty } == true }
 
     /// File > Export Transcript: the save panel, then the file of `dirigible transcript export` for
-    /// the session of the Save click. The write runs off the main actor
-    /// (`Studio.exportTranscript`). A fault shows its alert. A file that leaves out subtitles with no
-    /// length shows the banner of `transcriptLeftOut`.
+    /// the session of the Save click. The write runs off the main actor (`Studio.exportTranscript`). A
+    /// fault shows its alert, and a session with no word on the timeline shows it with no panel. A file
+    /// that leaves out subtitles with no length shows the banner of `transcriptLeftOut`.
     func exportTranscript() {
         guard let studio = exportStudio, let window, let app else { return }
-        let transcripts = studio.session.transcriptNames
-        guard !transcripts.isEmpty else { return }
+        let transcripts = studio.session.transcriptsOnTimeline
+        guard !transcripts.isEmpty else {
+            exportAlert = .transcriptExport(.cues(.noCue))
+            return
+        }
         exportStep = .choosing
-        app.chooseTranscriptExport(window, url.deletingPathExtension().lastPathComponent, transcripts) {
-            [weak self] target in
+        app.chooseTranscriptExport(
+            window, url.deletingPathExtension().lastPathComponent, transcripts, studio.session.transcriptTracks()
+        ) { [weak self] target in
             guard let self, exportStep == .choosing else { return }
             exportStep = nil
             guard let target else { return }
+            commitDrafts()
             let (session, revision) = (studio.session, studio.sessionRevision)
             transcriptLeftOut = nil
             Task {
                 do throws(TranscriptExportError) {
                     let left = try await studio.exportTranscript(
-                        session, transcript: target.transcript, as: target.form, speakers: false, to: target.url)
+                        session, transcript: target.transcript, as: target.form, speakers: target.speakers,
+                        to: target.url)
                     guard left > 0 else { return }
                     transcriptLeftOut = TranscriptLeftOutShown(
                         count: left, file: target.url.lastPathComponent, revision: revision)

@@ -1062,7 +1062,9 @@ Choose **File > Export Transcript...** to write the transcript as subtitles for 
 
 - In the save panel, choose **SRT**, **WebVTT**, or **Text** in **Format**. The extension of the name follows it. Text has paragraphs and no times.
 - Select **One subtitle for each word** for a program that needs the time of each word. It is off each time the panel opens, and it does not apply to Text.
-- When the session has more than one transcript, choose one in **Transcript**. Each transcript shows its number and its name.
+- When two or more transcripts have words on the timeline, **Transcript** starts at **All Transcripts**: one file with each person, in timeline order. The speaker is the name of the track, so name the tracks first: the panel shows the names. Clear **Speaker names** for a file with no names. A muted track is not in the file. You can also choose one transcript by its number and name. Its file has no names.
+- A transcript of the whole episode has the words of all people under one track. Choose it alone in **Transcript**, or transcribe each track. Else the file can have words twice, with a wrong name.
+- When two people talk at the same time, their subtitles overlap. When a microphone also hears the other person, their words can be in the file twice. Clear those parts of the clip, or use [Reduce Bleed](#reduce-bleed) and transcribe the track again.
 - The item is off when the session has no transcript, and during a take or another export, or while an agent writes tags to an MP3.
 - When a file with the name exists, the save panel asks before it replaces it.
 - A subtitle with no length is left out of the file, and a banner gives their count, for example "Episode.srt leaves out subtitles with no length (2)." The banner adds how to keep them: give each one an end in the transcript file, then import it again. The banner goes at the next change of the session. A single word with no length stays in the text of its subtitle.

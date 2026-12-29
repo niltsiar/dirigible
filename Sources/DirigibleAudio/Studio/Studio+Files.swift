@@ -82,7 +82,7 @@ extension Studio {
     /// link at each level, from the pool now, so Restore Original of a pasted clip finds its
     /// sources (decision 0057) and a pasted drift link keeps its source (decision 0077 D2).
     private func keptFiles(_ clipboard: Clipboard?) -> [String] {
-        guard let clipboard, PackageID.same(clipboard.origin, identity) else { return [] }
+        guard let clipboard, isOrigin(clipboard.origin) else { return [] }
         var paths: [String] = []
         for record in clipboard.excerpt.files.values {
             paths.append(record.path)

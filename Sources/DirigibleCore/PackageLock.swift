@@ -14,6 +14,8 @@ public final class PackageLock: @unchecked Sendable {
         /// The last known package path.
         var url: URL
         var identity: PackageID?
+        /// The identities on the earlier mounts: a copy from before a renewal has one of them.
+        var earlier: [PackageID] = []
         /// The bytes of `session.xml` at the open or the last save. Nil: no renewal.
         var saved: Data?
         /// The bytes of a save whose replace did not end with success: the file can hold them.
@@ -34,6 +36,12 @@ public final class PackageLock: @unchecked Sendable {
     /// `stat` of the `.lock` path, else nil (a package with no lock file, which no process of the
     /// user can write). A renewal gives the identity on the new mount.
     public var identity: PackageID? { stateLock.withLock { state.identity } }
+
+    /// True when `origin` is the identity of this package now or on an earlier mount.
+    public func isOrigin(_ origin: PackageID?) -> Bool {
+        let (identity, earlier) = stateLock.withLock { (state.identity, state.earlier) }
+        return PackageID.same(origin, identity) || earlier.contains { PackageID.same(origin, $0) }
+    }
 
     /// Throws `.locked` when another holder has the lock, `.readFailed(ENOENT)` when the package
     /// does not exist, and `.unsafeItem(".lock")` when `.lock` is a link, is not a regular file, or
@@ -123,6 +131,7 @@ public final class PackageLock: @unchecked Sendable {
             }
             stateLock.withLock {
                 state.dead.append(dead)
+                if let identity = state.identity { state.earlier.append(identity) }
                 (state.descriptor, state.identity) = (found, PackageID(info))
                 (state.saved, state.next) = (bytes, nil)
             }

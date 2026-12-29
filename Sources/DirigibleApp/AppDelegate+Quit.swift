@@ -28,8 +28,9 @@ extension AppDelegate {
             // All takes first: a settle can wait for ever for a job on a disk that hangs.
             let takes = open.map { window in
                 Task {
-                    // The window follows this toggle, and the end of the take would start its monitor again.
+                    // The window follows these requests, and the end of the take would start its monitor again.
                     window.monitoring = false
+                    window.listened = []
                     await window.studio?.endTake()
                 }
             }

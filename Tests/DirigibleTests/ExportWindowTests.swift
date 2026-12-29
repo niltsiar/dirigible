@@ -182,9 +182,9 @@ import os
         await model.close()
     }
 
-    /// Two windows record, each beside its own export that does not end. Quit ends both takes, and
-    /// then waits for the exports (decision 0014). The settle order of the windows is random, so
-    /// each window holds an export.
+    /// Two windows record with Input Levels and Monitor Track on, each beside its own export that does
+    /// not end. Quit ends both takes, starts no monitor again, and then waits for the exports (decision
+    /// 0014). The settle order of the windows is random, so each window holds an export.
     @Test func aQuitEndsEachTakeBeforeAHeldExport() async throws {
         let gates = [Gate(), Gate()]
         defer { for gate in gates { gate.open() } }
@@ -206,6 +206,8 @@ import os
         for (model, studio) in zip(models, studios) {
             tasks.append(Task { await model.record() })
             await until("a held export holds the take start") { studio.transport == .recording(take: 1) }
+            (model.monitoring, model.listened) = (true, ["t1"])
+            await until("t1 has no listener") { studio.listeners["duo"] != nil }
         }
         var reply: Bool?
         app.confirmQuit = { _, _, _ in true }
@@ -217,6 +219,12 @@ import os
             studios.allSatisfy { $0.lastTake != nil && $0.transport == .idle }
         }
         #expect(studios.allSatisfy { $0.lastTake?.end == .requested })
+        for (model, studio) in zip(models, studios) {
+            // The round that the end of a take starts.
+            await model.updateMonitor()
+            #expect(studio.monitors.isEmpty, "the end of the take opened the microphone again")
+            #expect(studio.listeners.isEmpty, "Monitor Track plays on")
+        }
         #expect(reply == nil, "Quit did not wait for the exports")
         for gate in gates { gate.open() }
         await until("Quit replies") { reply != nil }

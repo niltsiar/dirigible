@@ -155,7 +155,7 @@ extension Studio {
             guard let job = self.transcribing, job.run === run else { return }
             let (number, before) = (index + 1, lengths[..<index].reduce(0, +))
             let (low, high) = (Double(before) / total, Double(before + lengths[index]) / total)
-            let last = job.sent ?? (number: number, fraction: 0)
+            let last: (number: Int, fraction: Double) = job.sent ?? (number: number, fraction: 0)
             let value = low + part * (high - low)
             guard number > last.number || (number == last.number && value >= last.fraction) else { return }
             let fraction = max(value, last.fraction)

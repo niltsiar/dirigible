@@ -148,7 +148,6 @@ package struct TranscribeWork: Sendable {
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Dirigible transcribes audio")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        let one = one ?? liveWords
         let (tracks, replacing): ([(id: TrackID, length: Int)], Set<TrackID>)
         if let track {
             (tracks, replacing) = ([(track, 1)], [track])
@@ -183,7 +182,13 @@ package struct TranscribeWork: Sendable {
                     }
                     guard let now = session.track(id) else { throw .session(.unknownTrack(id)) }
                     let part = { (fraction: Double) in progress((start + fraction * Double(length)) / total) }
-                    let words = try one(now, session, package, &passed, part, isCancelled)
+                    // Not `one ?? liveWords`: macOS 14 has no generic operator over a function with a typed throw.
+                    let words: TranscribedWords
+                    if let one {
+                        words = try one(now, session, package, &passed, part, isCancelled)
+                    } else {
+                        words = try liveWords(now, session, package, &passed, part, isCancelled)
+                    }
                     // The flag is read last before the save: a cancel keeps the package as it was.
                     guard !isCancelled() else { throw .cancelled }
                     return .done(

@@ -115,7 +115,8 @@ struct SubtitlesTests {
         return session
     }
 
-    /// C9. The transcripts that count, and the tracks that the panel and the warning show. No heard word and a
+    /// C9, C10, and C12. The transcripts that count, and the tracks that the panel and the warning show. The names of
+    /// the panel are the names in the file, also when the words of one file show on two tracks. No heard word and a
     /// transcript that did not load are refused.
     @Test func theTracksOfAllTranscripts() throws {
         let session = try twoSpeakers()
@@ -125,6 +126,10 @@ struct SubtitlesTests {
                 return error
             }
             return nil
+        }
+        func names(_ session: Session) throws -> Set<String> {
+            let text = try session.transcriptFile(ofTranscript: nil, as: .text, speakers: true).text
+            return Set(text.split(separator: "\n").filter { $0.contains(": ") }.map { String($0.prefix { $0 != ":" }) })
         }
         #expect(numbers(session) == [1, 2])
         #expect(session.transcriptTracks() == TranscriptTracks(heard: 2, speakers: ["host", "guest"], unheard: 0))
@@ -136,6 +141,41 @@ struct SubtitlesTests {
         var muted = session
         try muted.setMuted(true, tracks: ["guest", "music"])
         #expect(muted.transcriptTracks() == TranscriptTracks(heard: 1, speakers: ["host"], unheard: 1))
+
+        var shared = session
+        try shared.place(Clip(id: "M", file: "h", start: 0, offset: 0, length: 100_000), on: "music")
+        #expect(shared.transcriptTracks() == TranscriptTracks(heard: 2, speakers: ["host", "guest"], unheard: 0))
+
+        var firstMuted = shared
+        try firstMuted.setMuted(true, tracks: ["host"])
+        #expect(firstMuted.transcriptTracks() == TranscriptTracks(heard: 2, speakers: ["guest", "music"], unheard: 1))
+
+        var partLost = shared
+        partLost.addWords([(2, 50_000..<60_000, "three")], file: "h")
+        try partLost.clear(45_000..<70_000, on: ["host"])
+        #expect(
+            partLost.transcriptTracks() == TranscriptTracks(heard: 3, speakers: ["host", "guest", "music"], unheard: 0))
+
+        var split = session
+        try split.addFile(AudioFile(id: "s", path: "s.wav", layout: .stereo, length: 1_000_000))
+        try split.addTrack("pair", name: "pair", layout: .stereo)
+        try split.place(Clip(id: "S", file: "s", start: 0, offset: 0, length: 100_000), on: "pair")
+        split.addWords([(2, 60_000..<70_000, "three")], file: "s")
+        split.addWords([(2, 80_000..<90_000, "four")], file: "s", transcript: 2)
+        let run = try #require(split.clipRuns(of: ["S"]).first)
+        _ = try split.splitStereo([MonoPair(run: run, leftStem: "s L", rightStem: "s R")], names: ("L", "R"))
+        #expect(
+            split.transcriptTracks() == TranscriptTracks(heard: 3, speakers: ["host", "guest", "pair L"], unheard: 0))
+
+        for session in [session, oneName, muted, shared, firstMuted, partLost, split] {
+            let tracks = try #require(session.transcriptTracks())
+            #expect(try names(session) == Set(tracks.speakers))
+        }
+
+        var one = shared
+        try one.clear(20_000..<50_000, on: ["guest"])
+        #expect(one.transcriptTracks() == nil)
+        #expect(try names(one) == ["host"])
 
         var unheard = session
         try unheard.setSoloed(true, tracks: ["music"])

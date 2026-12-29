@@ -23,11 +23,11 @@ public enum SubtitleError: Error, Hashable, Sendable {
 
 /// The tracks with words, for a file of all transcripts.
 public struct TranscriptTracks: Hashable, Sendable {
-    /// The count of the tracks that the file has.
+    /// The count of the tracks with a word in the file.
     public let heard: Int
     /// The names of these tracks as speakers, each one time, in track order.
     public let speakers: [String]
-    /// The count of the tracks that the file leaves out.
+    /// The count of the tracks with words that are muted or not soloed.
     public let unheard: Int
 }
 
@@ -42,20 +42,40 @@ extension Session {
 
     /// Nil with fewer than two `transcriptsOnTimeline`.
     public func transcriptTracks() -> TranscriptTracks? {
-        guard transcriptsOnTimeline.count >= 2 else { return nil }
+        let ids = Set(transcriptsOnTimeline.map(\.id))
+        guard ids.count >= 2 else { return nil }
         let spoken = Set(tracks.filter { !shownAnchors(on: $0).isEmpty }.map(\.id))
-        let heard = heardTracks(in: spoken)
+        let inFile = Set(fileWords(of: ids).map(\.word.track))
+        let heard = tracks.filter { inFile.contains($0.id) }
         var speakers: [String] = []
         for track in heard {
             if let name = SpeakerName(track: track.name)?.text, !speakers.contains(name) { speakers.append(name) }
         }
-        return TranscriptTracks(heard: heard.count, speakers: speakers, unheard: spoken.count - heard.count)
+        return TranscriptTracks(heard: heard.count, speakers: speakers, unheard: unheardCount(in: spoken))
+    }
+
+    /// The words of `ids` that a file has, in timeline order, each with its end in the file. With two or more
+    /// transcripts, only the tracks that you hear give words. One word at one start on two tracks (one file on both)
+    /// is one word of the first of them, with the later end.
+    private func fileWords(of ids: Set<TranscriptID>) -> [(word: SpokenWord, end: Frames)] {
+        var shown: [(word: SpokenWord, end: Frames)] = []
+        for word in words(on: ids.count >= 2 ? heardTracks(in: nil).map(\.id) : nil)
+        where ids.contains(word.occurrence.word.transcript) {
+            let end = word.range.upperBound
+            if let last = shown.last, last.word.occurrence.word == word.occurrence.word,
+                last.word.range.lowerBound == word.range.lowerBound
+            {
+                shown[shown.count - 1].end = max(last.end, end)
+            } else {
+                shown.append((word, end))
+            }
+        }
+        return shown
     }
 
     /// The units of a transcript in timeline order, also those with no length (decision 0061). `number` nil takes all
-    /// `transcriptsOnTimeline`. With two or more, only the tracks that you hear give units, and `speakers` nil gives
-    /// the names. One unit at one start on two tracks (one file on both) is one unit of the first of them, with the
-    /// later end. An empty list throws `.noCue` or `.noHeardWord`.
+    /// `transcriptsOnTimeline`. With two or more, `speakers` nil gives the names. `fileWords(of:)` picks the words. An
+    /// empty list throws `.noCue` or `.noHeardWord`.
     func units(ofTranscript number: Int?, speakers: Bool? = nil) throws(SubtitleError) -> [SpokenUnit] {
         let ids: Set<TranscriptID>
         if let number {
@@ -78,20 +98,9 @@ extension Session {
                 speaker: hasNames ? SpeakerName(track: track.name) : nil)
         }
         let voiceOf = Dictionary(uniqueKeysWithValues: zip(tracks.map(\.id), voices))
-        let shown = words(on: isSeveral ? heardTracks(in: nil).map(\.id) : nil)
-        var units: [(word: SpokenWord, end: Frames)] = []
-        for word in shown where ids.contains(word.occurrence.word.transcript) {
-            let end = word.range.upperBound
-            if let last = units.last, last.word.occurrence.word == word.occurrence.word,
-                last.word.range.lowerBound == word.range.lowerBound
-            {
-                units[units.count - 1].end = max(last.end, end)
-            } else {
-                units.append((word, end))
-            }
-        }
-        guard !units.isEmpty else { throw isSeveral ? .noHeardWord : .noCue }
-        return units.map { word, end in
+        let shown = fileWords(of: ids)
+        guard !shown.isEmpty else { throw isSeveral ? .noHeardWord : .noCue }
+        return shown.map { word, end in
             SpokenUnit(
                 transcript: word.occurrence.word.transcript, voice: voiceOf[word.track]!,
                 cue: Cue(start: word.range.lowerBound, end: end, text: word.text))

@@ -381,7 +381,7 @@ A selection is a range or a set of clips. A range has an in point, an out point,
 - Control-click or right-click a track to open its menu: **Cut**, **Copy**, **Paste**, **Paste to Fill Selection**, **Insert**, **Replace**, **Duplicate**, **Delete**, **Delete and Close Gap**, **Split**, **Split Stereo to Mono**, **Reduce Noise**, **Repair Sound**, **Reduce Bleed**, **Level Over Time**, **Restore Original Audio**, **Sync Clip to Track**, **Fade**, **Close Gaps**, **Use as Voice Reference**, **Add Marker**, and **Add Chapter**. A right-click on a clip outside the selection selects that clip as a set of one clip first; a right-click on a clip of a set of clips keeps the set. The menu shows only the commands that apply, and **Cut**, **Copy**, **Paste**, and **Paste to Fill Selection** show dimmed when they cannot run. During a take, the menu has only **Add Marker** and **Add Chapter**.
 - Press Esc during a drag to cancel it.
 
-Each edit is one step in the undo history. Choose **Edit > Undo** to reverse the last edit. During a transcription of several tracks, **Undo** goes back only to the last finished track. When the job ends, or when you cancel it, **Undo** can reverse the older edits again.
+Each edit is one step in the undo history. Choose **Edit > Undo** to reverse the last edit. During a transcription of several tracks, **Undo** goes back only to the last finished track. The end of each track clears **Redo**, as each edit does. When the job ends, or when you cancel it, **Undo** can reverse the older edits again.
 
 ### Keep clips in bins
 

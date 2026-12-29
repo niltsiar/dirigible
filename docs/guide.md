@@ -520,6 +520,7 @@ Dirigible can write the words of a track for you. It runs whisper.cpp on this Ma
 - Sometimes whisper skips the speech of a long passage and gives only a few words for it. Dirigible finds a segment with 5 s of speech or more and less than one word per second, and transcribes that passage again. It keeps the new words only when they are more and pass its checks. Else the first words stay.
 - Rarely, whisper gives a word no length. Dirigible then takes the end of that word from the sound level, at most 1.0 s after its start. A cut at that word can keep or lose up to 1.0 s of audio.
 - Sometimes whisper puts one word across a long pause. Dirigible keeps that word on one side of the pause, at most 1.0 s long. The side can be wrong, so listen after you cut a word next to a long pause. If a word in a transcript lasts many seconds, transcribe the track again: a cut of that word removes all that time from every track.
+- In a language with no spaces between words, such as Japanese, Chinese, or Thai, one word of the transcript is a whole phrase. A cut removes the whole phrase, and a new transcription does not make it shorter.
 - The words show in the **Transcript** tab when the job ends.
 
 ### Import a transcript

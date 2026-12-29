@@ -31,4 +31,34 @@ Return 0-5 durable learnings, none when no moment cost time or gave a wrong resu
 
 Skip trivial things (typos, one retry, mechanical setup), things that the followed skill already makes obvious, and details that drift (SHAs, paths, versions, byte counts).
 
+Apply the next two sections only when the prompt names them.
+
+## Tooling lens
+
+Find the concrete tool, command, path, or flag that a future agent would otherwise derive again. The principle names the convention or technical fact, concrete enough that a future agent recognizes when it applies. The evidence quotes the command or flag. A convention generalizes. A pinned detail does not.
+
+Flag each moment when the user supplied context that the agent could have fetched with an MCP tool (a ticket tracker, chat, docs, observability, source control, CI, a design tool) or another skill. The principle is what the agent should have looked up. The evidence is the hand-off: a ticket ID, a trace ID, a URL, "this is from PR #X". The routing is the skill that owns the workflow, so that it fetches the context itself.
+
+Route an error that several agents hit to `AGENTS.md` or a check, a path that several agents guess to a pointer in `AGENTS.md`, and a large file that several agents read whole to a grep step in its skill.
+
+Also scan for:
+- Commands and flags that the agent had to discover
+- Library and framework quirks (config, lockfiles, environment variables, versions)
+- File or path conventions that a glance at the code does not show
+- Test commands, CI flags, and how to reproduce a failing run locally
+- Debugging entry points: how to capture a trace, where logs land
+- Build, package-manager, or sandbox surprises
+
+## Divergent lens
+
+Find what the other lenses miss: second-order effects, what did not happen but should have, and paths not taken. When another lens will probably surface principle X, find the principle Y that complicates or contradicts X. The principle names the second-order observation, not the obvious learning. The evidence says what was said and what was not.
+
+Also scan for:
+- Decisions that worked for the wrong reasons, or only because the test path was lucky
+- Verifications that were skipped, deferred, or self-reported instead of artifact-checked
+- A local fix that missed its callers, sibling consumers, or downstream telemetry
+- Architectural smells that the immediate fix papers over
+- Skills that were not invoked, or were invoked too late
+- Implicit assumptions about scope, side effects, or what the user wanted
+
 <DIGEST IF FILE PATH UNAVAILABLE>

@@ -95,6 +95,9 @@ package final class AgentServer {
     @ObservationIgnored private var startAfterDrain = false
     /// One more for each start, so a count of a stopped listener does not change `connected`.
     @ObservationIgnored private var generation = 0
+    /// The calls with no reply yet. A stop cancels them in its own turn: the cancel of the listener comes
+    /// later, from its queue, and an edit or a take could land before it.
+    @ObservationIgnored private var running: Set<Task<AgentReply, Never>> = []
 
     /// `targets` gives the windows of the app on each call. `log` gets one line for each call.
     package init(
@@ -142,6 +145,7 @@ package final class AgentServer {
     /// its running call answers. A start during the stop opens when the old lock is free.
     package func stop() {
         startAfterDrain = false
+        for call in running { call.cancel() }
         if let listener {
             draining = true
             listener.stop { [weak self] in
@@ -164,7 +168,14 @@ package final class AgentServer {
         -> AgentReply
     {
         let start = ContinuousClock.now
-        let reply = await reply(to: call, generation: generation, report: report)
+        let work = Task { await self.reply(to: call, generation: generation, report: report) }
+        running.insert(work)
+        let reply = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        running.remove(work)
         let failed = if case .result(_, isError: true) = reply { true } else { false }
         log.note(
             .agent, "call",

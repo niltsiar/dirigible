@@ -1,6 +1,7 @@
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 @testable import DirigibleMCP
@@ -32,6 +33,35 @@ struct LiveRecordTests {
         #expect(asked.count == 1)
         #expect(asked.first?.0 == RecordRequest(armed: ["t1"], seconds: 1.5, playhead: 480))
         #expect(asked.first?.1 == AgentName(title: "Test Agent", clientName: nil))
+        await studio.settle()
+    }
+
+    /// A stop of the server cancels the running call in its own turn, so no edit and no take of the call can
+    /// land after the switch.
+    @Test func aStopCancelsTheRunningCallInItsTurn() async throws {
+        let package = try LivePackage()
+        let studio = try await package.open()
+        let (gate, cancelled) = (EventGate(), OSAllocatedUnfairLock(initialState: false))
+        let (server, folder) = try liveServer(
+            studio,
+            record: { _, _, _ in
+                await withTaskCancellationHandler {
+                    await gate.wait()
+                } onCancel: {
+                    cancelled.withLock { $0 = true }
+                }
+                return .ended
+            })
+        defer { gate.open() }
+        let arguments: [String: any Sendable] = ["package": package.path, "seconds": 1.5, "arm": ["t1"]]
+        let reply = Task { await send(folder.socket, "record", arguments) }
+        await until("the call did not start") { gate.waiting }
+
+        server.stop()
+
+        #expect(cancelled.withLock { $0 }, "the call lives after the stop")
+        gate.open()
+        #expect(await reply.value == .reply(RecordAnswer.ended.reply(package: package.path)))
         await studio.settle()
     }
 

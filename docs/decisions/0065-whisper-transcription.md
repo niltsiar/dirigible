@@ -93,7 +93,7 @@ Base: A, because each part has one owner: the files own the audio, Core owns the
 ## Usage sketch
 
 ```swift
-// App: Tools > Transcribe Track...
+// App: Tools > Transcribe...
 let report = try await studio.transcribe(
     track: track, language: .automatic, model: .base, agent: nil,
     progress: { fraction in banner.fraction = fraction })

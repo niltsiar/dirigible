@@ -5,7 +5,7 @@ import Testing
 
 @testable import DirigibleApp
 
-/// Tools > Transcribe Track... (decision 0065, C20, U21): the values of the sheet.
+/// Tools > Transcribe... (decision 0065, C20, U21): the values of the sheet.
 struct TranscribeSheetTests {
     static let host = TranscribeDraft.Choice(id: "t1", name: "Host", words: 0)
     static let guest = TranscribeDraft.Choice(id: "t2", name: "Guest", words: 0)
@@ -23,9 +23,9 @@ struct TranscribeSheetTests {
         let spoken = TranscribeDraft.Choice(id: "t1", name: "Host", words: 42)
         var draft = try Self.draft([spoken, Self.guest], selected: "t1")
         #expect(draft.buttonTitle == .sheetTranscribeReplace && draft.words == 42)
-        draft.track = "t2"
+        draft.target = .one("t2")
         #expect(draft.buttonTitle == .sheetTranscribeStart && draft.words == 0)
-        draft.track = "t1"
+        draft.target = .one("t1")
         draft.model = .catalog(.smallQ51)
         #expect(draft.buttonTitle == .sheetTranscribeReplace, "both models are on disk")
         let download = try Self.draft([spoken], selected: "t1", onDisk: [.base])

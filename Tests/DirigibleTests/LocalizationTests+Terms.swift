@@ -65,4 +65,5 @@ private let namedCommands: [(text: L10n, titles: [L10n])] = [
     (.trackStateRetryStopped, [.menuRecordMonitor]),
     (.emptyCall, [.menuTrackAddCall]),
     (.panelExportNoteTitle, [.menuFileEpisodeInfo]),
+    (.sheetTranscribeNoteNone, [.sheetTranscribeReplaceExisting]),
 ]

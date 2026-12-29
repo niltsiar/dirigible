@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+
+@testable import DirigibleApp
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// All Tracks in the Transcribe sheet (decision 0065 D5, C14): the start of the Track pop-up, the tracks of the
+/// job, Replace existing words, and the notes.
+extension TranscribeSheetTests {
+    /// A sheet over the tracks t1, t2, ... with `names`, each with a file of its own but the tracks of `empty`.
+    /// Each track of `words` has one word.
+    static func allTracks(
+        _ names: [String], selected: TrackID? = nil, words: [TrackID] = [], muted: [TrackID] = [],
+        empty: [TrackID] = []
+    ) throws -> TranscribeDraft {
+        var session = Session(sampleRate: 48_000)
+        for (index, name) in names.enumerated() {
+            let (track, file) = (TrackID("t\(index + 1)"), FileID("f\(index + 1)"))
+            try session.addTrack(track, name: name, layout: .mono)
+            if empty.contains(track) { continue }
+            try session.addFile(AudioFile(id: file, path: "\(file).wav", layout: .mono, length: 48_000))
+            try session.place(
+                Clip(id: ClipID("c\(index + 1)"), file: file, start: 0, offset: 0, length: 48_000), on: track)
+        }
+        let cue = try TranscriptFile(data: Data(#"{"words":[{"word":"cue","start":0.5,"end":0.6}]}"#.utf8))
+        for track in words { _ = try session.importTranscript(cue, name: "import", track: track, at: 0) }
+        try session.setMuted(true, tracks: muted)
+        return try draft(TranscribeDraft.choices(in: session), selected: selected)
+    }
+
+    static func notes(_ draft: TranscribeDraft) throws -> [String] {
+        let table = try stringsTable("en")
+        return draft.trackNotes(locale: Locale(identifier: "en")) { table[$0.rawValue] ?? $0.rawValue }
+    }
+
+    @Test(.tags(.goodTest)) func noSelectedHeaderStartsOnAllTracks() throws {
+        let all = try Self.allTracks(["Host", "Guest"])
+        let request = try #require(all.request)
+        #expect(all.target == .all && request.tracks.map(\.name) == ["Host", "Guest"] && !request.replace)
+        #expect(all.canStart && !all.offersReplace && all.buttonTitle == .sheetTranscribeStart)
+
+        #expect(try Self.allTracks(["Host", "Guest"], selected: "t2").target == .one("t2"))
+        #expect(try Self.allTracks(["Host"]).target == .one("t1"))
+    }
+
+    /// The sheet names each track that it leaves out for its words or its mute, and no track with no clip.
+    @Test(.tags(.goodTest)) func theNotesNameTheTracks() throws {
+        var draft = try Self.allTracks(
+            ["Host", "Guest", "Music", "Room"], words: ["t1", "t3"], muted: ["t3"], empty: ["t4"])
+        #expect(draft.request?.tracks.map(\.id) == ["t2"] && draft.offersReplace && !draft.replace)
+        #expect(try Self.notes(draft) == ["Skipped (already has words): Host", "Skipped (Mute or Solo): Music"])
+        #expect(draft.buttonTitle == .sheetTranscribeStart)
+
+        draft.replace = true
+        #expect(draft.request?.tracks.map(\.id) == ["t1", "t2"] && draft.request?.replace == true)
+        #expect(try Self.notes(draft) == ["Words to replace: Host", "Skipped (Mute or Solo): Music"])
+        #expect(draft.buttonTitle == .sheetTranscribeReplace)
+    }
+
+    /// The button is off, and the text shows only when Replace existing words gives each track that has a clip.
+    @Test func noTrackLeftTurnsTheButtonOff() throws {
+        var draft = try Self.allTracks(["Host", "Guest", "Room"], words: ["t1", "t2"], empty: ["t3"])
+        #expect(!draft.replace && draft.offersReplace && draft.needsReplace && !draft.canStart)
+        #expect(try Self.notes(draft).isEmpty)
+        draft.replace = true
+        #expect(!draft.needsReplace && draft.canStart && draft.buttonTitle == .sheetTranscribeReplace)
+
+        let muted = try Self.allTracks(["Host", "Music"], words: ["t1"], muted: ["t2"])
+        #expect(!muted.needsReplace && !muted.canStart)
+        #expect(try Self.notes(muted) == ["Skipped (already has words): Host", "Skipped (Mute or Solo): Music"])
+    }
+
+    /// A track that the user picks runs with Replace on, also when it is muted, and shows no checkbox.
+    @Test func aPickedTrackWithWordsKeepsTheReplaceButton() throws {
+        let draft = try Self.allTracks(["Host", "Guest"], selected: "t1", words: ["t1"], muted: ["t1"])
+        #expect(draft.request?.tracks.map(\.id) == ["t1"] && draft.request?.replace == true)
+        #expect(draft.buttonTitle == .sheetTranscribeReplace && draft.replaceNote != nil && !draft.offersReplace)
+        #expect(try Self.notes(draft).isEmpty)
+    }
+}

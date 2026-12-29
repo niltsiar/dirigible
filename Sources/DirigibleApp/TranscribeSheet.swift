@@ -25,7 +25,7 @@ struct TranscribeRequest: Hashable {
     var noWords: [String] = []
 }
 
-/// The values of the Tools > Transcribe Track... sheet (decision 0065, UI council C-2 to C-6).
+/// The values of the Tools > Transcribe... sheet (decision 0065, UI council C-2 to C-6).
 struct TranscribeDraft: Equatable {
     static let languageKey = "transcribe.language"
     /// The models that the sheet offers: each catalog model with a title, in catalog order.
@@ -35,13 +35,23 @@ struct TranscribeDraft: Equatable {
         let id: TrackID
         let name: String
         /// The words of all transcripts on the track.
-        var words: Int
+        let words: Int
+        /// Why All Tracks leaves out the track while Replace existing words is off; nil when it runs.
+        var skip: TranscribeSkip?
+    }
+
+    /// The Track pop-up.
+    enum Target: Hashable {
+        case all
+        case one(TrackID)
     }
 
     private(set) var tracks: [Choice]
     /// The offered models whose file is in the model folder.
     let onDisk: Set<WhisperModel>
-    var track: TrackID
+    var target: Target
+    /// Replace existing words, for All Tracks alone: a track that the user picks always gets new words.
+    var replace = false
     var language: WhisperLanguage
     var model: ModelEntry
     /// The model file of the user that the app keeps, and whether it was missing at the sheet open.
@@ -54,8 +64,8 @@ struct TranscribeDraft: Equatable {
     /// The entry before Choose Model File..., while the open panel and the check run.
     var beforeChoice: ModelEntry?
 
-    /// Nil with no track. `selected` is the first track when it is nil or not in `tracks`. The
-    /// model is `remembered`, the model of the last job for `language` (U21), else
+    /// Nil with no track. With no `selected` in `tracks`, the sheet starts on All Tracks, or on the one
+    /// track of the session. The model is `remembered`, the model of the last job for `language` (U21), else
     /// `WhisperModel.standard(for:)`.
     init?(
         tracks: [Choice], selected: TrackID?, onDisk: Set<WhisperModel>, language: WhisperLanguage,
@@ -67,8 +77,21 @@ struct TranscribeDraft: Equatable {
         self.language = language
         self.kept = kept
         model = .catalog(.standard(for: language))
-        track = tracks.contains { $0.id == selected } ? selected ?? first.id : first.id
+        if let selected, tracks.contains(where: { $0.id == selected }) {
+            target = .one(selected)
+        } else {
+            target = tracks.count > 1 ? .all : .one(first.id)
+        }
         select(Self.firstModel(for: language, kept: kept, remembered: remembered))
+    }
+
+    /// The tracks of `session` in its order, with the skips of `TranscribePlan`.
+    static func choices(in session: Session) -> [Choice] {
+        let skipped = TranscribePlan(session, replace: false).skipped
+        let skips = Dictionary(uniqueKeysWithValues: skipped.map { ($0.track, $0.reason) })
+        return session.tracks.map {
+            Choice(id: $0.id, name: $0.name, words: session.words(on: [$0.id]).count, skip: skips[$0.id])
+        }
     }
 
     /// The model that a sheet with `language` starts on (C19): `remembered`, else the standard model of
@@ -78,7 +101,21 @@ struct TranscribeDraft: Equatable {
         return .catalog(.standard(for: language))
     }
 
-    var words: Int { tracks.first { $0.id == track }?.words ?? 0 }
+    /// The tracks of the job, in session order.
+    var running: [Choice] {
+        switch target {
+        case .all: tracks.filter { $0.skip == nil || (replace && $0.skip == .hasWords) }
+        case .one(let id): tracks.filter { $0.id == id }
+        }
+    }
+    /// The words of the picked track; 0 for All Tracks.
+    var words: Int { target == .all ? 0 : running.first?.words ?? 0 }
+    /// Replace existing words shows: All Tracks has a track with words that it can run.
+    var offersReplace: Bool { target == .all && tracks.contains { $0.skip == .hasWords } }
+    /// No track is left, and only because of the words of each one.
+    var needsReplace: Bool {
+        offersReplace && !replace && tracks.allSatisfy { $0.skip == .hasWords || $0.skip == .noClip }
+    }
     var needsDownload: Bool {
         guard case .catalog(let model) = model else { return false }
         return !onDisk.contains(model)
@@ -91,10 +128,8 @@ struct TranscribeDraft: Equatable {
     /// English-only file took the pop-up.
     var choice: WhisperLanguage { languageBeforeFile ?? language }
 
-    /// The word counts of `session`: a job that started before the sheet can add words under it.
-    mutating func recount(in session: Session) {
-        for index in tracks.indices { tracks[index].words = session.words(on: [tracks[index].id]).count }
-    }
+    /// The words and the skips of `session`: a job that started before the sheet can add words under it.
+    mutating func recount(in session: Session) { tracks = Self.choices(in: session) }
 
     /// Selects `entry`. An English-only file sets the language to English and locks it; another
     /// entry gives back the language before the file.
@@ -144,6 +179,18 @@ struct TranscribeDraft: Equatable {
         return words == 1 ? L10n.sheetTranscribeNoteReplaceOne.text : L10n.sheetTranscribeNoteReplaceMany.format(words)
     }
 
+    /// The notes of All Tracks, with the names of the tracks: those with words, then those that are muted or
+    /// not soloed. `table` gives the format of a key.
+    func trackNotes(locale: Locale = .current, table: (L10n) -> String = { $0.text }) -> [String] {
+        guard target == .all, !needsReplace else { return [] }
+        func names(_ skip: TranscribeSkip) -> [String] { tracks.filter { $0.skip == skip }.map(\.name) }
+        let words = replace ? L10n.sheetTranscribeNoteReplaced : .sheetTranscribeNoteSkipped
+        return [
+            trackLine(words, names(.hasWords), locale: locale, table: table),
+            trackLine(.sheetTranscribeNoteUnheard, names(.unheard), locale: locale, table: table),
+        ].compactMap { $0 }
+    }
+
     /// The notes of the model, in the place of the check line: the download, and for a kept file
     /// the facts of its record and the note of a model that is not from the list.
     var modelNotes: [String] {
@@ -156,15 +203,17 @@ struct TranscribeDraft: Equatable {
         return notes
     }
 
-    /// The default button: the download comes first, then Replace for a track with words.
+    /// The default button: the download comes first, then Replace for a job that replaces words.
     var buttonTitle: L10n {
         if needsDownload { return .sheetTranscribeDownload }
-        return words > 0 ? .sheetTranscribeReplace : .sheetTranscribeStart
+        return words > 0 || (replace && offersReplace) ? .sheetTranscribeReplace : .sheetTranscribeStart
     }
 
-    /// Nil while the pop-up has no model to run: Choose Model File... or a file entry with no kept
-    /// file.
+    /// Nil while All Tracks has no track to run, and while the pop-up has no model to run: Choose Model
+    /// File... or a file entry with no kept file.
     var request: TranscribeRequest? {
+        let items = running.map { TranscribeRequest.Item(id: $0.id, name: $0.name) }
+        guard !items.isEmpty else { return nil }
         let model: WhisperModelChoice
         switch self.model {
         case .catalog(let entry): model = .catalog(entry)
@@ -173,10 +222,9 @@ struct TranscribeDraft: Equatable {
             model = .file(kept.url, passed: kept.passed)
         case .choose: return nil
         }
-        let name = tracks.first { $0.id == track }?.name ?? track.rawValue
         return TranscribeRequest(
-            tracks: [TranscribeRequest.Item(id: track, name: name)], replace: true, language: language,
-            choice: choice, model: model)
+            tracks: items, replace: target == .all ? replace : true, language: language, choice: choice,
+            model: model)
     }
 
     /// The size of the model file in the units of the Finder, from the catalog byte count.
@@ -212,56 +260,7 @@ struct TranscribeDraft: Equatable {
     }
 }
 
-/// The Language pop-up of the sheet (UI council C-3 and U21).
-enum TranscribeLanguages {
-    /// The whisper codes of the preferred languages of the user, in order, with no repeat.
-    static func preferred(_ identifiers: [String], supported: [String] = WhisperLanguage.codes) -> [String] {
-        var seen: [String] = []
-        for identifier in identifiers {
-            guard let code = Locale.Language(identifier: identifier).languageCode?.identifier,
-                supported.contains(code), !seen.contains(code)
-            else { continue }
-            seen.append(code)
-        }
-        return seen
-    }
-
-    /// The first selection: the last choice, else the app language when whisper supports it, else
-    /// Automatic. A wrong detection from silence or crosstalk costs a full rerun.
-    static func first(stored: String?, appLanguage: String?, supported: [String] = WhisperLanguage.codes)
-        -> WhisperLanguage
-    {
-        if stored == "auto" { return .automatic }
-        if let stored, supported.contains(stored) { return .code(stored) }
-        if let appLanguage, let code = Locale.Language(identifier: appLanguage).languageCode?.identifier,
-            supported.contains(code)
-        {
-            return .code(code)
-        }
-        return .automatic
-    }
-
-    static func stored(_ language: WhisperLanguage) -> String {
-        switch language {
-        case .automatic: "auto"
-        case .code(let code): code
-        }
-    }
-
-    /// The name of a code in the language of the app, else the code.
-    static func name(_ code: String, locale: Locale = .current) -> String {
-        locale.localizedString(forLanguageCode: code) ?? code
-    }
-
-    /// All codes by name.
-    static func byName(_ codes: [String], locale: Locale = .current) -> [String] {
-        codes.sorted {
-            name($0, locale: locale).localizedStandardCompare(name($1, locale: locale)) == .orderedAscending
-        }
-    }
-}
-
-/// Tools > Transcribe Track... (decision 0065): the track, the language, the model, and the notes.
+/// Tools > Transcribe... (decision 0065): the track, the language, the model, and the notes.
 /// Return is the default button, Escape is Cancel. The values are the draft of the window, which
 /// the window changes after the open panel and the check of a model file.
 struct TranscribeSheet: View {
@@ -290,10 +289,15 @@ struct TranscribeSheet: View {
                 Picker(
                     L10n.sheetTranscribeTrack.key,
                     selection: Binding(
-                        get: { model.transcribe.draft?.track ?? draft.track },
-                        set: { model.transcribe.draft?.track = $0 })
+                        get: { model.transcribe.draft?.target ?? draft.target },
+                        set: { model.transcribe.draft?.target = $0 })
                 ) {
-                    ForEach(draft.tracks, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
+                    if draft.tracks.count > 1 {
+                        Text(L10n.sheetTranscribeAll.key).tag(TranscribeDraft.Target.all)
+                    }
+                    ForEach(draft.tracks, id: \.id) {
+                        Text(verbatim: $0.name).tag(TranscribeDraft.Target.one($0.id))
+                    }
                 }
                 Picker(
                     L10n.sheetTranscribeLanguage.key,
@@ -329,7 +333,17 @@ struct TranscribeSheet: View {
                 }
             }
             .formStyle(.columns)
+            if draft.offersReplace {
+                Toggle(
+                    L10n.sheetTranscribeReplaceExisting.key,
+                    isOn: Binding(
+                        get: { model.transcribe.draft?.replace ?? draft.replace },
+                        set: { model.transcribe.draft?.replace = $0 })
+                ).toggleStyle(.checkbox)
+            }
             if let replace = draft.replaceNote { note(replace) }
+            if draft.needsReplace { note(L10n.sheetTranscribeNoteNone.text) }
+            ForEach(draft.trackNotes(), id: \.self) { note($0, limit: 2) }
             VStack(alignment: .leading, spacing: 6) {
                 if let check = draft.check {
                     checkLine(check)

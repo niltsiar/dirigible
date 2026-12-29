@@ -150,7 +150,7 @@ struct SessionView: View {
                 repairSheet(studio)
                 debleedSheet(studio)
             }
-            // Tools > Transcribe Track... (decision 0065). Only its buttons close it.
+            // Tools > Transcribe... (decision 0065). Only its buttons close it.
             .background {
                 Color.clear.sheet(isPresented: Binding(get: { model.transcribe.draft != nil }, set: { _ in })) {
                     if model.transcribe.draft != nil { TranscribeSheet(model: model) }

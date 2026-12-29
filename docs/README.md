@@ -17,7 +17,7 @@ This file lists every doc of the repo, by group. The [README](../README.md) link
 
 ## Glossary and principles
 
-- [Glossary](../CONTEXT.md): the terms of transcripts.
+- [Glossary](../CONTEXT.md): the terms of transcripts. When a change settles a term of the project, write it there at once: what the term is, in one or two sentences, with the words to avoid and no implementation detail.
 - [Engineering principles](principles.md): the rules that skills and reviewers cite.
 
 ## Rules for agents and developers
@@ -27,7 +27,7 @@ This file lists every doc of the repo, by group. The [README](../README.md) link
 
 ## Decisions
 
-Each record has a number, a status, and an area: product (what the app does or how it is built) or workflow (how the project runs). The numbers 0058, 0068, and 0069 are not used. A record can name a run or a `.scratchpads/` path: these are local working notes that are not in the repo.
+Each record has a number, a status, and an area: product (what the app does or how it is built) or workflow (how the project runs). The numbers 0058, 0068, and 0069 are not used. A record can name a run or a `.scratchpads/` path: these are local working notes that are not in the repo. Write a new record, in the form of 0001, only for a choice that is hard to reverse, that surprises a reader who does not know the reason, and that had a real alternative.
 
 | Number | Title | Status | Area |
 |---|---|---|---|

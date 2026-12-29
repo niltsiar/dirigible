@@ -16,6 +16,15 @@ struct TranscribeRun {
     var sent: (number: Int, fraction: Double)?
 }
 
+/// The running transcription job for the banner of a window that did not start it (decision 0065 D5).
+public struct TranscriptionShown: Sendable {
+    /// The names of the tracks at the start, in the order of the job.
+    public let names: [String]
+    public let since: ContinuousClock.Instant
+    /// Nil until the first progress value.
+    public internal(set) var stage: TranscribeProgress?
+}
+
 /// The end of a transcription job that started (decision 0065 D5). A refused start throws. Each list
 /// is in the order of the job.
 public struct TranscribeOutcome: Hashable, Sendable {
@@ -110,10 +119,17 @@ extension Studio {
         let (environment, lock, run) = (environment, lock, ReadRun())
         readRuns.append(run)
         transcribing = TranscribeRun(run: run)
+        transcriptionShown = TranscriptionShown(
+            names: tracks.map { session.track($0)?.name ?? $0.rawValue }, since: .now)
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled], reason: environment.transcribeReason)
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        let hop: @Sendable (TranscribeProgress) -> Void = { stage in Task { @MainActor in progress(stage) } }
+        let report: @MainActor @Sendable (TranscribeProgress) -> Void = { stage in
+            // A late value can come after the end of the job, also during the next one.
+            if self.transcribing?.run === run { self.transcriptionShown?.stage = stage }
+            progress(stage)
+        }
+        let hop: @Sendable (TranscribeProgress) -> Void = { stage in Task { @MainActor in report(stage) } }
         // `.check` and `.checked` arrive in order and before the job ends, so a caller keeps a passed
         // check whatever the end of the job.
         let announce: @Sendable (TranscribeProgress) async -> Void = { stage in
@@ -124,7 +140,7 @@ extension Studio {
                 case .checked(let record): self.transcribing?.passed = record
                 default: break
                 }
-                progress(stage)
+                report(stage)
             }
         }
         let lengths = tracks.map { session.transcribeLength($0) }
@@ -140,7 +156,7 @@ extension Studio {
             guard number > last.number || (number == last.number && value >= last.fraction) else { return }
             let fraction = max(value, last.fraction)
             self.transcribing?.sent = (number: number, fraction: fraction)
-            progress(.transcribe(fraction, track: tracks[index], number: number, count: tracks.count))
+            report(.transcribe(fraction, track: tracks[index], number: number, count: tracks.count))
         }
         func checkStop() throws(StudioError) {
             guard run.cancelled.withLock({ $0 }) else { return }
@@ -319,7 +335,7 @@ extension Studio {
     /// Takes the job of `run` out of `transcribing` and `readRuns`, and lets Undo take back its entries.
     private func leaveTranscription(_ run: ReadRun) {
         holdUndo(false)
-        if transcribing?.run === run { transcribing = nil }
+        if transcribing?.run === run { (transcribing, transcriptionShown) = (nil, nil) }
         endRead(run)
     }
 }

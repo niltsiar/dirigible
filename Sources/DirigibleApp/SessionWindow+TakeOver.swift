@@ -10,7 +10,7 @@ extension SessionWindow {
         guard let studio, case .recording = studio.transport, let recording = studio.session.recording else {
             return []
         }
-        return recordOverTracks(studio.session, recording.armedTracks, from: recording.playheadFrame)
+        return recordOverTracks(studio.session, recording.armedTracks, from: recording.playheadFrame).map(\.name)
     }
 
     /// The second line of the take banner, or nil when the take replaces nothing.

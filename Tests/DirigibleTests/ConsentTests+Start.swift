@@ -243,4 +243,40 @@ extension ConsentTests {
         _ = view.cancelGesture()
         await model.close()
     }
+
+    enum ClipChange: CaseIterable { case newClip, newName, earlierClip, removedClip }
+
+    /// The sheet names the tracks that the take records over, so a clip that comes after the start behind the
+    /// sheet starts no take. Controls: a new name, a clip before the start, and a clip that goes.
+    @Test(arguments: ClipChange.allCases) func aNewClipBeforeTheStartStartsNoTake(_ change: ClipChange) async throws {
+        let (model, studio) = try await window()
+        func place(_ id: ClipID, at start: Frames) throws {
+            try studio.edit(ripple: false) { s throws(SessionError) in
+                try s.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 48_000))
+                try s.place(Clip(id: id, file: "f", start: start, offset: 0, length: 48_000), on: "t1")
+            }
+        }
+        if change == .newName || change == .removedClip { try place("c", at: 96_000) }
+        let prompts = holdPrompts(model, studio)
+        defer { prompts.gate.open() }
+        let started = try await startAtThePrompt(.click, model, prompts)
+
+        switch change {
+        case .newClip: try place("c", at: 96_000)
+        case .earlierClip: try place("c", at: 0)
+        case .newName: try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t1", to: "Ana") }
+        case .removedClip: try studio.edit(ripple: false) { s throws(SessionError) in try s.removeClips(["c"]) }
+        }
+        prompts.gate.open()
+
+        let answer = try #require(await started.value)
+        if change == .newClip {
+            #expect(answer == .grantChanged, "\(answer)")
+            #expect(studio.transport == .idle, "the take records over a clip that the sheet did not name")
+        } else {
+            #expect(studio.transport == .recording(take: 1), "\(change): \(answer)")
+            await model.stop()
+        }
+        await model.close()
+    }
 }

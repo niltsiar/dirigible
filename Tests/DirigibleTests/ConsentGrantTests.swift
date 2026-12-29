@@ -97,7 +97,7 @@ extension ConsentTests {
                 try s.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 48_000))
                 try s.place(Clip(id: "c", file: "f", start: 1000, offset: 0, length: 1000), on: "t1")
             }
-            #expect(recordOverTracks(studio.session, ["t1"], from: 1500) == ["Host"])
+            #expect(recordOverTracks(studio.session, ["t1"], from: 1500).map(\.name) == ["Host"])
         case .otherDevice: try route(.device(uid: "other", channels: .mono(1)))
         case .otherChannels: try route(.device(uid: "duo", channels: .mono(2)))
         case .appRoute: try route(.app(bundleID: "us.zoom.xos"), .stereo)
@@ -158,7 +158,9 @@ extension ConsentTests {
         #expect(value == .grantChanged, "\(value)")
         #expect(studio.transport == .idle && model.consent == nil)
         let text = try replyText(value, isError: true)
-        #expect(text == "A track route changed during the start. Ask again: the sheet shows.")
+        #expect(
+            text == "A track route changed, or a track got audio after the start, before the take started. "
+                + "Ask again: the sheet shows.")
         await model.close()
     }
 

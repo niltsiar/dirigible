@@ -123,7 +123,7 @@ import Observation
     @ObservationIgnored var confirmWaitForCopy: @MainActor () -> Bool = {
         copyQuestion().runModal() == .alertFirstButtonReturn
     }
-    /// The longest wait of Quit after Wait: then it asks again. Tests give their own.
+    /// The longest wait of Quit for a copy after Wait, and for the Favorites edits. Tests give their own.
     @ObservationIgnored var copyWaitLimit = Duration.seconds(10)
     @ObservationIgnored var replyToTerminate: @MainActor (Bool) -> Void = {
         NSApp.reply(toApplicationShouldTerminate: $0)

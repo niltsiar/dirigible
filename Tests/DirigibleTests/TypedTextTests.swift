@@ -23,13 +23,13 @@ import os
     }
 
     /// The window of a 10 s package: t1 (dialogue) and t2 (music) have a clip of noise.
-    func open() async throws -> (SessionWindow, Studio, NSWindow) {
+    func open(in app: AppDelegate? = nil) async throws -> (SessionWindow, Studio, NSWindow) {
         let url = try await timelinePackage(in: folder.url, tracks: 2, seconds: 10, noise: true, device: "duo")
         var session = try Session(contentsOf: url)
         try session.setRole(.dialogue, tracks: ["t1"])
         try session.setRole(.music, tracks: ["t2"])
         try session.write(to: url)
-        let (model, studio, window, _) = try await openLanes(app, url)
+        let (model, studio, window, _) = try await openLanes(app ?? self.app, url)
         return (model, studio, window)
     }
 

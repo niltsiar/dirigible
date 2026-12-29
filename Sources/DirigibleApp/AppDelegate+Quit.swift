@@ -2,12 +2,13 @@ import AppKit
 
 extension AppDelegate {
     /// During a take, one question. A refused episode draft stops Quit, as it stops Close. Then the
-    /// takes of all windows end, and every window settles. While a copy writer of the app writes, also
-    /// with no window open, Quit asks again after each Wait of `copyWaitLimit`. A writer that missed the
-    /// stop limit gives one more question, and so does a window whose last save still failed.
+    /// takes of all windows end, and every window settles. Quit waits for the Favorites edits for
+    /// `copyWaitLimit` at most (decision 0081). While a copy writer of the app writes, also with no window
+    /// open, Quit asks again after each Wait of `copyWaitLimit`. A writer that missed the stop limit gives
+    /// one more question, and so does a window whose last save still failed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
-        let writing = secondCopyWriters.count > 0 || !lateWriters.names.isEmpty
+        let writing = secondCopyWriters.count > 0 || !lateWriters.names.isEmpty || favorites.openEdits > 0
         guard !windows.isEmpty || writing else { return .terminateNow }
         if windows.values.contains(where: \.isTakeRunning),
             !confirmQuit(L10n.alertQuitRecording.text, L10n.alertQuitRecordingConfirm.text, false)
@@ -36,12 +37,10 @@ extension AppDelegate {
             }
             for take in takes { await take.value }
             for window in open { await window.settle() }
+            await waitToLimit { favorites.openEdits > 0 }
             // The settle waits for a copy at most the stop limit. Quit now ends the copy queues.
             let writers = secondCopyWriters
-            while writers.count > 0, confirmWaitForCopy() {
-                let end = ContinuousClock.now + copyWaitLimit
-                while writers.count > 0, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
-            }
+            while writers.count > 0, confirmWaitForCopy() { await waitToLimit { writers.count > 0 } }
             let failed = open.filter { $0.studio?.saveError != nil }.map {
                 $0.url.deletingPathExtension().lastPathComponent
             }
@@ -60,6 +59,12 @@ extension AppDelegate {
             replyToTerminate(quit)
         }
         return .terminateLater
+    }
+
+    /// Returns when `busy` is false, or after `copyWaitLimit`.
+    private func waitToLimit(while busy: () -> Bool) async {
+        let end = ContinuousClock.now + copyWaitLimit
+        while busy(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
     }
 }
 

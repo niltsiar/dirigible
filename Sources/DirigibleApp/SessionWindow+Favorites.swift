@@ -79,7 +79,10 @@ extension SessionWindow {
     /// fault shows its alert.
     func editFavorites(_ body: @escaping @Sendable (inout Session) throws(SessionError) -> Void) {
         guard let favorites = app?.favorites else { return }
+        // Counted here and not in the task: a Quit can come before the task starts.
+        favorites.openEdits += 1
         Task { [weak self] in
+            defer { favorites.openEdits -= 1 }
             do throws(StudioError) {
                 _ = try await favorites.edit(body)
             } catch {

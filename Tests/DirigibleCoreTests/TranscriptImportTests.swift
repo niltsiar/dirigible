@@ -120,6 +120,19 @@ struct TranscriptImportTests {
         #expect(session.transcripts.count == 2)
     }
 
+    /// The midpoints of the long words "a" and "z" are outside the span of the new words. "early" ends 480 frames
+    /// before the midpoint of "A", and "late" is after the span, so both stay.
+    @Test func aLongOldWordOverANewWordGoes() throws {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 480_000), on: "host")
+        let old = try whisper([("a", 1, 7), ("early", 5, 6.74), ("b", 7, 7.5), ("z", 8, 9.5), ("late", 9.6, 9.9)])
+        try session.importTranscript(old, name: "t", track: "host", at: 0)
+        let new = try whisper([("A", 6.5, 7), ("B", 7, 7.5), ("Z", 8, 8.5)])
+        try session.importTranscript(new, name: "u", track: "host", at: 0)
+
+        #expect(session.words().map(\.text) == ["early", "A", "B", "Z", "late"])
+    }
+
     /// T5. A transcript with no unit over a clip of the track is refused, and the session stays.
     @Test func noWordOnTheTrackIsRefused() throws {
         var session = try transcriptSession()

@@ -28,4 +28,18 @@ struct SessionFileWordsTests {
         #expect(session.transcripts[id]?.words?["r"] == nil)
         #expect(session.words().map(\.range) == [1_000..<2_000])
     }
+
+    /// The old word has its midpoint before the new word and holds the midpoint of it, in the file and in its
+    /// derived file.
+    @Test func aLongOldWordGoesFromADerivedFileToo() throws {
+        var session = try transcriptSession()
+        try session.addFile(AudioFile(id: "d", path: "d.wav", layout: .mono, length: 1_000_000))
+        for file in ["h", "d"] as [FileID] { session.addWords([(1, 0..<300_000, "old")], file: file) }
+        let report = try session.addTranscript(
+            try words([("h", 290_000..<300_000, "new")]), name: "t", derived: [("h", "d", 0..<1_000_000)])
+
+        let id = try #require(report.id)
+        #expect(session.transcripts.count == 1)
+        #expect(session.transcripts[id]?.words?["d"]?.all.map(\.text) == ["new"])
+    }
 }

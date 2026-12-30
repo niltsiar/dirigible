@@ -27,7 +27,7 @@ The SRT, WebVTT, or Podcasting 2.0 JSON file that a transcript export writes, of
 _Avoid_: captions file
 
 **Speaker**:
-The name of the track that a word is on. Two tracks with one name are one speaker.
+The name of the track that a word is on. Two tracks with one name are one speaker. An import does not keep the names of the speakers in a Podcasting 2.0 JSON file.
 _Avoid_: person, talker
 
 **Cue**:

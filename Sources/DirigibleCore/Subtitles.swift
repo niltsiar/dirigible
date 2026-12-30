@@ -187,7 +187,8 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     /// change of speaker, and at a text that a reader could take for a name and a colon. WebVTT has a `WEBVTT`
     /// line, a dot, and a voice tag in each subtitle with a name, and escapes `&`, `<`, and `>` in the text and in
     /// the name. `-->` in a text or a name becomes `->`.
-    /// JSON has one segment on a line for each subtitle, with its text on one line and not changed.
+    /// JSON has one segment on a line for each subtitle, with its times in seconds, and its text on one line and not
+    /// changed.
     func text(_ subtitles: [SpeakerSubtitles.Subtitle], eachWord: Bool, sampleRate: Int) -> String {
         switch self {
         case .srt, .vtt: blockText(subtitles, eachWord: eachWord, sampleRate: sampleRate)

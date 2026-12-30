@@ -172,7 +172,7 @@ Goal: repair a recording: reduce noise and hum, level a voice, match voices, and
 19. **Export title warning (F166).** An export to MP3 or M4A with no episode title warns that the file has no title tag.
 20. **Marquee selection (F127).** A Shift-drag on the lanes selects the clips that the rectangle holds whole. A tester asked for it on 2026-10-15 (0038).
 21. **European Portuguese UI (F169).** A `pt-PT` table beside the Brazilian `pt` table, with its own item in the language pop-up (0010). The user asked for it on 2026-10-16.
-22. **Transcript import and export (F118, F121).** An SRT transcript imports, and a transcript exports as VTT or SRT (0061). The import of Podcasting 2.0 JSON and the JSON export are Later.
+22. **Transcript import and export (F118, F121).** An SRT transcript imports, and a transcript exports as VTT or SRT (0061). The import of Podcasting 2.0 JSON and the JSON export came in Release 10.
 23. **Crossfade at a seamless join (F163).** A crossfade at a join with two different gains uses the equal-gain curve (0036).
 24. **Take time map and sync state (F164).** The take time maps to the edited timeline, and the agent learns when an edit breaks the sync with the take (0061).
 25. **Agent transport and batch (F167, F168).** An agent plays a range, stops, and locates in the running app (0046). Many edit calls make one undo step in the app and one save on the files (0063).

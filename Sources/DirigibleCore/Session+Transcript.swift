@@ -13,15 +13,20 @@ struct ShownAnchor {
 /// moves the words with no transcript code. The anchors of a rendered file are on the root of its
 /// chain, in root frames (decision 0057 D11).
 extension Session {
+    /// The root of the file of `clip`, and the window of the clip in root frames.
+    func rootWindow(of clip: Clip) -> (file: FileID, frames: Range<Frames>) {
+        let root = self.root(of: clip.file)
+        return (root.file, (clip.offset + root.offset)..<(clip.offset + root.offset + clip.length))
+    }
+
     /// The anchors that show under the clips of `track`, clip by clip (decision 0055): those whose
-    /// midpoint is in the root-frame window of the clip.
-    func shownAnchors(on track: Track) -> [ShownAnchor] {
+    /// midpoint is in the root-frame window of the clip. `clips` nil is all clips.
+    func shownAnchors(on track: Track, clips: Range<Int>? = nil) -> [ShownAnchor] {
         var shown: [ShownAnchor] = []
-        for clip in track.clips {
-            let root = self.root(of: clip.file)
-            let file = (clip.offset + root.offset)..<(clip.offset + root.offset + clip.length)
+        for clip in track.clips[clips ?? track.clips.indices] {
+            let (root, file) = rootWindow(of: clip)
             for transcript in transcripts.values {
-                for anchor in transcript.words?[root.file]?.anchors(midpointIn: file) ?? [] {
+                for anchor in transcript.words?[root]?.anchors(midpointIn: file) ?? [] {
                     shown.append(ShownAnchor(clip: clip, file: file, transcript: transcript.id, anchor: anchor))
                 }
             }
@@ -38,17 +43,7 @@ extension Session {
     {
         var shown: [(word: SpokenWord, lane: Int)] = []
         for (lane, track) in self.tracks.enumerated() where tracks?.contains(track.id) ?? true {
-            var words: [SpokenWord] = shownAnchors(on: track).map { item in
-                let (clip, file, anchor) = (item.clip, item.file, item.anchor)
-                let start = clip.start + max(anchor.range.lowerBound, file.lowerBound) - file.lowerBound
-                let end = clip.start + min(anchor.range.upperBound, file.upperBound) - file.lowerBound
-                return SpokenWord(
-                    occurrence: WordOccurrence(
-                        word: WordID(transcript: item.transcript, number: anchor.number),
-                        fileStart: anchor.range.lowerBound, clip: clip.id),
-                    track: track.id, text: anchor.text, range: start..<end)
-            }
-            words.sort { ($0.range.lowerBound, $0.occurrence.word) < ($1.range.lowerBound, $1.occurrence.word) }
+            var words = shownWords(on: track)
             if let phrase { words = Self.matches(of: phrase, in: words) }
             shown += words.map { ($0, lane) }
         }
@@ -61,6 +56,20 @@ extension Session {
             ($0.word.range.lowerBound, $0.word.occurrence.word, $0.lane)
                 < ($1.word.range.lowerBound, $1.word.occurrence.word, $1.lane)
         }.map(\.word)
+    }
+
+    /// The words that show under the clips of `track`, by start, then word. `clips` nil is all clips.
+    func shownWords(on track: Track, clips: Range<Int>? = nil) -> [SpokenWord] {
+        shownAnchors(on: track, clips: clips).map { item in
+            let (clip, file, anchor) = (item.clip, item.file, item.anchor)
+            let start = clip.start + max(anchor.range.lowerBound, file.lowerBound) - file.lowerBound
+            let end = clip.start + min(anchor.range.upperBound, file.upperBound) - file.lowerBound
+            return SpokenWord(
+                occurrence: WordOccurrence(
+                    word: WordID(transcript: item.transcript, number: anchor.number),
+                    fileStart: anchor.range.lowerBound, clip: clip.id),
+                track: track.id, text: anchor.text, range: start..<end)
+        }.sorted { ($0.range.lowerBound, $0.occurrence.word) < ($1.range.lowerBound, $1.occurrence.word) }
     }
 
     /// Each run of `words` whose folded tokens equal the tokens of `phrase`. A word can hold more

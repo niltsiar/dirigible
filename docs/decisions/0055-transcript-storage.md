@@ -11,6 +11,7 @@
 - Amended: 2026-11-17, run `2026-11-04-boundary-fuzz`. A transcript file with an element depth over 64, or on which the parser pass stops, does not decode (see 0003 Rules).
 - Amended: 2026-12-29, run `2026-12-29-speaker-names`. An old word that holds the midpoint of a new word goes too, because a long first or last word stayed after a new transcription. A transcription replaces the old words of the audio that it read (0065 D4), not only those in the span of its words.
 - Amended: 2026-12-29, run `2026-12-29-transcribe-all`. The replace rule of a transcription job differs from that of the import (see 0065 D4).
+- Amended: 2026-12-30, run `2026-12-30-correct-words`. A correction changes the text of words, with no change of the storage (**Correction**).
 
 ## Context
 
@@ -76,13 +77,95 @@ The file name is the text of a new UUID. The `Transcript` value makes a new one 
 
 The three bump tests of 0024: a version 8 file reads; a session with no transcript writes version 7 or lower; a reader with `newest: 7` refuses version 8 with `unsupportedVersion`.
 
+## Correction
+
+### Context
+
+R7 (F120 part) asks to correct the text of a word or of a selection. The times stay, one correction is one undo step, and each export uses it.
+
+- A word has one anchor for each audio file: a number, a frame range, and a text. The timeline shows it under each clip that plays the middle of its range.
+- `Transcripts/<file>.xml` version 1 holds one line for each anchor, `number start end text`. The text can be any text that the session stores, also one with spaces.
+- The readable export (0061) takes a unit with two or more words as a phrase, and gives it a subtitle of its own.
+- A unit is a word of a transcription, or a cue of a subtitle file.
+
+### Decision
+
+**A correction changes the anchor.** `Session.correctWords(_:to:)` writes the new text in the anchor of the word. No file keeps the old text. `session.xml` stays at its version, and the transcript file stays at version 1. The words change, so the transcript gets a new file name, as with each change of its words. A correction that gives the same text changes nothing.
+
+**One word has one text.** The correction changes each anchor of the word in its transcript, in each file. So the two files of a split stereo clip stay equal. Each clip and each track that plays the word shows the new text.
+
+**The words of one call.** They are next to each other on one track, and they are of one transcript. The words of that transcript on the track, from the first named clip to the last one, decide what is next to what. The words of another transcript between them do not count. A call names 1 to 500 words. Two clips of the same audio show one word two times, so a call that gives this word two texts is refused.
+
+**One place changes.** The new text is split at white space. The words that are equal at the start and at the end of the two texts stay as they are. The rest is one place. In it, a part with no letter and no digit stays with the word before it, or with the word after it at the start:
+
+| Old words in the place | New words in the place | Result |
+|---|---|---|
+| n | n | Each word gets its new text and keeps its number and its range |
+| n | m, not n, 1 or more | The new words share the time of the old ones, by the length of their texts |
+| 0 | m | The place takes one more word of the call: the word before it, or the word after it at the start. The new words and that word share its time |
+| n | 0 | The words leave the transcript. The audio and the clips stay |
+
+When words share a time:
+
+- **Numbers.** A word of the place that has the text of an old one keeps its number. Each new text gets a new number, after the largest one of the transcript. An occurrence holds the start of the word in the file. So an occurrence from before the correction names the same word or is refused, and it never names another word.
+- **An added word takes time from its neighbour.** The neighbour becomes shorter. When "store" becomes "the store", "store" starts later, and its old occurrence is refused.
+- **The shown part.** The shared time is the part that all clips that show an old word of the place have in common. So each of these clips shows each new word. A clip shows a word when it plays the middle of the word.
+- **Each file on its own.** The share comes from the anchors of that file, in the frames of that file. The new numbers are the same in each file.
+- **Refusals.** The old words of the place must be in one clip. Each file of the transcript must have all of them or none. The new words are at most 500, and each one needs at least one frame. Else the call changes nothing.
+
+**A cue stays one unit.** A unit is a cue when it is a phrase (0061), or when at least half of all units of its transcript are phrases. The lists hold the words inside the units, each with its unit. The changed words of a cue go back into its text, with single spaces, and the cue keeps its number and its range. With another count of words, 1 or more, the place must be inside one cue. A cue with no word left leaves the transcript.
+
+**An empty text removes the words.** Whisper writes words over silence, and a person must be able to take them out of the subtitles with no cut of the audio. A transcript with no word left goes, as with each other edit (`setWords`).
+
+**What other actions do with a corrected word.**
+
+| Action | Result |
+|---|---|
+| Undo, Redo, Revert to a backup | The words of that state come back. Each state names its own transcript file |
+| Split, trim, crop, move, cut of a clip | The text stays with the audio. The middle of the word picks the clip, as before |
+| Copy to another session, a favorite, a session import | The corrected text goes with the words |
+| Split stereo, a render, a drift fix | The new file gets the corrected text, or reads it from its root file |
+| A transcription or an import that replaces the words there | The new words replace the corrected ones, as they replace all old words. Undo brings them back |
+| A job over all tracks with Replace off | The job does not remove corrected words, because their transcript is no longer one of the job (`JobTranscripts`) |
+| An older build that knows transcripts | It opens the session and shows the corrected text |
+
+**Surface.** `dirigible transcript correct <package> <occurrence>... --text <text>` and the tool `transcript_correct` (`occurrences`, `text`). Both write the rows of the new words, in the form of `transcript words`, or `Removed <n> words.` The occurrences of the words outside the place stay valid after it.
+
+**The batch (0063).** A measurement decides the role of the tool: 20 calls in one live batch on 27 000 words, each with another count of words. Up to 250 ms in total, it is a step. Above that, it runs alone, as `transcript_cut` does. The record gets the result and its number.
+
+### Limits
+
+- The transcript does not show which words a person corrected, and it does not keep the text of the transcriber. A new transcription does not keep the corrections.
+- The times of words that share a time are an estimate from the length of the text. With two errors in one call and another count of words, the equal words between them get estimated times too. A correction of each error on its own keeps them.
+- A short clip of the same audio makes the shared time short, because the new words must fit in the part that both clips play. When two clips play no common part of the old words, a changed count is refused. The same count of words moves no time, so it has no such refusal.
+- A clip that shows none of the old words can show one of the new ones, when it plays the middle of the new word.
+- Each new text gets a new number: a joined word, the parts of a split word, and an added word. `transcript cut` joins a run only over numbers that follow each other. So a cut of a run over such a word can leave the pause beside it, as for a skipped unit. It never cuts more than the named words. The Cut of the app takes the range, and it has no such limit.
+- Each save after a correction writes the whole transcript file again: about 0.9 MB for 27 000 words (3 h). The old file stays until Remove Unused Files finds that no state names it.
+
+### Alternatives considered
+
+- **A list of corrections beside the words** (format version 2: first number, last number, new text). It keeps the old text, and a correction can be taken back at any time. `Session.words` can join the two lists for each reader. But each edit that copies, moves, or drops words must also keep the list right: an import, a transcription, a paste, a rate change, a split stereo, and the removal of a file. It raises both versions, so an older build refuses the session. No reference app that we checked documents a return to the text of the transcriber.
+- **A second text on each anchor** (`number start end old new`). It has the version cost of the list, and it cannot say that two words became one.
+- **One unit with the whole new text for a changed count.** It needs no estimate of a time. But "alot" corrected to "a lot" is then a phrase, so the export gives these two words a subtitle of their own in the middle of a sentence.
+- **Corrections in `session.xml`.** The user decided that the words do not go there (0055).
+- **A new transcription or a forced alignment of the corrected part.** It gives real times. It needs the model, and it takes seconds for each word that a person fixes.
+- **A compare of the two lists with several places.** It keeps the times of equal words between two errors. It needs a list difference and a rule for the border of each place, and the user can correct each error on its own.
+- **The old numbers in order for the new words.** `transcript cut` then joins more runs. But an old occurrence of one word can then name another word.
+- **A new rule for the runs of `transcript cut`** (two words of one clip join, also when a number between them is missing). It removes the pause limit. But it makes a cut remove more audio, for a gain that only the command and the tool have.
+
+### Reverse triggers
+
+- A user asks to see the corrected words, to take one correction back after the session was closed, or to keep the corrections through a new transcription. Then choose the list of corrections, with format version 2.
+- A user reports a wrong cut inside words that share a time. Then align the part again.
+- The transcript files of a session pass 10 % of the size of its audio. Then let a save move the transcript files that no state names to the Trash.
+
 ## Consequences
 
 - Undo needs no new holder: each value in the history holds its words, and a file that it names stays until Remove Unused Files finds no holder.
 - An autosave of a session with a 27 000-word transcript writes only the reference. A change of the words makes a new name, and its first save encodes, checks, and writes about 0.9 MB once. At 3 h, optimized p90 (`TranscriptSaveBenchmark`, budgets 5 ms and 300 ms): the undo compare of an edit 0.009 ms, an autosave 47 ms, the first save after a change of the words 220 ms, and an open 103 ms. A backup grows by one line per transcript.
 - A version 7 build refuses a session with a transcript (0024 P3).
 - Split stereo shows the words on both new tracks. A word cut on one track ripples all tracks.
-- Later parsers (SRT, Podcasting 2.0 JSON) give a `TranscriptFile` and need no storage change. whisper.cpp in the app gives file words through `Session.addTranscript` (0065), with no storage change. Speakers and text corrections need a format change.
+- Later parsers (SRT, Podcasting 2.0 JSON) give a `TranscriptFile` and need no storage change. whisper.cpp in the app gives file words through `Session.addTranscript` (0065), with no storage change. Speakers need a format change.
 
 ## Alternatives considered
 

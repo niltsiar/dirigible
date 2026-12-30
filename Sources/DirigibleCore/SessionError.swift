@@ -69,9 +69,17 @@ public enum SessionError: Error, Hashable, Sendable {
     /// A paste of an excerpt at this sample rate into a session at another rate: the excerpt needs
     /// `Excerpt.resampled` first (decision 0042).
     case otherSampleRate(Int)
-    /// A cut names a word that is not on the timeline now, or whose anchor starts at another file
-    /// frame (decision 0055).
+    /// A cut or a correction names a word that is not on the timeline now, or whose anchor starts at another
+    /// file frame (decision 0055).
     case unknownWord(WordOccurrence)
+    /// A correction names no word, more than `Session.correctionLimit` words, words of two tracks or of two
+    /// transcripts, or words with another word between them (decision 0055). It changes nothing.
+    case wordsNotTogether
+    /// A correction gives one word two texts under two clips of the same audio (decision 0055). It changes nothing.
+    case correctionCrossesBorder
+    /// A correction changes the count of words, and a new word gets no frame or no number (decision 0055). It
+    /// changes nothing.
+    case noRoomForWords
     /// An import found no word over a clip of the track (decision 0055).
     case noWordOnTrack(TrackID)
     /// A take-time import found no clip of the track with a file of this take (decision 0061).

@@ -5,8 +5,9 @@ enum WhisperWords {
     /// A token that starts with a space starts a new word, and a special token drops. A word starts
     /// at its first token with a letter or a digit and ends at the end of its last token, so a
     /// leading quote does not move the start and a trailing comma moves the end. A text with no
-    /// letter or digit drops, but a trailing mark (`isTrailingMark`) goes to the word before it. It gives
-    /// no time, because it can come seconds after that word. The bytes of a word decode as one string,
+    /// letter or digit drops, but a trailing mark (`isTrailingMark`) goes to the word before it in its
+    /// segment. It gives no time, because it can come seconds after that word. The mark of a later segment
+    /// drops, because a second decode can replace that segment. A repeated mark stays once. The bytes of a word decode as one string,
     /// so a character split over two tokens joins. A scalar that `isStorableInSession` refuses is a word
     /// break: a control byte breaks inside its token, and the part after it starts at the token start;
     /// U+FFFE and U+FFFF can span two tokens, so they break the decoded word, and each part keeps its times.
@@ -25,7 +26,9 @@ enum WhisperWords {
                 let word = String(String.UnicodeScalarView(part)).trimmingCharacters(in: .whitespacesAndNewlines)
                 if let start, hasLetterOrDigit(word) {
                     words.append((TimedWord(text: word, start: start, end: end), segment))
-                } else if word.isTrailingMark, let last = words.indices.last {
+                } else if word.isTrailingMark, let last = words.indices.last, words[last].segment == segment,
+                    !words[last].word.text.hasSuffix(" \(word)")
+                {
                     words[last].word.text += " \(word)"
                 }
             }
@@ -40,9 +43,9 @@ enum WhisperWords {
                 guard !part.isEmpty else { continue }
                 if part.first == 0x20 && bytes.contains(where: { $0 != 0x20 }) { flush() }
                 bytes += part
-                if start == nil && hasLetterOrDigit(String(decoding: part, as: UTF8.self)) {
-                    start = token.start
+                if start == nil {
                     segment = token.segment
+                    if hasLetterOrDigit(String(decoding: part, as: UTF8.self)) { start = token.start }
                 }
                 if start != nil { end = token.end }
             }

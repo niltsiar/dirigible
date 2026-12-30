@@ -74,17 +74,28 @@ struct WhisperWordsTests {
 
     @Test(arguments: [" ?", " !", " :", " ;", " %", " &", " ?!", " ?\"", " %.", " %,", " ?)", " ?...", " :)"])
     func eachMarkStays(mark: String) {
-        for segment in [0, 1] {
-            let words = WhisperWords.joinWithSegments([
-                Self.token(" soir", 100, 130), Self.token(mark, 900, 950, segment: segment),
-                Self.token(" Non", 960, 990, segment: segment),
+        let words = WhisperWords.join([
+            Self.token(" soir", 100, 130), Self.token(mark, 900, 950), Self.token(" Non", 960, 990),
+        ])
+        #expect(
+            words == [
+                TimedWord(text: "soir\(mark)", start: 100, end: 130), TimedWord(text: "Non", start: 960, end: 990),
             ])
-            #expect(
-                words.map(\.word) == [
-                    TimedWord(text: "soir\(mark)", start: 100, end: 130), TimedWord(text: "Non", start: 960, end: 990),
-                ])
-            #expect(words.map(\.segment) == [0, segment])
-        }
+    }
+
+    /// A second decode can replace the words of segment 1, and it does not know the word before them.
+    @Test func aMarkOfALaterSegmentDrops() {
+        let words = WhisperWords.joinWithSegments([
+            Self.token(" bon", 100, 130), Self.token(" ?", 900, 950, segment: 1),
+            Self.token(" Je", 960, 990, segment: 1),
+        ])
+        #expect(words.map(\.word.text) == ["bon", "Je"])
+        #expect(words.map(\.segment) == [0, 1])
+    }
+
+    @Test func aRepeatedMarkStaysOnce() {
+        let marks = [" ?", " ?", " ?", " !"].map { Self.token($0, 130, 150) }
+        #expect(WhisperWords.join([Self.token(" soir", 100, 130)] + marks).map(\.text) == ["soir ? !"])
     }
 
     @Test func noiseDrops() {

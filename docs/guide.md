@@ -573,7 +573,8 @@ To correct the text of the transcript, select one or more words in the **Transcr
 - Each correction is one step of **Edit > Undo**. The new words are selected after it, so press Command-G to go to the next match of a search, then press Return to correct it.
 - The words must be of one track and next to each other, and at most 500. Else the command is off.
 - When a correction is not possible, your text stays and a line under the field says why. For example, a correction with another number of words cannot cross a cut or two subtitles.
-- When a take starts, the tab or the window closes, or you quit, a changed text is saved first. An empty field removes nothing then.
+- When you start a take, the tab or the window closes, or you quit, a changed text is saved first. An empty field removes nothing then.
+- A take that an agent starts does not change your text. The small window stays open, and you can press Return after the take.
 - When an agent changes the same words while the field is open, Return changes nothing. Your text stays, so you can copy it.
 
 A cut of a word that has a new number of words can keep or lose a part of the pause beside it. In Terminal, `dirigible transcript correct` makes the same correction, and an agent uses the tool `transcript_correct`.

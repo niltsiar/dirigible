@@ -103,8 +103,9 @@ extension SessionWindow {
     }
 
     /// Applies a changed text and closes the popover. An empty text and a refused one change no word, so they go; with
-    /// `keepRefused` (a click outside), a refused text stays open. A busy session takes no edit, so a changed text
-    /// waits for the next call. `commitDrafts()` does not call it: a job of an agent must not apply a half-typed text.
+    /// `keepRefused` (a click outside, Record), a refused text stays open. A busy session takes no edit, so a changed
+    /// text waits for the next call. `commitDrafts()` and `startTake` do not call it: a job or a take of an agent must
+    /// not apply a half-typed text.
     func saveCorrection(keepRefused: Bool = false) {
         guard let correction = transcriptCorrection else { return }
         if correction.isChanged, !correction.isRemoval {

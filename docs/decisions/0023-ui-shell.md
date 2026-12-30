@@ -79,7 +79,7 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 - **One edit.** Return calls `Session.correctWords` (0055) in one `Studio.edit` with the name `correctWords`, so the menu says Undo Correct Words. It reads the words again first: when another edit changed them, it changes nothing.
 - **Return in the text never renames a track** while words are selected, also when the command is off. It beeps then. On no word, it is Rename Track. In a header, it seeks (0016).
 - **A refusal keeps the typed text** and shows its line under the field.
-- **`commitDrafts()` does not apply the correction.** Jobs of agents call it, and they must not apply a half-typed text. `saveCorrection()` does: at a take start, at a window close, at Quit, when the tab or the inspector closes, and at a click outside. It applies a changed text. An empty, an unchanged, or a refused text goes, but a click outside keeps a refused text open.
+- **No act of an agent applies, closes, or drops the correction.** So `commitDrafts()` and `startTake` do not touch it: a job and a take of an agent call them. `saveCorrection()` applies a changed text: at Record of the user (Command-R, or the click on the sheet of an agent request), at a window close, at Quit, when the tab or the inspector closes, and at a click outside. An empty or an unchanged text goes. A refused text goes too, but Record and a click outside keep it open.
 - **A busy session keeps a changed text** until the next call of `saveCorrection()`. When the pane goes and comes back in that time, the popover shows again.
 - **Follow Playhead waits** while the correction is open. After it, the new words are selected, and the playhead does not move.
 

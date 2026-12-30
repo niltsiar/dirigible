@@ -140,12 +140,13 @@ struct TranscriptParseTests {
         #expect(throws: TranscriptFileError.unreadable) { try TranscriptFile(data: Data([0xFF, 0xFE, 0x00])) }
     }
 
-    /// A Podcasting 2.0 JSON file of `segments`. A nil end is left out.
-    static func podcast(_ segments: [(speaker: String, start: Double, end: Double?, body: String)]) throws
+    /// A Podcasting 2.0 JSON file of `segments`. A nil speaker or end is left out.
+    static func podcast(_ segments: [(speaker: String?, start: Double, end: Double?, body: String)]) throws
         -> TranscriptFile
     {
         let rows = segments.map { segment -> [String: Any] in
-            var row: [String: Any] = ["speaker": segment.speaker, "startTime": segment.start, "body": segment.body]
+            var row: [String: Any] = ["startTime": segment.start, "body": segment.body]
+            if let speaker = segment.speaker { row["speaker"] = speaker }
             if let end = segment.end { row["endTime"] = end }
             return row
         }
@@ -212,7 +213,8 @@ struct TranscriptParseTests {
     }
 
     /// C9. A segment with no end goes to the next later start, also with two segments at one start and with a later
-    /// start before it in the file. The last one has no length. A bad time is no time.
+    /// start before it in the file. A word takes 1.5 s of a pause at most, and a phrase takes all of it. The last one has
+    /// no length. A bad time is no time.
     @Test func podcastTimes() throws {
         let file = try Self.podcast([
             ("Ana", 1, nil, "One"), ("Ana", 1, nil, "two"), ("Ana", 5, nil, "five"), ("Ana", 2, nil, "three"),
@@ -221,10 +223,20 @@ struct TranscriptParseTests {
         #expect(
             file.units == [
                 .init(start: 1, end: 2, text: "One"), .init(start: 1, end: 2, text: "two"),
-                .init(start: 5, end: 6, text: "five"), .init(start: 2, end: 4, text: "three"),
+                .init(start: 5, end: 6, text: "five"), .init(start: 2, end: 3.5, text: "three"),
                 .init(start: 6, end: 6, text: "six"),
             ])
         #expect(file.untimed == 2)
+        let phrases = try Self.podcast([("Ana", 1, nil, "We had one."), ("Ana", 9, nil, "And two chairs.")])
+        #expect(phrases.units.first == .init(start: 1, end: 9, text: "We had one."))
+    }
+
+    /// A segment with no speaker has the speaker before it, so the rest of a word joins its word.
+    @Test func podcastSpeakerOnlyAtAChange() throws {
+        let file = try Self.podcast([
+            ("Ana", 0, 0.5, " Right"), (nil, 0.5, 1, "."), (nil, 1, 1.5, " So"), ("Luis", 2, 2.5, " yes"),
+        ])
+        #expect(file.units.map(\.text) == ["Right.", "So", "yes"] && file.speakers == 2)
     }
 
     /// C10. The key `body` alone chooses the format. The version and other fields do not count, and a segment with no

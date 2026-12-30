@@ -201,11 +201,7 @@ extension Studio {
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         return Task {
             await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    DispatchQueue.global(qos: .utility).async {
-                        continuation.resume(returning: work { cancelled.withLock { $0 } })
-                    }
-                }
+                await onJobThread(qos: .utility) { work { cancelled.withLock { $0 } } }
             } onCancel: {
                 cancelled.withLock { $0 = true }
             }

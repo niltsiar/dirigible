@@ -58,18 +58,15 @@ extension Studio {
         // On a GCD thread `Task.isCancelled` is false, so a cancel of the caller sets a flag that
         // the read reads at each block.
         let result = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
-                    continuation.resume(
-                        returning: Result { () throws(SessionFileError) in
-                            read(
-                                session, try lock.package(), hop,
-                                {
-                                    step()
-                                    let stop = run.cancelled.withLock { $0 }
-                                    if stop { run.observed.withLock { $0 = true } }
-                                    return stop
-                                })
+            await onJobThread(qos: .utility) { () -> Result<Success, SessionFileError> in
+                Result { () throws(SessionFileError) in
+                    read(
+                        session, try lock.package(), hop,
+                        {
+                            step()
+                            let stop = run.cancelled.withLock { $0 }
+                            if stop { run.observed.withLock { $0 = true } }
+                            return stop
                         })
                 }
             }

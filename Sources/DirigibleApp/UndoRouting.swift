@@ -131,14 +131,12 @@ final class UndoRoutingWindow: NSWindow {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// A mouse-down in the window is a click outside the popover of a correction: typed text applies first. A click on
-    /// the text comes before it, because no point of the pane has a word from the save to the next build.
+    /// A mouse-down in the window is a click outside the popover of a correction: typed text applies first. The text
+    /// view saves after its own click, because no point of the pane has a word from the save to the next build.
     override func sendEvent(_ event: NSEvent) {
         guard event.type == .leftMouseDown || event.type == .rightMouseDown else { return super.sendEvent(event) }
-        let isOnText = contentView?.hitTest(event.locationInWindow) is TranscriptTextView
-        if !isOnText { model?.clickOutsideCorrection() }
+        if !(contentView?.hitTest(event.locationInWindow) is TranscriptTextView) { model?.clickOutsideCorrection() }
         super.sendEvent(event)
-        if isOnText { model?.clickOutsideCorrection() }
     }
 
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

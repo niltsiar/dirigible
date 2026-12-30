@@ -105,8 +105,11 @@ struct BannerValueTests {
             output: LUFS(value: -16), truePeak: -1)
         rows.append(("exportReport usual", WindowBanner.exportReport(usual, file: "a.wav", url: url).text))
         rows.append(("exported alert", L10n.exportedLoudness(for: large) ?? ""))
-        let transcript = L10n.transcriptImportResult(skipped: 3, untimed: 2, repeated: 1, dropped: ["a.json"])
-        rows.append(("transcriptImport", transcript ?? ""))
+        for dropped in [["a.json"], []] {
+            let lines = L10n.transcriptImportResult(
+                skipped: 3, untimed: 2, repeated: 1, dropped: dropped, speakers: 12)
+            rows += lines.map { ("transcriptImport", $0) }
+        }
         rows.append(("silenceNote", SilenceNote(shortened: 3, removed: 201_600, rate: 48_000).text()))
         let fault = FinalizeError.readFailed(file: "Capture/take3.anchor", errno: EIO)
         let takes = takeSyncLines(
@@ -121,5 +124,24 @@ struct BannerValueTests {
         }
         #expect(rowProblems(rows) == [])
         #expect(!L10n.bannerSaveError.text.contains("%"), "the inner message of a save error goes to the detail line")
+    }
+
+    /// C12 of run transcript-json: the lost names of two speakers come after each problem of an import.
+    @Test(
+        arguments: [
+            (3, 2, 1, ["a.json"], "a.json didn't load. Check the file and import it again."),
+            (3, 2, 1, [], "3 words have no clip."), (0, 2, 1, [], "2 words have no time."),
+            (0, 0, 1, [], "1 word is over repeated audio."),
+        ] as [(Int, Int, Int, [String], String)])
+    func theNamesFollowEachProblem(
+        skipped: Int, untimed: Int, repeated: Int, dropped: [String], problem: String
+    ) throws {
+        let table = try stringsTable("en")
+
+        let lines = L10n.transcriptImportResult(
+            skipped: skipped, untimed: untimed, repeated: repeated, dropped: dropped, speakers: 2
+        ) { table[$0.rawValue] ?? "" }
+
+        #expect(lines == [problem, "The names of 2 speakers aren't kept."])
     }
 }

@@ -206,12 +206,13 @@ extension SessionWindow {
         let report = edit(ripple: false) { s throws(SessionError) in
             try s.importTranscript(file, name: name, track: track, at: .zero)
         }
-        guard let report,
-            let text = L10n.transcriptImportResult(
-                skipped: report.skipped, untimed: report.untimed, repeated: report.repeated, dropped: report.dropped)
-        else { return }
+        guard let report else { return }
+        let lines = L10n.transcriptImportResult(
+            skipped: report.skipped, untimed: report.untimed, repeated: report.repeated, dropped: report.dropped,
+            speakers: file.speakers)
+        guard !lines.isEmpty else { return }
         transcriptFollow.importPresses += 1
         transcriptFollow.importReport = TranscriptImportShown(
-            text: text, revision: studio.sessionRevision, press: transcriptFollow.importPresses)
+            lines: lines, revision: studio.sessionRevision, press: transcriptFollow.importPresses)
     }
 }

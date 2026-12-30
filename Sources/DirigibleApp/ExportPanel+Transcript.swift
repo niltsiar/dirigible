@@ -27,11 +27,11 @@ extension ExportPanel {
         @escaping @MainActor (TranscriptTarget?) -> Void
     ) -> Void
 
-    /// The save panel of Export Transcript: a form pop-up (SRT, WebVTT, or Text), whose extension the
-    /// name follows, and a check box for one subtitle for each word. `transcripts` has one or more, and
-    /// `tracks` is nil for one. With two or more, a transcript pop-up and the box of the speaker names show.
-    /// Each panel starts with SRT, one subtitle for each word off, and all transcripts with the names. The
-    /// panel asks before it replaces a file.
+    /// The save panel of Export Transcript: a form pop-up (SRT, WebVTT, Podcasting 2.0 JSON, or Text),
+    /// whose extension the name follows, and a check box for one subtitle for each word. `transcripts` has
+    /// one or more, and `tracks` is nil for one. With two or more, a transcript pop-up and the box of the
+    /// speaker names show. Each panel starts with SRT, one subtitle for each word off, and all transcripts
+    /// with the names. The panel asks before it replaces a file.
     @MainActor static func beginTranscript(
         for window: NSWindow, name: String, transcripts: [(id: TranscriptID, name: String)], tracks: TranscriptTracks?,
         done: @escaping @MainActor (TranscriptTarget?) -> Void
@@ -63,7 +63,7 @@ struct TranscriptImportTarget {
 }
 
 extension ExportPanel {
-    /// The open panel of Import Transcript: a Whisper JSON, WebVTT, or SRT file, and a Track
+    /// The open panel of Import Transcript: a JSON, WebVTT, or SRT file, and a Track
     /// pop-up that starts at `selected`.
     @MainActor static func beginTranscriptImport(
         for window: NSWindow, tracks: [(id: TrackID, name: String)], selected: TrackID,
@@ -141,6 +141,7 @@ private struct TranscriptAccessory: View {
             Picker(L10n.panelExportFormat.key, selection: $choice.format) {
                 Text(L10n.panelTranscriptFormatSRT.key).tag(SubtitleFormat?.some(.srt))
                 Text(L10n.panelTranscriptFormatVTT.key).tag(SubtitleFormat?.some(.vtt))
+                Text(L10n.panelTranscriptFormatJSON.key).tag(SubtitleFormat?.some(.json))
                 Text(L10n.panelTranscriptFormatText.key).tag(SubtitleFormat?.none)
             }
             Toggle(L10n.panelTranscriptEachWord.key, isOn: $choice.eachWord).disabled(choice.format == nil)

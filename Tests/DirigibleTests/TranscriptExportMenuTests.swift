@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -94,6 +95,26 @@ import Testing
                 "1\n00:00:01,010 --> 00:00:01,120\none two\n\n2\n00:00:06,010 --> 00:00:06,500\nguest\n"
             ),
             (.text, nil, true, "T1: one two\n\nT2: guest\n"),
+            (
+                .subtitles(.json, eachWord: false), nil, true,
+                """
+                {"version":"1.0.0","segments":[
+                {"body":"one two","endTime":1.12,"speaker":"T1","startTime":1.01},
+                {"body":"guest","endTime":6.5,"speaker":"T2","startTime":6.01}
+                ]}
+
+                """
+            ),
+            (
+                .subtitles(.json, eachWord: true), 1, false,
+                """
+                {"version":"1.0.0","segments":[
+                {"body":"one","endTime":1.02,"startTime":1.01},
+                {"body":"two","endTime":1.12,"startTime":1.11}
+                ]}
+
+                """
+            ),
         ] as [(TranscriptForm, Int?, Bool, String)])
     func theMenuWritesTheFileOfTheCommand(
         form: TranscriptForm, transcript: Int?, speakers: Bool, expected: String
@@ -111,7 +132,7 @@ import Testing
         call.answer(TranscriptTarget(url: file, form: form, transcript: transcript, speakers: speakers))
         await until("the file is written") { FileManager.default.fileExists(atPath: file.path) }
         await studio.serialized {}
-        let eachWord = form == .subtitles(.srt, eachWord: true)
+        let eachWord = if case .subtitles(_, eachWord: true) = form { true } else { false }
         let command = try commandFile(
             package, "command.\(form.pathExtension)", transcript: transcript, eachWord: eachWord, speakers: speakers)
         let written = try Data(contentsOf: file)
@@ -132,6 +153,16 @@ import Testing
         #expect(!choice.speakers)
         choice.transcript = nil
         #expect(choice.speakers == box)
+    }
+
+    /// C14 of run transcript-json: the JSON choice gives the JSON form, and the `.json` extension of the name.
+    @Test(arguments: [false, true]) func theFormOfJSON(eachWord: Bool) {
+        let choice = TranscriptChoice(transcript: nil)
+        choice.format = .json
+        choice.eachWord = eachWord
+
+        #expect(choice.form == .subtitles(.json, eachWord: eachWord))
+        #expect(choice.contentType == .json)
     }
 
     /// The panel counts the tracks that a file of all transcripts leaves out.

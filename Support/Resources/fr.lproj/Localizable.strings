@@ -837,7 +837,7 @@
 "transcript.notloaded" = "Le fichier de la transcription %lld (%@) est manquant ou endommagé. Importez à nouveau la transcription.";
 "menu.file.import.transcript" = "Importer la transcription…";
 "transcript.empty.title" = "Aucune transcription";
-"transcript.empty.hint" = "Importez un fichier JSON Whisper, WebVTT ou SRT pour une piste.";
+"transcript.empty.hint" = "Importez une transcription JSON, WebVTT ou SRT pour une piste.";
 "transcript.follow" = "Suivre la lecture";
 "transcript.gotoword" = "Aller au mot";
 "transcript.selected" = "%lld mots sélectionnés";
@@ -858,7 +858,7 @@
 "error.correct.text" = "Certains caractères ne peuvent pas être enregistrés. Supprimez-les et réessayez.";
 "error.correct.busy" = "La session est occupée. Appuyez de nouveau sur Retour quand elle est prête.";
 "panel.transcript.track" = "Piste\U00A0:";
-"alert.transcript.badfile" = "%@ n\U2019est pas un fichier JSON Whisper, WebVTT ou SRT avec des mots horodatés.";
+"alert.transcript.badfile" = "%@ n\U2019est pas une transcription JSON, WebVTT ou SRT avec des mots horodatés.";
 "alert.transcript.take" = "La transcription n\U2019a pas été importée pendant qu\U2019une prise était en cours.";
 "alert.transcript.unreadable" = "%@ n\U2019a pas pu être lu. %@";
 "alert.transcript.busy" = "La transcription n\U2019a pas été importée pendant que la session était occupée.";
@@ -869,6 +869,7 @@
 "banner.transcript.repeated" = "%lld mots sont sur de l\U2019audio répété.";
 "banner.transcript.repeated.one" = "1 mot est sur de l\U2019audio répété.";
 "banner.transcript.dropped" = "%@ n\U2019a pas été chargé. Vérifiez le fichier et importez-le de nouveau.";
+"banner.transcript.speakers" = "Les noms de %lld intervenants ne sont pas conservés.";
 "menu.file.export.transcript" = "Exporter la transcription…";
 
 /* Start window */
@@ -914,6 +915,7 @@
 "panel.transcript.speakers" = "Noms des intervenants";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.json" = "Podcasting 2.0 JSON";
 "panel.transcript.format.text" = "Texte";
 "panel.transcript.each.word" = "Un sous-titre par mot";
 "menu.tools.transcribe" = "Transcrire…";

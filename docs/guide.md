@@ -531,7 +531,7 @@ Choose **File > Import Transcript...** to add the words of a Whisper JSON, Podca
 
 A Podcasting 2.0 JSON file is the transcript that a podcast host or a podcast app gives, with the speaker of each segment. All its words go on the track that you choose, and the names of the speakers are not kept. To keep who said what, transcribe the track of each person with [Tools > Transcribe](#transcribe-a-track).
 
-When the import leaves words out, a banner gives one sentence for each count that is not zero: "3 words have no clip.", "3 words have no time.", and "3 words are over repeated audio." If the new file replaces a transcript that did not load, the banner names that transcript.
+When the import has a problem, a banner gives the first one of this list: the new file replaces a transcript that did not load, "3 words have no clip.", "3 words have no time.", or "3 words are over repeated audio." When a Podcasting 2.0 JSON file names two or more speakers, the banner also has the line "The names of 2 speakers aren't kept."
 
 The item is off during a take, during an import, and in a session with no track. With no transcript, the **Transcript** tab says **No Transcript** and has an **Import Transcript...** button. The button does what the menu item does, and it has the same state.
 
@@ -1096,7 +1096,7 @@ Choose **File > Export with Presets...** to write one file for each checked pres
 
 Choose **File > Export Transcript...** to write the transcript as subtitles for your podcast host or video editor. The file is the file of `dirigible transcript export`, on the timeline as it is when you click **Save**. It joins the words into subtitles that a person can read. A subtitle of joined words ends at the end of a sentence, at a pause, or when it has 2 lines of 32 characters or 7 seconds. In WebVTT it has one line of at most 65 characters. When at least half of the parts of a transcript have more than one word, as in most SRT and WebVTT files, each part stays one subtitle. Such a subtitle has at most 2 lines too, but they can be longer. The import does not keep the line breaks of the file, so the words of a second speaker can start inside a line.
 
-- In the save panel, choose **SRT**, **WebVTT**, or **Text** in **Format**. The extension of the name follows it. Text has paragraphs and no times.
+- In the save panel, choose **SRT**, **WebVTT**, **Podcasting 2.0 JSON**, or **Text** in **Format**. The extension of the name follows it. Podcasting 2.0 JSON has one segment for each subtitle, with the speaker, the start, and the end. Text has paragraphs and no times.
 - Select **One subtitle for each word** for a program that needs the time of each word. It is off each time the panel opens, and it does not apply to Text.
 - When two or more transcripts have words on the timeline, **Transcript** starts at **All Transcripts**: one file with each person, in timeline order. The speaker is the name of the track, so name the tracks first: the panel shows the names. Clear **Speaker names** for a file with no names. A muted track is not in the file, and with **Solo** on, neither is a track that is not soloed. You can also choose one transcript by its number and name. Its file has no names.
 - A transcript of the whole episode has the words of all people under one track. Choose it alone in **Transcript**, or choose **Tools > Transcribe...** with **All Tracks** and **Replace existing words**. Else the file can have words twice, with a wrong name.

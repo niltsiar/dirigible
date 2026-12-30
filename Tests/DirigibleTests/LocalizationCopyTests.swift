@@ -52,7 +52,8 @@ private let sameAsEnglish: [String: Set<String>] = [
         "export.chapter.intro", "sheet.unused.name", "toolbar.tooltip", "toolbar.tooltip.record", "banner.kind.info",
         "start.version",
         "start.name", "sheet.duck.attack", "sheet.duck.release", "sheet.take.time.take", "sheet.take.time.item",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.text", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.json",
+        "panel.transcript.format.text", "inspector.hertz",
     ],
     "es": [
         "track.eq.title", "track.eq.q",
@@ -75,7 +76,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "track.layout.mono",
         "track.mute.letter", "track.route", "track.route.apps",
         "track.solo.letter", "track.volume.value",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.json", "inspector.hertz",
     ],
     "fr": [
         "transcript.correct.label",
@@ -103,7 +104,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "track.layout.mono",
         "track.role.dialogue",
         "track.mute.letter", "track.route", "track.route.apps", "track.solo.letter", "track.volume.value",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.json", "inspector.hertz",
     ],
     "it": [
         "track.eq.title", "track.eq.q", "track.eq.preset",
@@ -130,7 +131,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "track.layout.stereo",
         "track.mute.letter", "track.no.sound.privacy", "track.route",
         "track.solo.letter", "track.volume.value", "sheet.take.time.take", "sheet.take.time.item",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.json", "inspector.hertz",
     ],
     "nl": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.title", "track.eq.preset.warm",
@@ -163,7 +164,8 @@ private let sameAsEnglish: [String: Set<String>] = [
         "track.no.sound.privacy", "track.route", "track.route.apps", "track.solo.letter",
         "track.volume.value", "transport.stop", "sheet.duck.attack", "sheet.duck.release", "sheet.denoise.stop",
         "sheet.take.time.take", "sheet.take.time.item",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.choice", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.json",
+        "panel.transcript.choice", "inspector.hertz",
     ],
     "pt": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.title",
@@ -187,7 +189,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "track.layout.mono",
         "track.mute.letter", "track.route", "track.route.apps", "track.solo.letter",
         "track.volume.value",
-        "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
+        "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.format.json", "inspector.hertz",
     ],
     "pt-PT": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.title",
@@ -206,7 +208,8 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.export.channels.mono", "panel.export.format.aac", "panel.export.format.flac",
         "panel.export.format.mp3", "panel.export.format.wav", "panel.export.loudness.ebu",
         "panel.export.loudness.podcast", "panel.export.rate.48000", "panel.transcript.format.srt",
-        "panel.transcript.format.vtt", "timeline.readout.crossfade", "toolbar.tooltip", "toolbar.tooltip.record",
+        "panel.transcript.format.vtt", "panel.transcript.format.json", "timeline.readout.crossfade", "toolbar.tooltip",
+        "toolbar.tooltip.record",
         "track.layout.mono",
         "track.mute.letter",
         "track.route", "track.solo.letter", "track.volume.value",

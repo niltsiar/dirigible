@@ -837,7 +837,7 @@
 "transcript.notloaded" = "Il file della trascrizione %lld (%@) manca o è danneggiato. Importa di nuovo la trascrizione.";
 "menu.file.import.transcript" = "Importa trascrizione…";
 "transcript.empty.title" = "Nessuna trascrizione";
-"transcript.empty.hint" = "Importa un file JSON di Whisper, WebVTT o SRT per una traccia.";
+"transcript.empty.hint" = "Importa una trascrizione JSON, WebVTT o SRT per una traccia.";
 "transcript.follow" = "Segui la testina";
 "transcript.gotoword" = "Vai alla parola";
 "transcript.selected" = "%lld parole selezionate";
@@ -858,7 +858,7 @@
 "error.correct.text" = "Alcuni caratteri non possono essere salvati. Eliminali e riprova.";
 "error.correct.busy" = "La sessione è occupata. Premi di nuovo Invio quando è pronta.";
 "panel.transcript.track" = "Traccia:";
-"alert.transcript.badfile" = "%@ non è un file JSON di Whisper, WebVTT o SRT con parole temporizzate.";
+"alert.transcript.badfile" = "%@ non è una trascrizione JSON, WebVTT o SRT con parole temporizzate.";
 "alert.transcript.take" = "La trascrizione non è stata importata mentre un take era in corso.";
 "alert.transcript.unreadable" = "Impossibile leggere %@. %@";
 "alert.transcript.busy" = "La trascrizione non è stata importata mentre la sessione era occupata.";
@@ -869,6 +869,7 @@
 "banner.transcript.repeated" = "%lld parole sono su audio ripetuto.";
 "banner.transcript.repeated.one" = "1 parola è su audio ripetuto.";
 "banner.transcript.dropped" = "%@ non si è caricato. Controlla il file e importalo di nuovo.";
+"banner.transcript.speakers" = "I nomi di %lld parlanti non vengono conservati.";
 "menu.file.export.transcript" = "Esporta trascrizione…";
 
 /* Start window */
@@ -914,6 +915,7 @@
 "panel.transcript.speakers" = "Nomi dei parlanti";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.json" = "Podcasting 2.0 JSON";
 "panel.transcript.format.text" = "Testo";
 "panel.transcript.each.word" = "Un sottotitolo per parola";
 "menu.tools.transcribe" = "Trascrivi…";

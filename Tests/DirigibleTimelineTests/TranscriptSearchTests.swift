@@ -29,7 +29,14 @@ struct TranscriptSearchTests {
     @Test func severalWordsMatchOverAMark() throws {
         let search = try Self.search(["so", "-", "so", "so"])
 
-        #expect(search.matches("so so") == [0..<3, 2..<4])
+        #expect(search.matches("so so") == [0..<3])
+    }
+
+    /// So the step from a match to the first one after it goes to each match of the count.
+    @Test(arguments: ["no no", "o n"]) func aWordIsInOneMatchOnly(query: String) throws {
+        let search = try Self.search(["no", "no", "no", "no", "no"])
+
+        #expect(search.matches(query) == [0..<2, 2..<4])
     }
 
     @Test func aHeaderDoesNotMatch() throws {

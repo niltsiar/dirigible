@@ -92,6 +92,7 @@ struct ParityTests {
         "undo": "History lives in one process. Each command is one read-edit-save step.",
         "redo": "History lives in one process. Each command is one read-edit-save step.",
         "amend": "History lives in one process, so a CLI process has no earlier edit to join.",
+        "holdUndo": "History lives in one process. Only a job of the app stops Undo at its start (decision 0065 D5).",
     ]
 
     /// The commands with no MCP tool (decision 0041).

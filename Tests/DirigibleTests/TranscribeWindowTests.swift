@@ -166,8 +166,8 @@ import Testing
             await model.close()
         }
 
-        /// A job that started before the sheet adds words under it: the button then says that it replaces
-        /// words. Both tracks play the file of the words, so both counts change.
+        /// An edit under the open sheet adds words to its track: the button then says that it replaces words.
+        /// Both tracks play the file of the words, so both counts change.
         @Test func newWordsUnderTheSheetShowReplace() async throws {
             let (model, studio) = try await open()
             model.timeline.selection = .range(Marks(tracks: ["t2"]))

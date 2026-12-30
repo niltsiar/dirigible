@@ -188,7 +188,7 @@ extension String {
     /// True for a text of several words. Whisper writes "- very" and "10 %" as one word, so a part with no letter
     /// and no digit does not count. A word unit of an unspaced script has 1 to 4 characters, and few katakana words
     /// have more than 8.
-    fileprivate var isPhrase: Bool {
+    var isPhrase: Bool {
         split(separator: " ").count(where: \.hasLetterOrDigit) >= 2 || count { $0.isUnspaced } > 8
     }
 
@@ -271,15 +271,16 @@ struct SpeakerSubtitles: Hashable, Sendable {
         self.sampleRate = sampleRate
     }
 
-    /// True for each phrase. When half of the units of a transcript are phrases, they are the cues of a subtitle file,
-    /// and a short cue such as "Yes." stays alone too.
+    /// True for each phrase and each cue.
     private static func staysAlone(_ units: [SpokenUnit]) -> [Bool] {
         let phrases = units.map(\.cue.text.isPhrase)
-        /// The phrases of each transcript less its other units.
-        var surplus: [TranscriptID: Int] = [:]
-        for (unit, isPhrase) in zip(units, phrases) { surplus[unit.transcript, default: 0] += isPhrase ? 1 : -1 }
-        return zip(units, phrases).map { $1 || surplus[$0.transcript, default: 0] >= 0 }
+        let cues = Dictionary(grouping: zip(units, phrases), by: \.0.transcript).mapValues { areCues($0.map(\.1)) }
+        return zip(units, phrases).map { $1 || cues[$0.transcript]! }
     }
+
+    /// `isPhrase` has one value for each unit of a transcript. When half of the units are phrases, all units are the
+    /// cues of a subtitle file, also a short one such as "Yes.".
+    static func areCues(_ isPhrase: [Bool]) -> Bool { 2 * isPhrase.count { $0 } >= isPhrase.count }
 
     /// The subtitles joined into paragraphs, for a text file. A paragraph starts with a new voice, after a pause of
     /// 1.5 s, after a sentence at 600 characters, and after any subtitle at 1,200.

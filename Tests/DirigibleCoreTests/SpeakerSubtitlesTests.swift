@@ -229,6 +229,28 @@ struct SpeakerSubtitlesTests {
             Self.rows(Self.list(units, names: false, several: false)) == ["0 1050 -: One Four two five three. six."])
     }
 
+    /// C9 of run correct-words. "alot" corrected to "a lot" keeps the count and the times of the subtitles.
+    @Test func aCorrectedWordStaysInItsSubtitle() throws {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 96_000), on: "host")
+        let words = ["We", "had", "alot", "of", "fun."].enumerated().map { index, word in
+            (index + 1, Frames(index * 14_400)..<Frames(index * 14_400 + 14_400), word)
+        }
+        session.addWords(words, file: "h")
+        try session.correct([3], to: "a lot")
+        func file(_ form: TranscriptForm) throws -> String {
+            try session.transcriptFile(ofTranscript: 1, as: form).text
+        }
+
+        #expect(
+            try file(.subtitles(.srt, eachWord: false))
+                == "1\n00:00:00,000 --> 00:00:01,500\nWe had a lot of fun.\n")
+        #expect(
+            try file(.subtitles(.vtt, eachWord: false))
+                == "WEBVTT\n\n00:00:00.000 --> 00:00:01.500\nWe had a lot of fun.\n")
+        #expect(try file(.text) == "We had a lot of fun.\n")
+    }
+
     /// C2. Seeded units of one to four tracks and three transcripts, with equal starts and overlaps.
     @Test func theWordsOfEachTrackStayInOrder() {
         for seed in UInt64(0)..<500 {

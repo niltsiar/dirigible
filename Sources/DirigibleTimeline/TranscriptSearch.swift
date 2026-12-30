@@ -27,8 +27,8 @@ public struct TranscriptSearch: Sendable {
         self.starts = starts
     }
 
-    /// The ranges of units that hold `query`, in text order, each one once. A match is a part of one word or of
-    /// several words of one line. A query with no word matches nothing.
+    /// The ranges of units that hold `query`, in text order. A match is a part of one word or of several words of one
+    /// line, and a word is in one match only. A query with no word matches nothing.
     public func matches(_ query: String) -> [Range<Int>] {
         let needle = Array(Session.searchWords(query).joined(separator: " ").utf8)
         guard !needle.isEmpty else { return [] }
@@ -48,7 +48,7 @@ public struct TranscriptSearch: Sendable {
                     let offset = base.distance(to: hit.assumingMemoryBound(to: UInt8.self))
                     let start = unit(at: offset, from: &first)
                     let range = start..<(unit(at: offset + needle.count - 1, from: &last) + 1)
-                    if matches.last != range { matches.append(range) }
+                    if (matches.last?.upperBound ?? 0) <= start { matches.append(range) }
                     from = offset + 1
                 }
             }

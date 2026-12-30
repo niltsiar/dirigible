@@ -83,7 +83,7 @@ extension TranscriptTextView {
             let lineBreak = UInt16(UInt8(ascii: "\n"))
             while start > 0, after[start - 1] != lineBreak { start -= 1 }
             end = min(end, min(before.count, after.count) - start)
-            while end > 0, after[after.count - end - 1] != lineBreak { end -= 1 }
+            while end > 0, end < after.count, after[after.count - end - 1] != lineBreak { end -= 1 }
             guard after.count - start - end <= Self.limit else { return nil }
             let first = new.noticeLength + start
             self.old = NSRange(location: first, length: before.count - start - end)

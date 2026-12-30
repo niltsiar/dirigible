@@ -189,14 +189,17 @@ extension String {
     /// and no digit does not count. A word unit of an unspaced script has 1 to 4 characters, and few katakana words
     /// have more than 8.
     fileprivate var isPhrase: Bool {
-        split(separator: " ").count { $0.contains { $0.isLetter || $0.isNumber } } >= 2
-            || count { $0.isUnspaced } > 8
+        split(separator: " ").count(where: \.hasLetterOrDigit) >= 2 || count { $0.isUnspaced } > 8
     }
 
     fileprivate func ends(withOneOf marks: Set<Character>) -> Bool {
         guard let mark = last(where: { !closers.contains($0) }) else { return false }
         return marks.contains(mark)
     }
+}
+
+extension StringProtocol {
+    var hasLetterOrDigit: Bool { contains { $0.isLetter || $0.isNumber } }
 }
 
 extension Character {

@@ -144,7 +144,8 @@ struct TranscriptCommandTests {
 
     /// The error text of a token that an edit made stale.
     static func stale(_ token: String) -> String {
-        "no word \(token) on the timeline: it is not there now, or an edit changed it. Read the words again, then cut."
+        "no word \(token) on the timeline: it is not there now, or an edit changed it. Read the words again, "
+            + "then try again."
     }
 
     /// T12: --match keeps whole words of one track, with case and punctuation ignored.

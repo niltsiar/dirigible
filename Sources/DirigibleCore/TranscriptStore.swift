@@ -64,7 +64,9 @@ enum TranscriptStore {
             guard words[file] == nil else { throw .invalidSession(.duplicateID(file.rawValue)) }
             var anchors: [Anchor] = []
             for line in (element.stringValue ?? "").split(separator: "\n", omittingEmptySubsequences: false) {
-                let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: false)
+                // A text can start with a combining mark, which makes one character with the space before it.
+                let raw = line.utf8.split(separator: UInt8(ascii: " "), maxSplits: 3, omittingEmptySubsequences: false)
+                let fields = raw.map(Substring.init)
                 guard fields.count == 4, let number = Int(fields[0]), number >= 1, let start = Int(fields[1]),
                     let end = Int(fields[2]), fields[3].unicodeScalars.allSatisfy(\.isStorableInSession)
                 else { throw .invalidValue(element: "words", attribute: "line") }

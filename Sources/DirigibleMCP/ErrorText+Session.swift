@@ -58,7 +58,12 @@ extension SessionError {
         case .foreignFile(let id): "file \"\(id)\" of the excerpt is another file in this session."
         case .unknownWord(let occurrence):
             "no word \(occurrence) on the timeline: it is not there now, or an edit changed it. Read the words again, "
-                + "then cut."
+                + "then try again."
+        case .wordsNotTogether:
+            "select 1 to \(Session.correctionLimit) words that are next to each other on one track."
+        case .correctionCrossesBorder:
+            "these words cross a cut or a subtitle. Correct the words on each side apart."
+        case .noRoomForWords: "the new words do not fit there. Type as many words as you selected."
         case .wordOutsideFile(let id): "a transcript word of file \"\(id)\" is not inside the file."
         case .nothingToCut: "the words have no audio to cut."
         case .noWordOnTrack(let id): "no word of the transcript is over a clip of track \"\(id)\"."

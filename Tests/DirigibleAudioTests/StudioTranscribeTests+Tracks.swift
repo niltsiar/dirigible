@@ -36,8 +36,8 @@ import Testing
             second: Result<[TimedWord], TranscribeError> = .success(words)
         ) -> TranscribeEngine {
             let words = Self.words
-            return { _, _, _, _, read, _, _ throws(TranscribeError) in
-                record.add(qos: qos_class_self(), samples: try read(0).count)
+            return { _, _, count, _, read, _, _ throws(TranscribeError) in
+                record.add(qos: qos_class_self(), samples: count == 0 ? 0 : try read(0).count)
                 gate?.waitOnce()
                 let given = record.calls == 2 ? second : .success(words)
                 return Transcription(pieces: [try given.get()], language: "es")

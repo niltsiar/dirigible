@@ -319,7 +319,7 @@ struct TranscriptExportCommandTests {
         #expect(first.text == Self.srt)
     }
 
-    /// C11. An extension that is not .srt, .vtt, or .txt, `--each-word` with .txt, and a path inside a
+    /// C11. An extension that is not .srt, .vtt, .json, or .txt, `--each-word` with .txt, and a path inside a
     /// session package exit 64. A session with no transcript, and a text file of a transcript with no
     /// word on the timeline, exit 1. None writes a file.
     @Test func theRefusals() async throws {
@@ -333,11 +333,11 @@ struct TranscriptExportCommandTests {
         let empty = try await export("empty.txt")
 
         #expect(
-            other.result.status == 64 && other.result.stderr.contains("--out must end in .srt, .vtt, or .txt."),
+            other.result.status == 64 && other.result.stderr.contains("--out must end in .srt, .vtt, .json, or .txt."),
             "\(other)")
         #expect(
             eachWord.result.status == 64
-                && eachWord.result.stderr.contains("--each-word needs a .srt or .vtt file."), "\(eachWord)")
+                && eachWord.result.stderr.contains("--each-word needs a .srt, .vtt, or .json file."), "\(eachWord)")
         #expect(
             empty.result
                 == CLIResult(status: 1, stdout: "", stderr: "Error: The transcript has no word on the timeline.\n"))

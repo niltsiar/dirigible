@@ -128,12 +128,13 @@ extension Session {
 
 /// What Export Transcript writes.
 public enum TranscriptForm: Hashable, Sendable {
-    /// SRT or WebVTT. With `eachWord`, one subtitle for each stored word or cue; else readable subtitles.
+    /// SRT, WebVTT, or JSON. With `eachWord`, one subtitle for each stored word or cue; else readable subtitles.
     case subtitles(SubtitleFormat, eachWord: Bool)
     /// Plain text with paragraphs.
     case text
 
-    /// The form of an extension in any case, or nil. `srt` and `vtt` give readable subtitles, and `txt` gives text.
+    /// The form of an extension in any case, or nil. `srt`, `vtt`, and `json` give readable subtitles, and `txt` gives
+    /// text.
     public init?(pathExtension: String) {
         if let format = SubtitleFormat(pathExtension: pathExtension) {
             self = .subtitles(format, eachWord: false)
@@ -156,16 +157,19 @@ public enum TranscriptForm: Hashable, Sendable {
 /// A subtitle file form, from the extension of its path.
 public enum SubtitleFormat: Sendable, CaseIterable {
     case srt, vtt
+    /// The transcript of Podcasting 2.0.
+    case json
 
     /// The extension of a file of this form, in lower case.
     var pathExtension: String {
         switch self {
         case .srt: "srt"
         case .vtt: "vtt"
+        case .json: "json"
         }
     }
 
-    /// The characters of a line of joined words: the Podcast Namespace limits.
+    /// The characters of a line of joined words in SRT and WebVTT: the Podcast Namespace limits.
     var lineWidth: Int { self == .srt ? ReadableSubtitles.lineWidth : 2 * ReadableSubtitles.lineWidth + 1 }
 
     /// The form of an extension in any case, or nil.
@@ -183,15 +187,14 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     /// change of speaker, and at a text that a reader could take for a name and a colon. WebVTT has a `WEBVTT`
     /// line, a dot, and a voice tag in each subtitle with a name, and escapes `&`, `<`, and `>` in the text and in
     /// the name. `-->` in a text or a name becomes `->`.
+    /// JSON has one segment on a line for each subtitle, with its text on one line and not changed.
     func text(_ subtitles: [SpeakerSubtitles.Subtitle], eachWord: Bool, sampleRate: Int) -> String {
+        if self == .json { return Self.jsonText(subtitles, sampleRate: sampleRate) }
         let separator = self == .srt ? "," : "."
         func clock(_ milliseconds: Int) -> String {
             String(
                 format: "%02d:%02d:%02d%@%03d", milliseconds / 3_600_000, milliseconds / 60_000 % 60,
                 milliseconds / 1000 % 60, separator, milliseconds % 1000)
-        }
-        func milliseconds(_ frames: Frames) -> Int {
-            Int((Double(frames.count) * 1000 / Double(sampleRate)).rounded())
         }
         func escaped(_ text: String) -> String {
             text.replacing("-->", with: "->")
@@ -201,8 +204,7 @@ public enum SubtitleFormat: Sendable, CaseIterable {
         var last: SpeakerName?
         for (index, subtitle) in subtitles.enumerated() {
             let (cue, speaker) = (subtitle.cue, subtitle.voice.speaker)
-            let start = milliseconds(cue.start)
-            let end = max(milliseconds(cue.end), start + 1)
+            let (start, end) = Self.milliseconds(of: cue, sampleRate: sampleRate)
             let times = "\(clock(start)) --> \(clock(end))\n"
             func lines(prefix: String) -> String {
                 eachWord
@@ -210,18 +212,48 @@ public enum SubtitleFormat: Sendable, CaseIterable {
                     : ReadableSubtitles.twoLines(of: cue.text, width: lineWidth, prefix: prefix)
                         .joined(separator: "\n")
             }
-            switch self {
-            case .srt:
+            if self == .srt {
                 let hasColon = cue.text.contains(": ") || cue.text.hasSuffix(":")
                 var name = ""
                 if let speaker, speaker != last || hasColon { name = "\(speaker.text): " }
                 blocks.append("\(index + 1)\n" + times + lines(prefix: name).replacing("-->", with: "->"))
-            case .vtt:
+            } else {
                 let tag = speaker.map { "<v \(escaped($0.text))>" } ?? ""
                 blocks.append(times + tag + escaped(lines(prefix: "")))
             }
             last = speaker
         }
         return blocks.joined(separator: "\n\n") + "\n"
+    }
+
+    /// The start and the end of `cue`, with the end 1 ms or more after the start.
+    private static func milliseconds(of cue: Cue, sampleRate: Int) -> (start: Int, end: Int) {
+        func milliseconds(_ frames: Frames) -> Int {
+            Int((Double(frames.count) * 1000 / Double(sampleRate)).rounded())
+        }
+        let start = milliseconds(cue.start)
+        return (start, max(milliseconds(cue.end), start + 1))
+    }
+
+    /// A segment of the Podcasting 2.0 transcript, with its times in seconds. A nil `speaker` leaves the key out.
+    private struct JSONSegment: Encodable {
+        let speaker: String?
+        let startTime: Double
+        let endTime: Double
+        let body: String
+    }
+
+    private static func jsonText(_ subtitles: [SpeakerSubtitles.Subtitle], sampleRate: Int) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let rows = subtitles.map { subtitle in
+            let (start, end) = milliseconds(of: subtitle.cue, sampleRate: sampleRate)
+            let segment = JSONSegment(
+                speaker: subtitle.voice.speaker?.text, startTime: Double(start) / 1000, endTime: Double(end) / 1000,
+                body: subtitle.cue.text)
+            // An encode of finite numbers and strings does not fail.
+            return String(decoding: try! encoder.encode(segment), as: UTF8.self)
+        }
+        return "{\"version\":\"1.0.0\",\"segments\":[\n" + rows.joined(separator: ",\n") + "\n]}\n"
     }
 }

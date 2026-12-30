@@ -7,8 +7,7 @@ import Testing
 @testable import DirigibleAudio
 
 /// The start window and its triggers (decision 0027), with real windows and real packages. It runs
-/// serialized, because a start window takes the key window, which is a shared resource. Another
-/// suite whose app has a default folder closes with `closeAsQuit()` to show no start window.
+/// serialized, because a start window takes the key window, which is a shared resource.
 @Suite(.serialized) @MainActor struct StartWindowTests {
     let folder: TemporaryFolder
     /// The preferences of a test that makes its own app. `app` has none.

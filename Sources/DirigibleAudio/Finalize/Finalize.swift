@@ -12,8 +12,8 @@ public enum FinalizeError: Error, Hashable, Sendable {
     /// (decision 0021). The take stays pending, unless the user leaves the unreadable segments
     /// (`leavingUnreadable`); then only this segment stays unplaced.
     case segmentUnreadable(SegmentName, file: String, errno: Int32)
-    /// `Clips/` or a WAV cannot be made, written, flushed, closed, or renamed (for example ENOSPC,
-    /// EACCES, EISDIR).
+    /// `Clips/` or a WAV cannot be made, written, flushed, closed, or renamed. A status of 1 to
+    /// `ELAST` is an errno (for example ENOSPC, EACCES, EISDIR), and each other one is of Core Audio.
     case writeFailed(file: String, status: Int32)
 }
 

@@ -99,6 +99,12 @@ extension TranscriptTextView {
         }
     }
 
+    /// AppKit gives a plain key to a text before the menu. A read-only text drops the key, and Return also takes the
+    /// focus away, so the text asks the menu first.
+    override func keyDown(with event: NSEvent) {
+        if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { super.keyDown(with: event) }
+    }
+
     /// The popover of a correction is the key window, so the click that ends it is the first one in this window.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         model?.transcriptCorrection?.popover != nil || super.acceptsFirstMouse(for: event)

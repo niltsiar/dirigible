@@ -3,7 +3,8 @@
 # tree with a raw wait and no allow entry, or with an allow entry that is not true. Check the count
 # gate (a Swift file with more wall-clock lines than at the reference and over its cap in
 # scripts/check-waits.counts; mode warn or fail) and the refusal of a rise of the isIntermittent, `"quarantine:`, or `.disabled(` lines in the
-# Tests/ total, each in a git repo with a commit; the reference is HEAD, or the merge base with BASE. Run by `make test-hooks`.
+# Tests/ total, each in a git repo with a commit; the reference is HEAD, or the merge base with BASE. Check the refusal of a
+# test file whose app has a default folder and no closeAsQuit(). Run by `make test-hooks`.
 set -uo pipefail
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE BASE
 check="$(cd "$(dirname "$0")" && pwd)/check-waits.sh"
@@ -66,6 +67,13 @@ expect fail 'isIntermittent with no quarantine marker' 'Tests/B/b.swift: an isIn
 tree; quarantine 'flake' Tests/B/b.swift; echo '    "quarantine: the stop misses, see backlog FLAKE LINE 40"' >> "$tmp/Tests/B/b.swift"
 expect pass 'isIntermittent with a quarantine marker on another line'
 tree; quarantine 'flake' Sources/A/a.swift; expect pass 'isIntermittent outside Tests/'
+
+start() { printf 'let app = AppDelegate(recordings: nil, defaultFolder: x)\n%s\n' "$1" > "$tmp/$2"; }
+tree; start 'app.stop()' Tests/B/b.swift
+expect fail 'an app with a default folder and no close' 'Tests/B/b.swift: an app with a default folder and no closeAsQuit()'
+tree; start 'await app.closeAsQuit()' Tests/B/b.swift; expect pass 'an app with a default folder that closes as Quit'
+tree; start 'extension StartWindowTests {' Tests/B/b.swift; expect pass 'a default folder in the start window suite'
+tree; start 'app.stop()' Sources/A/a.swift; expect pass 'a default folder outside Tests/'
 
 # The count gate and the isIntermittent gate need git: repo [<counts file text>] makes a repo in $tmp
 # with one commit: the folders of tree(), a counts file (default mode fail), Tests/B/b.swift with one

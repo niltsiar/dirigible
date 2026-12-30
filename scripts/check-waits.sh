@@ -7,7 +7,9 @@
 # file with no raw wait, also fails, so the list stays true. A line under Tests/ with `"quarantine:` and no FLAKE word also fails: each quarantine of a
 # flaky test names its FLAKE item (flake-triage.md, Time box). A Swift file under Tests/ with
 # `isIntermittent: true` and no such `"quarantine:` line with a FLAKE word also fails. The match is
-# one line: a call split over two lines passes.
+# one line: a call split over two lines passes. A Swift file under Tests/ with `defaultFolder:` and no
+# `closeAsQuit()` also fails: its app can leave a start window open, which takes the key window of
+# another test. A file that declares or extends StartWindowTests passes.
 # In a git work tree, two more gates compare the Swift files with the reference: HEAD (the empty
 # tree before the first commit), or, with BASE set, the merge base of BASE and HEAD, the commit
 # that the rest of the push check compares with. No BASE and no merge base exits 2. With no BASE and no
@@ -103,6 +105,13 @@ while IFS= read -r file; do
   grep -F '"quarantine:' "$root/$file" | grep -qw 'FLAKE' ||
     problems+="$file: an isIntermittent: true with no \"quarantine: marker that has a FLAKE word; name its FLAKE item"$'\n'
 done <<<"$intermittent"
+
+starts="$(tests_grep -lF 'defaultFolder:' | sort)"
+while IFS= read -r file; do
+  [[ -n "$file" ]] || continue
+  grep -qE 'closeAsQuit\(\)|(struct|extension) StartWindowTests' "$root/$file" ||
+    problems+="$file: an app with a default folder and no closeAsQuit(); close it as Quit does, or put the test in StartWindowTests"$'\n'
+done <<<"$starts"
 
 # The debug-only member gate. Three passes, each over a short file list from `git grep`, so a tree
 # with no match reads no file (awk must not read standard input):

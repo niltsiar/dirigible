@@ -97,6 +97,8 @@ extension TranscriptTextView {
         {
             click(at: point)
         }
+        // A Control-click saved in `menu(for:)`, and its menu can open the next correction.
+        if !event.modifierFlags.contains(.control) { model?.clickOutsideCorrection() }
     }
 
     /// AppKit gives a plain key to a text before the menu. A read-only text drops the key, and Return also takes the

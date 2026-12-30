@@ -3,7 +3,7 @@ Sources/DirigibleAudio/Archive/ArchiveStep.swift	let name = "\(clipsFolderName)/
 Sources/DirigibleAudio/Archive/ClipArchive.swift	let (wav, flac) = (clips.appending(path: file.path), clips.appending(path: flacPath))	the archive of one clip: it reads and writes both names of one pool file
 Sources/DirigibleAudio/Archive/PackageArchive.swift	let stamp = stampOnDisk(clips.appending(path: path))	the archive job: the stamp of the WAV name before its conversion
 Sources/DirigibleAudio/Archive/PackageArchive.swift	case .mismatch: report.kept[path] = .damaged(frames: decodedFrames(of: clips.appending(path: path)))	the archive job: the frames of a damaged WAV that it keeps
-Sources/DirigibleAudio/Archive/PackageArchive.swift	if exists(clips.appending(path: path)) { try? unmark() }	the archive job: the WAV name of a pool file after a fault
+Sources/DirigibleAudio/Archive/PackageArchive.swift	if !exists(clips.appending(path: source.flac)) { try? unmark() }	the archive job: the FLAC name of a pool file after a fault
 Sources/DirigibleAudio/Archive/PackageArchive.swift	report.bytesWritten += try sizes(clips.appending(path: source.flac), source.flac, seams).bytes	the archive job: the size of the FLAC that it wrote
 Sources/DirigibleAudio/Archive/PackageArchive.swift	of: source.file, from: stamp, to: clips.appending(path: source.flac), rate: session.sampleRate, in: cache)	the archive job: the peak re-key of the FLAC that it wrote
 Sources/DirigibleAudio/Archive/PackageArchive.swift	let flac = clips.appending(path: flacPath)	the archive and unarchive jobs: the FLAC name of a pool file

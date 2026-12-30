@@ -67,7 +67,7 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 **Transcript pane: find (amended 2026-12-30).** A row over the text has the find field, the count, and the buttons Find Previous and Find Next. `TranscriptFind` holds the query, the matches, and the place, and `SessionWindow` is its one writer. `TranscriptSearch` (`DirigibleTimeline`) finds the words, with the fold rule of `transcript words --match`. It is made off the main actor, only while the field has text, and again for each new text of the pane.
 
 - **A match is the selection of the text.** So the lanes show its range, and Cut, Copy, and Delete act on it. The place shows only while the selection is a match.
-- **Typing moves no playhead.** It selects the first match at or after the playhead. The first step then goes to that match. Each other step starts from the selection, not from a stored place, so an edit of a match skips none.
+- **Typing moves no playhead.** It selects the first match at or after the playhead. The first Find Next or Return in the field then goes to that match. Find Previous goes to the match before it. Each other step starts from the selection, not from a stored place, so an edit of a match skips none.
 - **A step before the new text shows waits for it.** The pane then has no range and no time of the session.
 - **An edit keeps the selected words** while they have the same timeline range. Else the caret goes to the first of them, or to the word that took its time.
 - **Follow Playhead waits** while the find field has the focus, so a play does not scroll away from a match.

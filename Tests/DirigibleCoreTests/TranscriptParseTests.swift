@@ -3,7 +3,7 @@ import Testing
 
 @testable import DirigibleCore
 
-/// The Whisper JSON and WebVTT parsers (run transcript-1, criteria T1 to T3).
+/// The JSON and WebVTT parsers (run transcript-1, criteria T1 to T3, and run transcript-json, criteria C6 to C10).
 struct TranscriptParseTests {
     func parse(_ text: String) throws(TranscriptFileError) -> TranscriptFile {
         try TranscriptFile(data: Data(text.utf8))
@@ -128,8 +128,9 @@ struct TranscriptParseTests {
 
     /// T3. Each refusal names its reason.
     @Test func refusals() {
-        for text in ["not a transcript", "[1, 2]", #"{"segments": 3}"#] {
-            #expect(throws: TranscriptFileError.unreadable, "\(text)") { try parse(text) }
+        let deep = String(repeating: "[", count: 100_000)
+        for text in ["not a transcript", "[1, 2]", #"{"segments": 3}"#, deep] {
+            #expect(throws: TranscriptFileError.unreadable, "\(text.prefix(40))") { try parse(text) }
         }
         let onlyBadTimes = #"{"words":[{"word":"a","start":2,"end":1}]}"#
         let empty = ["{}", #"{"segments":[]}"#, "WEBVTT\n", "WEBVTT\n\n00:00.000 --> 00:01.000\n<i></i>\n"]
@@ -137,5 +138,117 @@ struct TranscriptParseTests {
             #expect(throws: TranscriptFileError.noTimedWord, "\(text)") { try parse(text) }
         }
         #expect(throws: TranscriptFileError.unreadable) { try TranscriptFile(data: Data([0xFF, 0xFE, 0x00])) }
+    }
+
+    /// A Podcasting 2.0 JSON file of `segments`. A nil end is left out.
+    static func podcast(_ segments: [(speaker: String, start: Double, end: Double?, body: String)]) throws
+        -> TranscriptFile
+    {
+        let rows = segments.map { segment -> [String: Any] in
+            var row: [String: Any] = ["speaker": segment.speaker, "startTime": segment.start, "body": segment.body]
+            if let end = segment.end { row["endTime"] = end }
+            return row
+        }
+        let file: [String: Any] = ["version": "1.0.0", "segments": rows]
+        return try TranscriptFile(data: JSONSerialization.data(withJSONObject: file))
+    }
+
+    /// A segment of 0.5 s for each body, from second 0.
+    static func podcast(_ speaker: String, _ bodies: [String], then: [(String, String)] = []) throws -> TranscriptFile {
+        let all = bodies.map { (speaker, $0) } + then
+        return try podcast(all.enumerated().map { ($1.0, Double($0) / 2, Double($0 + 1) / 2, $1.1) })
+    }
+
+    /// C6. The example of the Podcasting 2.0 specification.
+    @Test func podcastWords() throws {
+        let file = try parse(
+            #"{"version": "1.0.0", "segments": ["#
+                + #"{"speaker": "Darth Vader", "startTime": 0.5, "endTime": 0.75, "body": "I"},"#
+                + #"{"speaker": "Darth Vader", "startTime": 1, "endTime": 1.25, "body": "am"},"#
+                + #"{"speaker": "Darth Vader", "startTime": 1.5, "endTime": 2.0, "body": "your"},"#
+                + #"{"speaker": "Darth Vader", "startTime": 2.25, "endTime": 2.50, "body": "father."},"#
+                + #"{"speaker": "Luke", "startTime": 2.75, "endTime": 3.0, "body": "Nooooo"}]}"#)
+        #expect(
+            file.units == [
+                .init(start: 0.5, end: 0.75, text: "I"), .init(start: 1, end: 1.25, text: "am"),
+                .init(start: 1.5, end: 2, text: "your"), .init(start: 2.25, end: 2.5, text: "father."),
+                .init(start: 2.75, end: 3, text: "Nooooo"),
+            ])
+        #expect(file.untimed == 0 && !file.cues && file.speakers == 2)
+    }
+
+    /// C7. A space segment gives no unit, and a punctuation segment joins its word. No word joins the word of
+    /// another speaker. With no space segment, each segment is one word.
+    @Test func podcastSpacesAndPunctuation() throws {
+        let bodies = ["All", " ", "right", ".", " ", "So", " ", "we", " ", "go"]
+        let spaced = try Self.podcast("Ana", bodies, then: [("Luis", "Because")])
+        #expect(
+            spaced.units == [
+                .init(start: 0, end: 0.5, text: "All"), .init(start: 1, end: 2, text: "right."),
+                .init(start: 2.5, end: 3, text: "So"), .init(start: 3.5, end: 4, text: "we"),
+                .init(start: 4.5, end: 5, text: "go"), .init(start: 5, end: 5.5, text: "Because"),
+            ])
+        #expect(!spaced.cues)
+        let bare = try Self.podcast("Ana", ["All", "right", ".", "So"])
+        #expect(bare.units.map(\.text) == ["All", "right", ".", "So"])
+    }
+
+    /// C8. With a phrase in half of the segments, each segment is one cue, also with no space before it and with the
+    /// times of another one. With fewer phrases, the segments are words.
+    @Test func podcastPhrases() throws {
+        let phrases = try Self.podcast([
+            ("Ana", 1, 3, " We had one microphone."), ("Ana", 1, 3, "And two chairs."), ("Ana", 3, 4, " Yes."),
+            ("Ana", 4, 5, "No."),
+        ])
+        #expect(
+            phrases.units == [
+                .init(start: 1, end: 3, text: "We had one microphone."),
+                .init(start: 1, end: 3, text: "And two chairs."), .init(start: 3, end: 4, text: "Yes."),
+                .init(start: 4, end: 5, text: "No."),
+            ])
+        #expect(phrases.cues)
+        let words = try Self.podcast("Ana", ["We had one microphone.", "And", "chairs."])
+        #expect(words.units.count == 3 && !words.cues)
+    }
+
+    /// C9. A segment with no end goes to the next later start, also with two segments at one start and with a later
+    /// start before it in the file. The last one has no length. A bad time is no time.
+    @Test func podcastTimes() throws {
+        let file = try Self.podcast([
+            ("Ana", 1, nil, "One"), ("Ana", 1, nil, "two"), ("Ana", 5, nil, "five"), ("Ana", 2, nil, "three"),
+            ("Ana", -1, 0.5, "before"), ("Ana", 4, 3, "back"), ("Ana", 6, nil, "six"),
+        ])
+        #expect(
+            file.units == [
+                .init(start: 1, end: 2, text: "One"), .init(start: 1, end: 2, text: "two"),
+                .init(start: 5, end: 6, text: "five"), .init(start: 2, end: 4, text: "three"),
+                .init(start: 6, end: 6, text: "six"),
+            ])
+        #expect(file.untimed == 2)
+    }
+
+    /// C10. The key `body` alone chooses the format. The version and other fields do not count, and a segment with no
+    /// `body` is ignored. After that choice, a field of a wrong type refuses the file.
+    @Test func podcastDetection() throws {
+        let segments =
+            #""segments":[{"startTime":1,"endTime":2,"body":"Yes.","confidence":0.9},{"startTime":2,"endTime":3},"#
+            + #"{"startTime":3,"endTime":4,"body":null}]"#
+        for head in [#""version":"2.0","#, "", #""version":1,"language":{"code":"en"},"#] {
+            let file = try parse("{\(head)\(segments)}")
+            #expect(file.units == [.init(start: 1, end: 2, text: "Yes.")] && file.untimed == 0, "\(head)")
+            #expect(file.speakers == 0, "no segment has a name")
+        }
+        let badFields = [
+            #"{"speaker":3,"startTime":1,"endTime":2,"body":"Yes."}"#, #"{"startTime":"1","endTime":2,"body":"Yes."}"#,
+        ]
+        for segment in badFields {
+            #expect(throws: TranscriptFileError.unreadable, "\(segment)") {
+                try parse(#"{"segments":[\#(segment)]}"#)
+            }
+        }
+        let whisper = try parse(
+            #"{"segments":[{"speaker":1,"start":1,"end":2,"text":" Yes.","#
+                + #""words":[{"word":" Yes.","start":1,"end":2}]}]}"#)
+        #expect(whisper.units == [.init(start: 1, end: 2, text: "Yes.")] && whisper.speakers == 0)
     }
 }

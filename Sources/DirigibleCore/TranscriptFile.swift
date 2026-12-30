@@ -2,7 +2,7 @@ import Foundation
 
 /// The refusal of a transcript file.
 public enum TranscriptFileError: Error, Hashable, Sendable {
-    /// The data is not WebVTT, not JSON of the Whisper shape, and has no SRT timing line.
+    /// The data is not WebVTT, not JSON of the Whisper or the Podcasting 2.0 shape, and has no SRT timing line.
     case unreadable
     /// No unit with a usable time and a text is left.
     case noTimedWord
@@ -10,7 +10,7 @@ public enum TranscriptFileError: Error, Hashable, Sendable {
 
 /// A transcript file in seconds, parsed at the boundary (decision 0055): Whisper JSON
 /// (`segments[].words[]`, a segment with no words as one unit, or a top-level `words` array),
-/// WebVTT, or SRT (one unit per cue). Foundation only.
+/// Podcasting 2.0 JSON (`segments[].body`), WebVTT, or SRT (one unit per cue). Foundation only.
 public struct TranscriptFile: Hashable, Sendable {
     public struct Unit: Hashable, Sendable {
         public let start: Double
@@ -23,21 +23,29 @@ public struct TranscriptFile: Hashable, Sendable {
     /// The count of units with no usable time: none (an unaligned WhisperX word), end before start,
     /// negative, or not finite. A unit with no length keeps its text, so a match finds it.
     public let untimed: Int
-    /// True when a unit has no word times: WebVTT or SRT cues, or a Whisper segment with no words, as a
-    /// WhisperX segment that did not align. A cut removes such a unit whole.
+    /// True when a unit has no word times: WebVTT or SRT cues, a Whisper segment with no words, as a
+    /// WhisperX segment that did not align, or Podcasting 2.0 JSON with a phrase in at least half of its
+    /// segments. A cut removes such a unit whole.
     public let cues: Bool
+    /// The count of the names of speakers in Podcasting 2.0 JSON. 0 for each other format.
+    public let speakers: Int
 
-    /// After an optional byte order mark, `WEBVTT` is WebVTT, and `{` or `[` after white space is
-    /// Whisper JSON. Other text is SRT.
+    /// After an optional byte order mark, `WEBVTT` is WebVTT, and `{` or `[` after white space is JSON:
+    /// Podcasting 2.0 when a segment has a `body`, else Whisper. Other text is SRT.
     public init(data: Data) throws(TranscriptFileError) {
         guard let text = String(data: data, encoding: .utf8) else { throw .unreadable }
         let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         let raw: [(Double?, Double?, String)]
         let cues: Bool
+        var speakers = 0
         if body.hasPrefix("WEBVTT") {
             (raw, cues) = (Self.cues(body), true)
         } else if let first = body.first(where: { !$0.isWhitespace }), "{[".contains(first) {
-            (raw, cues) = try Self.whisper(data)
+            if let podcast = try Self.podcast(data) {
+                (raw, cues, speakers) = podcast
+            } else {
+                (raw, cues) = try Self.whisper(data)
+            }
         } else {
             (raw, cues) = (try Self.srt(body), true)
         }
@@ -56,6 +64,7 @@ public struct TranscriptFile: Hashable, Sendable {
         self.units = units
         self.untimed = untimed
         self.cues = cues
+        self.speakers = speakers
     }
 
     /// The text with each run of white space as one space, no other control character, and no space
@@ -63,6 +72,65 @@ public struct TranscriptFile: Hashable, Sendable {
     private static func cleaned(_ text: String) -> String {
         let scalars = text.unicodeScalars.filter { $0.properties.isWhitespace || $0.isStorableInSession }
         return String(String.UnicodeScalarView(scalars)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Finds the key that only Podcasting 2.0 JSON has, and reads the type of no field.
+    private struct PodcastKeys: Decodable {
+        struct Segment: Decodable {
+            enum CodingKeys: CodingKey { case body }
+            let hasBody: Bool
+
+            init(from decoder: any Decoder) throws {
+                hasBody = try decoder.container(keyedBy: CodingKeys.self).contains(.body)
+            }
+        }
+        let segments: [Segment]
+    }
+
+    private struct Podcast: Decodable {
+        struct Segment: Decodable {
+            let speaker: String?
+            let startTime: Double?
+            let endTime: Double?
+            let body: String?
+        }
+        let segments: [Segment]
+    }
+
+    /// The units, true when they are cues, and the count of the speakers. Nil when no segment has a `body`.
+    private static func podcast(_ data: Data) throws(TranscriptFileError) -> ([(Double?, Double?, String)], Bool, Int)?
+    {
+        guard let keys = try? JSONDecoder().decode(PodcastKeys.self, from: data),
+            keys.segments.contains(where: \.hasBody)
+        else { return nil }
+        guard let segments = try? JSONDecoder().decode(Podcast.self, from: data).segments else { throw .unreadable }
+        let starts = Set(segments.compactMap(\.startTime)).sorted()
+        let nextStart = Dictionary(uniqueKeysWithValues: zip(starts, starts.dropFirst()))
+        var runs: [(speaker: String?, words: [Whisper.Word])] = []
+        // Some files have each space as a segment of its own.
+        var space = ""
+        for segment in segments {
+            let body = segment.body ?? ""
+            guard !body.allSatisfy(\.isWhitespace) else {
+                space += body
+                continue
+            }
+            let end = segment.endTime ?? segment.startTime.map { nextStart[$0] ?? $0 }
+            let word = Whisper.Word(word: space + body, start: segment.startTime, end: end)
+            space = ""
+            if let last = runs.last, last.speaker == segment.speaker {
+                runs[runs.count - 1].words.append(word)
+            } else {
+                runs.append((segment.speaker, [word]))
+            }
+        }
+        let words = runs.flatMap(\.words)
+        let cues = SpeakerSubtitles.areCues(words.map(\.word.isPhrase))
+        let spaced = !cues && areSpaced(words)
+        // No word joins over a change of speaker, also with no space segment there.
+        let units = runs.flatMap { Self.units($0.words, spaced: spaced) }
+        let speakers = Set(runs.map { cleaned($0.speaker ?? "") }).subtracting([""])
+        return (units, cues, speakers.count)
     }
 
     private struct Whisper: Decodable {

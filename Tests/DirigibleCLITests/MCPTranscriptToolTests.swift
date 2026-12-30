@@ -44,6 +44,14 @@ struct MCPTranscriptToolTests {
         #expect(stale.map(\.text) == [errorText(cliStale)] && stale[0].isError)
         let malformed = try await call([("transcript_cut", ["occurrences": ["x"]])], on: tool)
         #expect(malformed[0].isError && malformed[0].text.contains("x is not a word"), "\(malformed)")
+
+        let take = try TranscriptTakeImportTests.oneTake()
+        let podcast = try TranscriptTakeImportTests.write(TranscriptCommandTests.podcast(["Ana", "Luis"]), in: take)
+        let names = "The names of 2 speakers are not kept."
+        let ofWhole = try await call([("transcript_import", ["path": podcast, "track": "host"])], on: try package())
+        let ofTake = try await call([("transcript_import", ["path": podcast, "track": "t1", "take": 1])], on: take)
+        #expect(ofWhole.map(\.text) == ["1\nImported 2 words.\n" + names])
+        #expect(ofTake.map(\.text) == ["1\ntake 1: 2 words placed, 0 skipped\n" + names])
     }
 
     /// C10: `transcript_import` with `take` puts the words where the audio of the take is now. A ripple

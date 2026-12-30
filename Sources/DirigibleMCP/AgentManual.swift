@@ -54,7 +54,7 @@ package enum AgentManual {
                 + "frame 0 with each track heard, or of one take: give `take`; time 0 is its record start. "
                 + "`export` a .wav for Whisper, or `transcribe` all tracks; if the export says that a track is "
                 + "muted or not soloed, stop and ask the user. Turn on word timestamps (Whisper). For a transcript of the user, "
-                + "ask which it is. Run `transcript_import` with the `path` of the Whisper JSON, WebVTT, or SRT file "
+                + "ask which it is. Run `transcript_import` with the `path` of the JSON, WebVTT, or SRT file "
                 + "and a `track`; give `text` only for a short transcript. Many skipped words mean a wrong `take`. "
                 + "Import the transcript once, on one track. When `transcript_import` reports cues, stop and ask the "
                 + "user: a cut removes each whole cue. The words follow the clips of the import track: edit all "

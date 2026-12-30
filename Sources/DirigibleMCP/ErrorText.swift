@@ -181,7 +181,7 @@ extension SplitError {
 extension TranscriptFileError {
     package var message: String {
         switch self {
-        case .unreadable: "the file is not WebVTT, SRT, or Whisper JSON."
+        case .unreadable: "the file is not WebVTT, SRT, Whisper JSON, or Podcasting 2.0 JSON."
         case .noTimedWord: "no word has a usable time."
         }
     }

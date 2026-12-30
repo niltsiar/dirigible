@@ -78,6 +78,32 @@ struct TranscriptCommandTests {
                     stderr: "Skipped 1 word with no clip under it.\nSkipped 1 word with no time.\n"))
     }
 
+    /// A Podcasting 2.0 JSON file with one word of 1 s for each name, from second 1.
+    static func podcast(_ speakers: [String]) -> String {
+        let segments = speakers.enumerated().map { index, name in
+            #"{"speaker":"\#(name)","startTime":\#(index + 1),"endTime":\#(index + 2),"body":"Yes."}"#
+        }
+        return #"{"version":"1.0.0","segments":[\#(segments.joined(separator: ","))]}"#
+    }
+
+    /// C11 of run transcript-json: with two speakers or more, the last line says that the names are not kept, also
+    /// for a take. One speaker gives no line.
+    @Test(
+        arguments: [
+            (["Ana", "Luis", "Ana"], "The names of 2 speakers are not kept.\n"), (["Ana", "Ana", "Ana"], ""),
+        ])
+    func importReportsTheSpeakers(speakers: [String], report: String) async throws {
+        let file = package.folder.appending(path: "t.json")
+        try Data(Self.podcast(speakers).utf8).write(to: file)
+        #expect(
+            try await package.run("transcript", "import", "PKG", file.path, "--track", "host")
+                == CLIResult(status: 0, stdout: "1\nImported 3 words.\n", stderr: report))
+        let take = try TranscriptTakeImportTests.oneTake()
+        #expect(
+            try await take.run("transcript", "import", "PKG", file.path, "--track", "t1", "--take", "1")
+                == CLIResult(status: 0, stdout: "1\ntake 1: 3 words placed, 0 skipped\n", stderr: report))
+    }
+
     /// Code gate 2 item 2: a word with no length stays matchable text, and a cut of only that word
     /// exits 1 with the nothing-to-cut text and changes nothing.
     @Test func cutOfAWordWithNoLengthExits1() async throws {
@@ -124,7 +150,8 @@ struct TranscriptCommandTests {
             try await package.run("transcript", "import", "PKG", text.path, "--track", "host")
                 == CLIResult(
                     status: 1, stdout: "",
-                    stderr: "Error: \(text.path): the file is not WebVTT, SRT, or Whisper JSON.\n"))
+                    stderr:
+                        "Error: \(text.path): the file is not WebVTT, SRT, Whisper JSON, or Podcasting 2.0 JSON.\n"))
         #expect(
             try await package.run("transcript", "import", "PKG", untimed.path, "--track", "host")
                 == CLIResult(status: 1, stdout: "", stderr: "Error: \(untimed.path): no word has a usable time.\n"))

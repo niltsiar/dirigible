@@ -574,6 +574,7 @@ To correct the text of the transcript, select one or more words in the **Transcr
 - The words must be of one track and next to each other, and at most 500. Else the command is off.
 - When a correction is not possible, your text stays and a line under the field says why. For example, a correction with another number of words cannot cross a cut or two subtitles.
 - When you start a take, the tab or the window closes, or you quit, a changed text is saved first. An empty field removes nothing then. If the text is not possible, it stays, and Dirigible does not close, quit, or archive the session. Correct the text, or press Esc.
+- When you close the window during a take, a text that you did not apply goes. Press Return after the take first.
 - A take that an agent starts does not change your text. The small window stays open, and you can press Return after the take.
 - When an agent changes the same words while the field is open, Return changes nothing. Your text stays, so you can copy it.
 
@@ -1582,7 +1583,7 @@ The sheet guards only the `record` tool. An agent that runs `dirigible record` i
 
 A rule is not a security boundary: a command such as `sh -c '...'` does not match it. To stop a shell agent from recording, do not give the microphone to its terminal app in System Settings > Privacy & Security > Microphone.
 
-The 104 tools, in groups:
+The 105 tools, in groups:
 
 - Session: `session_create`, `session_info`.
 - Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_pan`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`, `track_deess`, `track_gate`, `track_compressor`.

@@ -8,6 +8,9 @@ extension TranscriptTextView {
     /// A header, a track name, and the space after a paragraph do not seek. The click makes no range.
     func click(at point: NSPoint) {
         guard let unit = unit(at: point) else { return }
+        clicked = unit.text
+        // Else the seek turns the follow on and scrolls to the word of the old playhead.
+        model?.transcriptFollow.isOn = true
         model?.transport(.seek(.frame(unit.frames.lowerBound)))
     }
 

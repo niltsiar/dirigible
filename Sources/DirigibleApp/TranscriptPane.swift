@@ -46,6 +46,8 @@ final class TranscriptTextView: NSTextView {
     /// The text ranges of the marked units, in the text of the value.
     private(set) var marked: [Range<Int>] = []
     private var markedFrame: Frames?
+    /// The text range of the unit that the user clicked last, in the text of the value.
+    var clicked: Range<Int>?
     /// True with Increase Contrast: the underline is 3 pt (P4).
     var increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
         didSet { if increaseContrast != oldValue { styleUnderlines() } }
@@ -214,13 +216,17 @@ final class TranscriptTextView: NSTextView {
     // MARK: The current unit (P4)
 
     /// Marks the units that hold `frame` with an underline under each line fragment. A tick with
-    /// the same units changes nothing; a tick with other units moves layer frames, never the text.
+    /// the same units changes nothing; a tick with other units moves layer frames, never the text. The follow leaves
+    /// a clicked unit in its place while it is in view, so the second click of a double-click hits it.
     func highlight(frame: Frames) {
         markedFrame = frame
         let ranges = shown?.text.units(at: frame).map(\.text) ?? []
         guard ranges != marked else { return }
         marked = ranges
         placeUnderlines()
+        if let clicked, ranges.contains(clicked), segmentFrames(of: clicked).contains(where: visibleRect.intersects) {
+            return
+        }
         if model?.transcriptFollow.isOn == true { scrollToCurrent() }
     }
 

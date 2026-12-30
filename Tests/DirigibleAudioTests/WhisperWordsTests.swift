@@ -44,11 +44,54 @@ struct WhisperWordsTests {
             WhisperToken(bytes: Array("\t".utf8), start: 30, end: 35, isSpecial: false, segment: 0),
             WhisperToken(bytes: Array("tal".utf8), start: 35, end: 50, isSpecial: false, segment: 0),
             WhisperToken(bytes: Array(" sí\u{FFFF}no".utf8), start: 60, end: 80, isSpecial: false, segment: 0),
+            WhisperToken(bytes: Array(" ya\u{FFFF}?".utf8), start: 80, end: 90, isSpecial: false, segment: 0),
         ]
         let words = WhisperWords.join(tokens)
 
-        #expect(words.map(\.text) == ["Hola", "qué", "tal", "sí", "no"])
+        #expect(words.map(\.text) == ["Hola", "qué", "tal", "sí", "no", "ya ?"])
         #expect(words.allSatisfy { $0.text.unicodeScalars.allSatisfy(\.isStorableInSession) })
         #expect(words.first { $0.text == "tal" } == TimedWord(text: "tal", start: 35, end: 50))
+    }
+
+    static func token(_ text: String, _ start: Int, _ end: Int, segment: Int = 0) -> WhisperToken {
+        WhisperToken(bytes: Array(text.utf8), start: start, end: end, isSpecial: false, segment: segment)
+    }
+
+    /// The tokens of the base model for a French voice of `say`. The times are test values.
+    @Test func aMarkWithASpaceStaysWithTheWordBeforeIt() {
+        let texts = [
+            " Tu", " as", " vu", " le", " match", " hier", " soir", " ?", " Non", ",", " pourquoi", " ?", " C", "'",
+            "était", " inc", "royable", " !", " Quel", " match", " ?",
+        ]
+        let words = WhisperWords.join(texts.enumerated().map { Self.token($1, $0 * 20, $0 * 20 + 20) })
+
+        #expect(
+            words.map(\.text) == [
+                "Tu", "as", "vu", "le", "match", "hier", "soir ?", "Non,", "pourquoi ?", "C'était", "incroyable !",
+                "Quel", "match ?",
+            ])
+    }
+
+    @Test(arguments: [" ?", " !", " :", " ;", " %", " &", " ?!", " ?\"", " %.", " %,", " ?)", " ?...", " :)"])
+    func eachMarkStays(mark: String) {
+        for segment in [0, 1] {
+            let words = WhisperWords.joinWithSegments([
+                Self.token(" soir", 100, 130), Self.token(mark, 900, 950, segment: segment),
+                Self.token(" Non", 960, 990, segment: segment),
+            ])
+            #expect(
+                words.map(\.word) == [
+                    TimedWord(text: "soir\(mark)", start: 100, end: 130), TimedWord(text: "Non", start: 960, end: 990),
+                ])
+            #expect(words.map(\.segment) == [0, segment])
+        }
+    }
+
+    @Test func noiseDrops() {
+        for noise in [" -", " ♪", " [", " (", " >>", " «", " $", " ..."] {
+            let words = WhisperWords.join([Self.token(" soir", 100, 130), Self.token(noise, 130, 150)])
+            #expect(words == [TimedWord(text: "soir", start: 100, end: 130)], "\(noise)")
+        }
+        #expect(WhisperWords.join([Self.token(" ?", 0, 20), Self.token(" Non", 20, 40)]).map(\.text) == ["Non"])
     }
 }

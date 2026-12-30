@@ -22,11 +22,20 @@ struct ReadableSubtitles: Hashable, Sendable {
     }
 
     /// `text` in lines of at most `width` characters. A longer word has a line of its own, but a script that writes no
-    /// spaces breaks inside it. The first line has the whole `prefix` and the start of the text, whatever its size is.
+    /// spaces breaks inside it. A trailing mark stays on the line of the word before it. The first line has the whole
+    /// `prefix` and the start of the text, whatever its size is.
     static func lines(of text: String, width: Int, prefix: String = "") -> [String] {
-        var lines: [String] = []
+        var words: [String] = []
         for word in text.split(separator: " ") {
-            let parts = parts(of: word, first: lines.isEmpty ? max(1, width - prefix.count) : width, width: width)
+            if word.isTrailingMark, let last = words.indices.last {
+                words[last] += " \(word)"
+            } else {
+                words.append(String(word))
+            }
+        }
+        var lines: [String] = []
+        for word in words {
+            let parts = parts(of: word[...], first: lines.isEmpty ? max(1, width - prefix.count) : width, width: width)
             if let last = lines.last, last.count + 1 + parts[0].count <= width {
                 lines[lines.count - 1] = "\(last) \(parts[0])"
             } else {
@@ -48,8 +57,8 @@ struct ReadableSubtitles: Hashable, Sendable {
         }
     }
 
-    /// `word` cut at the last place in each `width` characters that has a character of an unspaced script beside it.
-    /// The first part has the room `first`.
+    /// `word` cut at the last place in each `width` characters that has a character of an unspaced script beside it,
+    /// but not before a space. The first part has the room `first`.
     private static func parts(of word: Substring, first: Int, width: Int) -> [Substring] {
         var parts: [Substring] = []
         var rest = word
@@ -57,7 +66,8 @@ struct ReadableSubtitles: Hashable, Sendable {
             rest.startIndex, offsetBy: parts.isEmpty ? first : width, limitedBy: rest.endIndex), edge < rest.endIndex
         {
             func canCut(_ place: Substring.Index) -> Bool {
-                place > rest.startIndex && (rest[place].isUnspaced || rest[rest.index(before: place)].isUnspaced)
+                place > rest.startIndex && rest[place] != " "
+                    && (rest[place].isUnspaced || rest[rest.index(before: place)].isUnspaced)
             }
             guard let cut = rest[...edge].indices.last(where: canCut) ?? rest[edge...].indices.first(where: canCut)
             else { break }
@@ -200,6 +210,10 @@ extension String {
 
 extension StringProtocol {
     var hasLetterOrDigit: Bool { contains { $0.isLetter || $0.isNumber } }
+
+    /// True for a text with no letter and no digit that starts with a mark of the word before it. French writes a
+    /// space between the two: "soir ?".
+    package var isTrailingMark: Bool { "?!:;%&".contains(first ?? " ") && !hasLetterOrDigit }
 }
 
 extension Character {

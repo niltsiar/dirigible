@@ -144,8 +144,8 @@ enum WordEnds {
     /// The gap index that each word takes, or nil: dynamic programming over the words and the gaps,
     /// both in time order, each gap to at most one word. A word that takes a gap costs the distance
     /// from its token end to the gap; a word with no gap costs 0.3 s, or 1.0 s when its text ends in
-    /// punctuation (whisper.cpp writes one at a pause it hears). A gap farther than 1.0 s from the token
-    /// end is not allowed.
+    /// punctuation (whisper.cpp writes one at a pause it hears). A trailing mark after a space does not
+    /// count: French writes it at each question. A gap farther than 1.0 s from the token end is not allowed.
     static func alignment(of words: [TimedWord], to gaps: [Range<Int>]) -> [Int?] {
         enum Step { case miss, gap, carry }
         let n = words.count
@@ -156,7 +156,8 @@ enum WordEnds {
         for j in 0...m { best[j] = 0 }
         for i in 1..<(n + 1) {
             let word = words[i - 1]
-            let miss = ",.?!;:".contains(word.text.last ?? " ") ? punctuatedMissCost : missCost
+            let spoken = word.text.split(separator: " ").last { !$0.isTrailingMark }
+            let miss = ",.?!;:".contains(spoken?.last ?? " ") ? punctuatedMissCost : missCost
             for j in 0...m {
                 let cell = i * width + j
                 best[cell] = best[cell - width] + miss

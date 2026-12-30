@@ -99,6 +99,20 @@ struct WordEndsTests {
         #expect(runOn == [Self.word("end", 100, 160)])
     }
 
+    /// The pause starts 0.35 s after the token end: a word that ends in punctuation takes it, and another word does not.
+    @Test func aMarkWithASpaceMovesNoTime() {
+        let samples = Self.samples([0..<180, 240..<300], ticks: 400)
+        func times(_ text: String) -> [Range<Int>] {
+            WordEnds.place(
+                [Self.word(text, 100, 145), Self.word("Voici", 245, 290)], samples: samples, language: "fr"
+            ).map { $0.start..<$0.end }
+        }
+        for text in ["fait", "fait ?"] { #expect(times(text) == [100..<145, 245..<300], "\(text)") }
+        for text in ["fait?", "etc.", "etc. ?", "etc. ? !", "10%,", "10%, ?"] {
+            #expect(times(text) == [100..<180, 240..<300], "\(text)")
+        }
+    }
+
     /// "one" ends at 95, and "two" starts at the last burst or at the end of the word.
     static let longWords: [(name: String, text: String, bursts: [Range<Int>], word: Range<Int>, voice: Range<Int>)] = [
         ("the end is nearer", "long", [60..<130, 400..<480], 100..<450, 400..<450),

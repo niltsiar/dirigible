@@ -4,11 +4,12 @@ import Foundation
 enum WhisperWords {
     /// A token that starts with a space starts a new word, and a special token drops. A word starts
     /// at its first token with a letter or a digit and ends at the end of its last token, so a
-    /// leading quote does not move the start and a trailing comma moves the end. A word with no
-    /// letter or digit drops. The bytes of a word decode as one string, so a character split over
-    /// two tokens joins. A scalar that `isStorableInSession` refuses is a word break: a control
-    /// byte breaks inside its token, and the part after it starts at the token start; U+FFFE and
-    /// U+FFFF can span two tokens, so they break the decoded word, and each part keeps its times.
+    /// leading quote does not move the start and a trailing comma moves the end. A text with no
+    /// letter or digit drops, but a trailing mark (`isTrailingMark`) goes to the word before it. It gives
+    /// no time, because it can come seconds after that word. The bytes of a word decode as one string,
+    /// so a character split over two tokens joins. A scalar that `isStorableInSession` refuses is a word
+    /// break: a control byte breaks inside its token, and the part after it starts at the token start;
+    /// U+FFFE and U+FFFF can span two tokens, so they break the decoded word, and each part keeps its times.
     static func join(_ tokens: [WhisperToken]) -> [TimedWord] { joinWithSegments(tokens).map(\.word) }
 
     /// `join`, and the segment of each word: the segment of its first token with a letter or a digit.
@@ -19,11 +20,13 @@ enum WhisperWords {
         var segment = 0
         var end = 0
         func flush() {
-            if let start {
-                let text = String(decoding: bytes, as: UTF8.self)
-                for part in text.unicodeScalars.split(whereSeparator: { !$0.isStorableInSession }) {
-                    let word = String(String.UnicodeScalarView(part)).trimmingCharacters(in: .whitespacesAndNewlines)
-                    if hasLetterOrDigit(word) { words.append((TimedWord(text: word, start: start, end: end), segment)) }
+            let text = String(decoding: bytes, as: UTF8.self)
+            for part in text.unicodeScalars.split(whereSeparator: { !$0.isStorableInSession }) {
+                let word = String(String.UnicodeScalarView(part)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if let start, hasLetterOrDigit(word) {
+                    words.append((TimedWord(text: word, start: start, end: end), segment))
+                } else if word.isTrailingMark, let last = words.indices.last {
+                    words[last].word.text += " \(word)"
                 }
             }
             bytes = []

@@ -106,9 +106,9 @@ struct BannerValueTests {
         rows.append(("exportReport usual", WindowBanner.exportReport(usual, file: "a.wav", url: url).text))
         rows.append(("exported alert", L10n.exportedLoudness(for: large) ?? ""))
         for dropped in [["a.json"], []] {
-            let lines = L10n.transcriptImportResult(
-                skipped: 3, untimed: 2, repeated: 1, dropped: dropped, speakers: 12)
-            rows += lines.map { ("transcriptImport", $0) }
+            let lines = try #require(
+                L10n.transcriptImportResult(skipped: 3, untimed: 2, repeated: 1, dropped: dropped, speakers: 12))
+            rows += [("transcriptImport", lines.text), ("transcriptImport names", lines.detail ?? "")]
         }
         rows.append(("silenceNote", SilenceNote(shortened: 3, removed: 201_600, rate: 48_000).text()))
         let fault = FinalizeError.readFailed(file: "Capture/take3.anchor", errno: EIO)
@@ -142,6 +142,6 @@ struct BannerValueTests {
             skipped: skipped, untimed: untimed, repeated: repeated, dropped: dropped, speakers: 2
         ) { table[$0.rawValue] ?? "" }
 
-        #expect(lines == [problem, "The names of 2 speakers aren't kept."])
+        #expect(lines?.text == problem && lines?.detail == "The names of 2 speakers aren't kept.")
     }
 }

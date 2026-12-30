@@ -26,11 +26,16 @@ extension TypedTextTests {
         case .indexName:
             return try await rowField(of: "h1", .name, model)
         case .trackName:
-            model.startRename("t1")
-            await until("the name field has the focus") { inspector.focusedField(window) != nil }
-            // The field sends its text in the update after the focus.
-            await runLoopPass()
-            return try #require(inspector.focusedField(window))
+            // The field sends its text in the update after the focus, so it holds the focus for two polls. A window of
+            // another suite can take the shared field editor between them, and that ends the rename.
+            var held: NSTextField?
+            await until("the name field keeps the focus") {
+                let earlier = held
+                held = inspector.focusedField(window)
+                if held == nil { model.startRename("t1") }
+                return held != nil && held === earlier
+            }
+            return try #require(held)
         }
         let shown = inspector.shownFields(window)[0]
         await until("the field has the focus") {

@@ -15,13 +15,13 @@ printf '#!/bin/bash\nexit 1\n' > "$tmp/bin/claude"
 chmod +x "$tmp/bin/claude"
 g init -q && g add . && g commit -q -m base || exit 1
 
-# bash 3.2 keeps the pipe of a process substitution open until its function returns, and it breaks at 256 open files.
+# bash 3.2 keeps the pipe of a process substitution open until its function returns. The limit makes the leak an error.
 runs="$repo/.scratchpads/runs"
 for ((i = 1000; i < 1300; i++)); do mkdir -p "$runs/$i/eval"; done
-out="$(PATH="$tmp/bin:$PATH" "$repo/scripts/eval/run.sh" "$tmp/out" HEAD HEAD H1 a 2>&1)"
+out="$(ulimit -n 128; PATH="$tmp/bin:$PATH" "$repo/scripts/eval/run.sh" "$tmp/out" HEAD HEAD H1 a 2>&1)"
 code=$?
-if [[ $code -ne 2 || $out != *'H1 is a holdout with no key'* ]]; then
-  echo "FAIL: a search of 300 run folders with no key: exit $code, output [$out]"
+if [[ $code -ne 2 || $out != *'H1 is a holdout with no key'* || $out == *'Too many open files'* ]]; then
+  echo "FAIL: a search of 300 run folders with no key: exit $code, output [${out:0:300}]"
   exit 1
 fi
 echo "eval/run.sh: ok"

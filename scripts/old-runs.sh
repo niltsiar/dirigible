@@ -7,7 +7,7 @@
 # line that says why, when:
 #   an open run names it in a `- Needs: <folder name>` line of its run.md (a path to the folder works
 #   too, and a line can have more names and other words),
-#   it is or holds a git worktree, or a process has a file of it open (lsof).
+#   it is or holds a git worktree, or a process other than git fsmonitor has a file of it open (lsof).
 # A line whose first name was never a run folder stops the call before a move, with exit 1.
 # Steps for each other due folder:
 # 1. Recordings: each audio file that the app recorded (take<n>-<n>-<n> in Clips/ or Capture/ at any
@@ -171,7 +171,9 @@ for dir in ${open[@]+"${open[@]}"}; do
 done
 [[ -z "$unknown" ]] || exit 1
 trees="$(git worktree list --porcelain)"
-used="$(lsof -n -P -F n 2>/dev/null || true)"
+# The watcher of git fsmonitor runs until its folder goes, so it pins nothing.
+watchers="$(pgrep -f 'fsmonitor--daemon run' | sed 's/^/^/' | paste -sd , - || true)"
+used="$(lsof -n -P ${watchers:+-p "$watchers"} -F n 2>/dev/null || true)"
 [[ -n "$used" ]] || { echo "old-runs: lsof shows no open file, so nothing moves" >&2; exit 1; }
 
 failed=0

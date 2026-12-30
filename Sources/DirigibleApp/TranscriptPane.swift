@@ -16,6 +16,7 @@ final class TranscriptTextView: NSTextView {
     struct Shown: Equatable, Sendable {
         let text: TranscriptText
         let notices: [String]
+        var noticeLength: Int { notices.reduce(0) { $0 + $1.utf16.count + 1 } }
     }
 
     weak var model: SessionWindow?
@@ -82,8 +83,10 @@ final class TranscriptTextView: NSTextView {
     private func start(_ request: TranscriptBuilds.Request) {
         let began = begin(revision: request.revision)
         assert(began, "the queue starts a build only for a revision that is not the built one")
-        Task { [weak self] in
-            let built = await Self.build(request.session, notices: request.notices, revision: request.revision)
+        Task { [weak self, shown, shownRevision] in
+            let built = await Self.build(
+                request.session, notices: request.notices, revision: request.revision,
+                over: shownRevision.flatMap { revision in shown.map { (revision, $0) } })
             self?.finish(built)
         }
     }
@@ -105,17 +108,20 @@ final class TranscriptTextView: NSTextView {
         return true
     }
 
-    @concurrent nonisolated static func build(_ session: Session, notices: [String], revision: Int) async
-        -> sending Built
-    {
+    /// With `old`, what the pane shows now, the value has the part that differs from it.
+    @concurrent nonisolated static func build(
+        _ session: Session, notices: [String], revision: Int, over old: (revision: Int, shown: Shown)? = nil
+    ) async -> sending Built {
         let shown = Shown(text: TranscriptText(session: session), notices: notices)
-        return Built(revision: revision, shown: shown, attributed: attributed(shown))
+        let change = old.flatMap { old in Change(from: old.shown, to: shown).map { (old.revision, $0) } }
+        return Built(revision: revision, shown: shown, attributed: attributed(shown), change: change)
     }
 
-    /// Replaces the storage with `built` only when its revision is still the built one and its
-    /// value differs from the shown value. An older build is dropped.
+    /// Shows `built` only when its revision is still the built one and its value differs from the
+    /// shown value. An older build is dropped.
     func apply(_ built: Built) {
         guard built.revision == builtRevision else { return }
+        let change = built.change.flatMap { $0.revision == shownRevision ? $0.change : nil }
         shownRevision = built.revision
         defer {
             if caretPending { placeCaret() }
@@ -130,11 +136,15 @@ final class TranscriptTextView: NSTextView {
         model?.findTextApplied(changed: true)
         replacements += 1
         // A replace in a storage that holds text inserts each attribute run apart (290 ms at 27 000
-        // units, P13); an insert into an empty storage takes 7 ms.
+        // units, P13); an insert into an empty storage takes 7 ms. So only a short change goes in alone.
         selfSelecting = true
         storage.beginEditing()
-        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: "")
-        storage.append(built.attributed)
+        if let change {
+            storage.replaceCharacters(in: change.old, with: built.attributed.attributedSubstring(from: change.new))
+        } else {
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: "")
+            storage.append(built.attributed)
+        }
         storage.endEditing()
         selfSelecting = false
         wrote = nil
@@ -176,7 +186,7 @@ final class TranscriptTextView: NSTextView {
     }
 
     /// The text location of the notices, which come before the text of the value.
-    var noticeLength: Int { shown.map { $0.notices.reduce(0) { $0 + $1.utf16.count + 1 } } ?? 0 }
+    var noticeLength: Int { shown?.noticeLength ?? 0 }
 
     /// Takes the focus, and puts the insertion point at the first unit of the paragraph of the
     /// playhead (P1). With no unit, the insertion point stays. Waits for the window if there is none.

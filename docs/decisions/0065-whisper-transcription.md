@@ -7,6 +7,7 @@
 - Amended: 2026-11-14. The bundle also holds `silero-vad-LICENSE.txt` and `yarn-LICENSE.txt` (the MIT texts of the VAD model and of the YaRN code in ggml), and `NOTICE` names them.
 - Amended: 2026-11-24. D7b: the engine decodes a thin segment again in a second `whisper_full` call, because the decoder can skip speech inside one 30 s window.
 - Amended: 2026-12-29. D7: a word over a long pause keeps the part at one edge, because a cut of the word removes its whole time from each track.
+- Amended: 2026-12-29, run `2026-12-29-transcribe-all`. D5: one job runs over a list of tracks and keeps the finished tracks after a stop or a fault, and `TranscribePlan` gives the tracks of a job over all tracks. D4: only a job with Replace removes words of another transcript. D2: one default model for a language in the sheet, the command, and the tool.
 
 ## Context
 

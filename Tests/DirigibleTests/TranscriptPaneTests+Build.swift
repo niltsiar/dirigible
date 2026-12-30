@@ -96,6 +96,8 @@ extension TranscriptPaneTests {
             try changed { _ = try $0.correctWords([words[0]], to: CorrectedText("Hello Hello")) },
             try changed { _ = try $0.correctWords([words[4]], to: CorrectedText("Host \u{00B7} 0:00:11")) },
             try changed { _ = try $0.correctWords([words[2]], to: CorrectedText("")) },
+            // Without the first paragraph, the new text is the end of the old one.
+            try changed { _ = try $0.correctWords([words[0], words[1]], to: CorrectedText("")) },
             try changed { try $0.rippleDelete(288_000..<336_000, on: ["t1"], naming: []) },
             try changed { try $0.rippleDelete(0..<96_000, on: ["t1"], naming: []) },
             try changed { try $0.renameTrack("t1", to: "Hello") },
@@ -107,28 +109,23 @@ extension TranscriptPaneTests {
                 _ = try $0.correctWords([words[4]], to: CorrectedText(""))
             },
         ]
-        let text = try #require(TranscriptTextView.scrollView().documentView as? TranscriptTextView)
-        var (revision, parts) = (0, 0)
-        func show(_ session: Session, _ notices: [String]) async {
-            revision += 1
-            _ = text.begin(revision: revision)
-            let over = text.shown.map { (revision - 1, $0) }
-            let built = await TranscriptTextView.build(session, notices: notices, revision: revision, over: over)
-            if built.change != nil { parts += 1 }
-            text.apply(built)
-            #expect(text.attributedString() == built.attributed, "revision \(revision)")
-        }
-
-        for old in sessions {
-            for new in sessions {
-                await show(old, [])
-                await show(new, [])
+        var built: [TranscriptTextView.Built] = []
+        for notices in [[], ["Guest did not load."]] {
+            for session in sessions {
+                built.append(await TranscriptTextView.build(session, notices: notices, revision: built.count))
             }
         }
-        #expect(parts > sessions.count, "no step changed only a part")
-        await show(base, ["Guest did not load."])
-        #expect(text.string.hasPrefix("Guest did not load.\n"))
-        await show(sessions[2], ["Guest did not load."])
+        var parts = 0
+        for old in built {
+            for new in built {
+                guard let change = TranscriptTextView.Change(from: old.shown, to: new.shown) else { continue }
+                parts += 1
+                let text = NSMutableAttributedString(attributedString: old.attributed)
+                text.replaceCharacters(in: change.old, with: new.attributed.attributedSubstring(from: change.new))
+                #expect(text == new.attributed, "from \(old.revision) to \(new.revision)")
+            }
+        }
+        #expect(parts == 2 * sessions.count * sessions.count, "a change of the notices is no part")
         await model.close()
     }
 }

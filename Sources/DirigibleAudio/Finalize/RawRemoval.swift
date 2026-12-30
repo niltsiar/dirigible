@@ -160,11 +160,12 @@ func oldTakeRecord(
 /// the disk: the gate again, the identity of the three files against `read`, then for `appends`
 /// the flush of the WAV and of `Clips/` and the append of the record, then the sidecar flush, its
 /// record against `read` and against the CAF header frames and the rate choice, for `appends` the
-/// gate on the new record, the unlink of the CAF, and the flush of `Capture/`. False when the
-/// first gate does not pass; then no file changes. False also when the gate on the new record does
-/// not pass; then the sidecar has that record. For `saturated`, it appends and flushes only the
-/// saturated record, and returns false. `flush` gives the errno of a flush. Call it off the main
-/// actor.
+/// gate on the new record, the flush of the package folder, the unlink of the CAF, and the flush of
+/// `Capture/`. A save that a crash cut can have left the name of `session.xml` in the cache only.
+/// False when the first gate does not pass; then no file changes. False also when the gate on the
+/// new record does not pass; then the sidecar has that record. For `saturated`, it appends and
+/// flushes only the saturated record, and returns false. `flush` gives the errno of a flush. Call
+/// it off the main actor.
 func removeRawCapture(
     _ name: SegmentName, of session: Session, in package: URL, read: RawRead,
     flush: (String) -> Int32? = { fullFlush(path: $0) }
@@ -197,6 +198,7 @@ func removeRawCapture(
     }
     guard recordMatches(read.record, of: name, in: package) else { throw .recordMismatch }
     if read.appends, verdict(of: name, session: session, in: package) != .removable { return false }
+    if let code = flush(package.path) { throw .writeFailed(file: "session.xml", status: code) }
     guard unlink(package.appending(path: "\(captureFolderName)/\(name.cafName)").path) == 0 else {
         throw .removeFailed(errno: errno)
     }

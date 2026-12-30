@@ -146,6 +146,23 @@ struct RawSweepTests {
         await studio.settle()
     }
 
+    /// The unlink of the CAF comes after the flush of the package folder, which holds the name of
+    /// `session.xml`. A folder that does not flush keeps the CAF, with one `raw` line.
+    @Test func aPackageFolderThatDoesNotFlushKeepsTheCAF() async throws {
+        let (package, _) = try await Self.oldTake()
+        let logs = package.folder.url.appending(path: "logs")
+        let log = startLog(in: logs)
+        let studio = try await Studio.open(package.url, log: log)
+        studio.environment.rawFlush = { $0.hasSuffix(".dirigible") ? EIO : fullFlush(path: $0) }
+
+        await studio.rawSweep
+
+        #expect(Self.hasCAF(package), "a package folder that does not flush keeps the CAF")
+        let raw = TakeLogTests.lines(log, in: logs).filter { $0.contains("\traw\t") }
+        #expect(raw.count == 1 && raw.first?.contains("errno=\(EIO)") == true, "raw lines: \(raw)")
+        await studio.settle()
+    }
+
     /// C17: a close during a blocked WAV read returns only after the job ends, and the job reads
     /// no block after the one that it held.
     @Test func aCloseDuringABlockedReadEndsTheJobAfterThatBlock() async throws {

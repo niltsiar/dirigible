@@ -13,6 +13,19 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 # ram_images: the disks of the RAM images, sorted.
 ram_images() { hdiutil info | awk '/^image-path/ { ram = $NF ~ /^ram:/ } ram && /^\/dev\/disk[0-9]+[[:space:]]*$/ { print $1 }' | sort; }
 mounted() { mount | grep -qF " on /private$1 ("; }
+# started <file>: waits until the call $pid wrote the file. On a busy Mac, macOS can take minutes to make a disk.
+started() {
+  local end=$((SECONDS + 900))
+  until [[ -s "$1" ]]; do
+    if ! kill -0 "$pid" 2>/dev/null || ((SECONDS > end)); then
+      echo "FAIL: the call ended or took over 900 s before it wrote $1"
+      kill -TERM "$pid" 2>/dev/null
+      wait "$pid"
+      exit 1
+    fi
+    /bin/sleep 0.1
+  done
+}
 
 # This call removes the disk of an earlier dead process.
 "$script" true
@@ -26,7 +39,7 @@ at="$(head -n 1 <<<"$out")"
 
 "$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP" > "$1"; exec /bin/sleep 3600' _ "$tmp/at" &
 pid=$!
-for _ in $(seq 300); do [[ -s "$tmp/at" ]] && break; /bin/sleep 0.1; done
+started "$tmp/at"
 at="$(cat "$tmp/at")"
 mounted "$at" || fail "TERM: no RAM disk at [$at]"
 kill -TERM "$pid"
@@ -39,11 +52,11 @@ image="$(ram_images)"
 
 # A TERM while hdiutil makes the disk: no command starts.
 mkdir "$tmp/slow"
-printf '#!/bin/bash\n: > "%s"\n/bin/sleep 1\nexit 1\n' "$tmp/making" > "$tmp/slow/hdiutil"
+printf '#!/bin/bash\necho > "%s"\n/bin/sleep 1\nexit 1\n' "$tmp/making" > "$tmp/slow/hdiutil"
 chmod +x "$tmp/slow/hdiutil"
 PATH="$tmp/slow:$PATH" "$script" touch "$tmp/ran" 2>/dev/null &
 pid=$!
-for _ in $(seq 300); do [[ -e "$tmp/making" ]] && break; /bin/sleep 0.1; done
+started "$tmp/making"
 kill -TERM "$pid"
 wait "$pid"
 code=$?
@@ -52,7 +65,7 @@ code=$?
 # A KILL leaves the disk, and the next call removes it.
 "$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP $$" > "$1"; exec /bin/sleep 3600' _ "$tmp/killed" 2>/dev/null &
 pid=$!
-for _ in $(seq 300); do [[ -s "$tmp/killed" ]] && break; /bin/sleep 0.1; done
+started "$tmp/killed"
 read -r at child < "$tmp/killed"
 kill -KILL "$pid" "$child"
 wait "$pid" 2>/dev/null

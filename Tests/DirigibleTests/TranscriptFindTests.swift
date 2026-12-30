@@ -133,6 +133,41 @@ import Testing
         await model.close()
     }
 
+    enum SecondEdit: CaseIterable { case beforeTheNewText, duringTheSearch }
+
+    /// An edit changes the text, and a second one changes no word. The test gives the pane each text itself.
+    @Test(arguments: SecondEdit.allCases)
+    func anEditWithNoNewWordAfterATextEditKeepsNoOldMatch(_ second: SecondEdit) async throws {
+        let (model, studio, window, pane) = try await open()
+        await base.seek(studio, to: 0)
+        await find("word", model, window)
+        try #require(model.transcriptFind.place == 0)
+        let revision = studio.sessionRevision
+        var next = studio.session
+        _ = try next.correctWords([next.words()[0].occurrence], to: CorrectedText("Verb"))
+        let changed = await TranscriptTextView.build(next, notices: [], revision: revision + 1)
+        let equal = await TranscriptTextView.build(next, notices: [], revision: revision + 2)
+        func editTheGain() throws {
+            try studio.edit(ripple: false) { s throws(SessionError) in try s.setGain(Gain(dB: -3)!, clip: "A") }
+        }
+
+        try correct("Word", to: "Verb", studio)
+        try #require(pane.begin(revision: revision + 1))
+        if second == .beforeTheNewText { try editTheGain() }
+        pane.apply(changed)
+        if second == .duringTheSearch { try editTheGain() }
+        try #require(studio.sessionRevision == revision + 2 && pane.begin(revision: revision + 2))
+        await model.transcriptFind.build?.value
+        pane.apply(equal)
+        await settle(model)
+
+        try #require(model.transcriptFind.matches == [2..<3, 4..<5], "the matches are those of the old text")
+        model.stepFind(.next)
+        await model.settleTransport()
+        #expect(selected(pane) == "word," && studio.playhead == Self.starts[1])
+        await model.close()
+    }
+
     // MARK: Steps
 
     @Test func theFirstStepGoesToTheMatchThatShows() async throws {

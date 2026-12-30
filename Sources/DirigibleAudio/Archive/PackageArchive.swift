@@ -57,8 +57,8 @@ public func needsUnarchive(_ session: Session) -> Bool { session.archive != nil 
 /// (`archiveSources`), it saves the session with `archive = .flac` through `save` before the first
 /// file, so an older build refuses the package before a WAV goes, and sets `session` to the saved
 /// value. A damaged source stays, and the job goes on. When no file converts, it saves the session
-/// with no attribute again, also when a fault stops the job while the WAV of the fault is there; when
-/// that save fails, the job throws the first fault and the attribute stays. After each file, it writes
+/// with no attribute again, also when a fault that leaves no FLAC stops the job; when that save fails,
+/// the job throws the first fault and the attribute stays. After each file, it writes
 /// the peak cache file of the new file in `cache` from the file of the source (`PeakFile.rekey`); with
 /// no `cache`, the next pass computes the peaks again.
 /// It never reads or writes `session.xml` itself. Call it off the main actor, under the package
@@ -162,8 +162,8 @@ func archivePackage(
             case .notArchivable: report.kept[path] = .notArchivable
             case .mismatch: report.kept[path] = .damaged(frames: decodedFrames(of: clips.appending(path: path)))
             default:
-                // A fault after the unlink of the WAV leaves a FLAC that needs the attribute.
-                if exists(clips.appending(path: path)) { try? unmark() }
+                // Only an unarchive removes a FLAC beside its WAV, so a FLAC keeps the attribute.
+                if !exists(clips.appending(path: source.flac)) { try? unmark() }
                 throw .clip(error)
             }
             continue

@@ -89,7 +89,7 @@ extension PackageArchiveTests {
 
     /// Where a disk fault stops an archive of `a.wav` and `b.wav`, and if the attribute stays.
     enum StoppedArchive: CaseIterable {
-        case noFileConverted, oneFileConverted, theWAVIsGone, markedBefore, theSaveFails
+        case noFileConverted, oneFileConverted, theWAVIsGone, bothFilesStay, markedBefore, theSaveFails
 
         var keepsTheAttribute: Bool { self != .noFileConverted }
     }
@@ -111,6 +111,9 @@ extension PackageArchiveTests {
             }
             if stop == .theWAVIsGone {
                 _ = try archiveClip(file, in: package, rate: rate, isCancelled: isStopped)
+            }
+            if stop == .bothFilesStay {
+                _ = try archiveClip(file, in: package, rate: rate, after: { step, _ in step != .renamed })
             }
             throw .write(file: file.path, errno: EIO)
         }

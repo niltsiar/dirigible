@@ -16,6 +16,7 @@
 # change row, also for a phase 4 relabel once the run has a phase 6 row, that a gate-fix row with no ID or with an ID
 # that is no Act on item is refused, and that a row with no gate head, no fix verb, a negated fix verb, an excluded
 # first-clause word, or no gate word, and a phase 4 row of a run with no phase 6 row are not.
+# Check that a row of phase 5, 6, or 7 is refused while a slice with a screen check has no passed verdict on screen.
 # Check that each phase 7 row of a run with a landings table of two or more rows needs a passing check-plan.sh.
 # Check that a row that claims a test result on the red tree or the old tree needs an existing file
 # of the logs/ folder of the run in its evidence.
@@ -689,6 +690,90 @@ sc_refused 'backticked IDs joined by and' 'slices `S1` and `S2` committed' logs/
 sc_passes 'S2 part 1 committed' 'S2 part 1 committed: c0f13b0e0 x'
 sc_passes 'S2 red test committed' 'S2 red test committed: c0f13b0e0 x'
 sc_passes 'S2 stage A committed' 'S2 stage A committed: c0f13b0e0 x'
+
+# A row of phase 5, 6, or 7 is refused while a slice with a screen check in plan.md has no passed verdict. The run starts at
+# the cutoff of the rule. sv_plan <slices text> writes its plan.md.
+sv="$tmp/.scratchpads/runs/sv"
+mkdir -p "$sv/shots" "$tmp/shots"
+: > "$sv/shots/a.png"; : > "$tmp/shots/root.png"
+printf '# A\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n\n## Acceptance criteria\n\n- C1: the meter moves.\n' > "$sv/analysis.md"
+printf '## Act on\n\nNone.\n' > "$sv/review-plan-1.md"
+sv_start=2027-01-01T00:00
+sv_plan() { printf '# P\n\nAgents: one.\n\n## Slices\n\nC1.\n\n%b' "$1" > "$sv/plan.md"; }
+sv_try() { # <name> <text of the refusal, empty for an accepted row> <phase> <decision> <result> [<phase>|<decision>|<result> of an earlier row ...]
+  local name="$1" want="$2" phase="$3" dec="$4" res="$5" row p d r before err code
+  shift 5
+  printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n' > "$sv/decisions.tsv"
+  for row in '2|plan written|done' '3|plan gate closed|done' "$@"; do
+    IFS='|' read -r p d r <<<"$row"
+    printf '%s\t%s\t%s\tw Reverse: x\te\t%s\n' "$sv_start" "$p" "$d" "$r" >> "$sv/decisions.tsv"
+  done
+  before="$(shasum -a 256 "$sv/decisions.tsv")"
+  err="$("$log" "$sv" "$phase" "$dec" 'w Reverse: x' e "$res" 2>&1)"
+  code=$?
+  if [[ -z "$want" ]]; then
+    [[ $code -eq 0 ]] || fail "sv: $name: expected exit 0, got $code: $err"
+  else
+    [[ $code -eq 2 && "$err" == *"$want"* ]] || fail "sv: $name: expected exit 2 with '$want', got $code: $err"
+    [[ "$(shasum -a 256 "$sv/decisions.tsv")" == "$before" ]] || fail "sv: $name: the refused row changed decisions.tsv"
+  fi
+}
+sv_ok='4|S1 on screen|PASS, on screen, shots/a.png'
+sv_open='4|S1 on screen|INCONCLUSIVE, on screen, the screen is locked'
+sv_plan '### S1: a\n\n- On screen: x\n- Check: x\n\n### S2: b\n\n- Check: x\n'
+for phase in 5 6 7; do
+  sv_try "phase $phase with no verdict" 'S1: no verdict' $phase 'the step' done '4|S1 committed: c0f13b0e0 x|done'
+  sv_try "phase $phase after a pass" '' $phase 'the step' done "$sv_ok"
+  sv_try "a phase $phase row that gives the verdict itself" '' $phase 'S1 on screen' 'VERIFIED, on screen, shots/a.png' "$sv_open"
+  sv_try "a phase $phase default row" '' $phase 'default: S1 lands with no on-screen check' default
+done
+sv_try 'a phase 4 commit row with no verdict' '' 4 'S1 committed: c0f13b0e0 x' done
+sv_try 'a correcting row' '' 5 'correcting row (plan gate 1 item 1): x' done
+for verdict in FAIL 'NOT VERIFIED' 'not verified' INCONCLUSIVE; do
+  sv_try "$verdict and then phase 5" "S1: the last verdict is $(tr '[:upper:]' '[:lower:]' <<<"$verdict")" 5 cleanup done "$sv_ok" "4|S1 on screen|$verdict, on screen, shots/a.png"
+done
+sv_try 'a pass after an INCONCLUSIVE' '' 5 cleanup done "$sv_open" "$sv_ok"
+sv_try 'a later row of S1 with no verdict' '' 5 cleanup done "$sv_ok" '4|S1 committed|done'
+sv_try 'a verdict in the decision' '' 5 cleanup done '4|S1 on screen: VERIFIED, on screen, `shots/a.png`.|done'
+sv_try 'a path with a colon after it' '' 5 cleanup done '4|S1 on screen|PASS, on screen, shots/a.png: the row shows the count'
+sv_try 'other words before on screen' '' 5 cleanup done '4|S1: the new menu item, on screen, in the verify copy|PASS, on screen, shots/a.png'
+sv_try 'other words in a later row' '' 5 cleanup done "$sv_ok" '4|S1: the head, on screen too|done'
+sv_try 'a path from the repo root' '' 5 cleanup done '4|S1 on screen|PASS, on screen, shots/root.png'
+sv_try 'an absolute path' '' 5 cleanup done "4|S1 on screen|PASS, on screen, $sv/shots/a.png"
+sv_try 'a screenshot that does not exist' 'S1: no file shots/no.png' 5 cleanup done '4|S1 on screen|PASS, on screen, shots/no.png'
+sv_try 'a folder as the screenshot' 'S1: no file shots' 5 cleanup done '4|S1 on screen|PASS, on screen, shots'
+sv_try 'a verdict row that names no slice' 'S1: no verdict' 5 cleanup done '4|the panel|PASS, on screen, shots/a.png'
+sv_try 'a verdict row of S10' 'S1: no verdict' 5 cleanup done '4|S10 on screen|PASS, on screen, shots/a.png'
+sv_try 'a default row about a fix' 'S1: no verdict' 5 cleanup done '4|default: S1 lands with the on-screen fix of the label|default'
+# With more than one verdict in a row, the worst one counts for each slice of the row.
+sv_plan '### S1: a\n\n- On screen: x\n- Check: x\n\n### S2: b\n\n- On screen: x\n- Check: x\n'
+pass='PASS, on screen, shots/a.png' open='INCONCLUSIVE, on screen, locked'
+for result in "$pass; $open" "$open; $pass"; do
+  sv_try "the result '$result'" $'S1: the last verdict is inconclusive\nS2: the last verdict is inconclusive' 5 cleanup done "4|S1 and S2 on screen|$result"
+done
+sv_try 'two passes in one row' '' 5 cleanup done "4|S1 and S2 on screen|$pass; $pass"
+# The bullet forms, and a criteria map that sends an app slice to a screen check.
+for bullet in 'On screen:' 'On screen, in the verify copy:' 'On the screen, in the verify copy:' 'On-screen check:' 'On screen (step 5):' 'On screen with the grid on:'; do
+  sv_plan "### S1: a\n\n- $bullet x\n- Check: x\n"
+  sv_try "the bullet '$bullet'" 'S1: no verdict' 5 cleanup done
+done
+sv_plan '### S1: a\n\n- On screen before the commit (no visible change)\n- Check: x\n'
+sv_try 'a bullet that says no visible change' '' 5 cleanup done
+sv_plan '### S1: a\n\n- Check: `Sources/DirigibleApp/A.swift`\n\n### S2: b\n\n- Check: x\n\n## Criteria map\n\n- C1: S1, S2, then screen check 1.\n'
+sv_try 'a screen check of the criteria map' 'S1: no verdict' 5 cleanup done
+sv_try 'the map check of S1 only' '' 5 cleanup done "$sv_ok"
+# A slice that only a later landing names is not due at the present landing.
+sv_plan '| Landing | Branch | Lands | Slices |\n|---|---|---|---|\n| 1 | `fix/a` | none | S1 |\n| 2 | `fix/b` | none | S2 |\n\n### S1: a\n\n- Check: x\n\n### S2: b\n\n- On screen: x\n- Check: x\n'
+printf -- '- Branch: fix/a\n' > "$sv/run.md"
+sv_try 'a screen slice of landing 2 at landing 1' '' 5 cleanup done '5|deslop|done'
+printf -- '- Branch: fix/b\n' >> "$sv/run.md"
+sv_try 'a screen slice of landing 2 at landing 2' 'S2: no verdict' 5 cleanup done '5|deslop|done'
+rm "$sv/run.md"
+# A run that starts before the cutoff, and a run with no plan.md, get no check.
+sv_plan '### S1: a\n\n- On screen: x\n- Check: x\n'
+sv_start=2026-12-31T23:59 sv_try 'a run from before the cutoff' '' 5 cleanup done
+rm "$sv/plan.md"
+sv_try 'a run with no plan.md' '' 5 cleanup done
 
 # A phase 6 row that reports a fix check needs a line in the ## Fix check of the last review-diff-<n>.md
 # for each Act on item that the row checks: a close row checks each item, another row checks the

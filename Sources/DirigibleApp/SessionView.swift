@@ -93,7 +93,7 @@ struct SessionView: View {
                 Text(verbatim: L10n.message(for: error))
                 Button(L10n.windowTryAgain.key) { model.open(recovering: model.recovering) }
             }
-        case .open(let studio), .closing(let studio?):
+        case .open(let studio), .closing(let studio?, _):
             HStack(spacing: 0) {
                 if model.leadingPane.shown {
                     HStack(spacing: 0) {
@@ -162,7 +162,7 @@ struct SessionView: View {
                     if let draft = model.takeTimeDraft { TakeTimeSheet(model: model, draft: draft) }
                 }
             }
-        case .closing(nil), .closed:
+        case .closing(nil, _), .closed:
             EmptyView()
         }
     }

@@ -14,8 +14,9 @@ import SwiftUI
         case opening
         case open(Studio)
         case failed(StudioError)
-        /// Nil: the open had not returned when the close started.
-        case closing(Studio?)
+        /// Nil: the open had not returned when the close started. `reopens`: the user opened the package
+        /// again during the close.
+        case closing(Studio?, reopens: Bool)
         case closed
     }
 
@@ -333,6 +334,8 @@ import SwiftUI
     /// Drops the studio, so its lock goes, and breaks the cycle of the window and its view.
     func finishClose() {
         endCloseSpan()
+        var reopens = false
+        if case .closing(_, let again) = phase { reopens = again }
         phase = .closed
         activeObserver.map(NotificationCenter.default.removeObserver)
         activeObserver = nil
@@ -347,7 +350,7 @@ import SwiftUI
             window?.close()
             window?.contentViewController = nil
         }
-        app?.forget(self)
+        app?.forget(self, reopens: reopens)
     }
 
     /// Follows `Studio.url`: a write into a moved package changes it (decision 0014).

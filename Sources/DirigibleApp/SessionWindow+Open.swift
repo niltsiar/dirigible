@@ -9,8 +9,8 @@ extension SessionWindow {
         opening = Task {
             do throws(StudioError) {
                 let studio = try await openStudio()
-                if case .closing = phase {
-                    phase = .closing(studio)
+                if case .closing(_, let reopens) = phase {
+                    phase = .closing(studio, reopens: reopens)
                     return
                 }
                 adopt(studio)

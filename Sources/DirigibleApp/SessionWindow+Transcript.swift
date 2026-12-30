@@ -7,7 +7,7 @@ import Observation
 @Observable @MainActor final class TranscriptFollow {
     /// True from View > Show Transcript until the pane has the focus. The pane may not exist yet.
     var focusRequest = false
-    /// The counts banner of the last Import Transcript.
+    /// The banner of the last Import Transcript.
     var importReport: TranscriptImportShown?
     @ObservationIgnored var importPresses = 0
     /// True while the pane keeps the current unit about one third from the top (P4, P18).

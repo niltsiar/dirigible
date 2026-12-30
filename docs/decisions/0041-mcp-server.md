@@ -36,6 +36,7 @@
 - Amended: 2026-12-29, run `2026-12-29-speaker-names` (see 0061). `transcript_export` with no `transcript` writes all transcripts on the timeline as one file, as `dirigible transcript export`. `speakers` is a boolean with no default: true and false are `--speakers` and `--no-speakers`.
 - Amended: 2026-12-29, run `2026-12-29-transcribe-all` (see 0065 D5). `track` of `transcribe` is optional, and `replace` is a boolean. With no `track`, the tool transcribes the tracks of `TranscribePlan` with the lines of `dirigible transcribe`, and the lines of the skipped tracks come last. The progress is the fraction of the job. The result is an error when the job stopped or the audio of a track could not be read. After a take start or a cancel in the app, the text has the lines of the finished and the failed tracks. A stop of the agent server cancels the call, so its text is fixed and says only that finished tracks keep their words. `replace` with `track`, and `name` with no `track`, are tool errors.
 - Amended: 2026-12-30, run `2026-12-30-correct-words` (see 0055, Correction). The tool `transcript_correct` takes `occurrences` and `text`, and gives the text of `dirigible transcript correct`.
+- Amended: 2026-12-30, run `2026-12-30-transcript-json` (see 0055 and 0061). `transcript_import` reads the Podcasting 2.0 JSON transcript, and `transcript_export` takes an `out` that ends in `.json`, as the two commands do.
 
 ## Context
 

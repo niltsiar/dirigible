@@ -40,6 +40,30 @@ extension TranscriptPaneTests {
         return segment.minY - pane.scrollOrigin
     }
 
+    /// The second click of a double-click lands on the word of the first one, also with the follow off.
+    @Test(arguments: [true, false]) func aClickDoesNotScrollTheTextUnderTheMouse(follows: Bool) async throws {
+        let (model, studio, _, pane) = try await scrolling("click")
+        model.transcriptTick(frame: try unit(300, in: pane).frames.lowerBound)
+        if !follows { pane.scrollWheel(with: try scrollWheel(-2)) }
+        try #require(model.transcriptFollow.isOn == follows)
+        let word = try unit(310, in: pane)
+        let origin = pane.scrollOrigin
+        let point = try point(at: word.text, in: pane)
+        try #require(pane.visibleRect.contains(point))
+
+        pane.click(at: point)
+        await model.settleTransport()
+        model.transcriptTick(frame: studio.playhead)
+
+        #expect(pane.marked == [word.text] && pane.scrollOrigin == origin, "the click moved the text")
+        #expect(model.transcriptFollow.isOn)
+        let height = try #require(pane.enclosingScrollView).contentView.bounds.height
+        let later = try unit(400, in: pane)
+        model.transcriptTick(frame: later.frames.lowerBound)
+        #expect(abs(try offset(of: later, in: pane) - height / 3) < 1, "the follow goes on at the next word")
+        await model.close()
+    }
+
     /// P4, P18: the toggle, a play start, and a seek turn the follow on from the off state. The
     /// toggle also scrolls to the current unit.
     @Test func followTurnsOnFromEachState() async throws {

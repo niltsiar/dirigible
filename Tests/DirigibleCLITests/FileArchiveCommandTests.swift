@@ -85,6 +85,32 @@ struct FileArchiveCommandTests {
         #expect(infoAfter.stdout == info.stdout && info.status == 0)
     }
 
+    /// A write that the file size limit cuts short, as `aShortMP3WriteFailsTheExport`. The limit of
+    /// 40 blocks of 1024 bytes is over `session.xml` and under the first block of the new clip file,
+    /// so the write of the second block gives EFBIG. The job stops with it, and the clip is not damaged.
+    @Test(arguments: ["archive", "unarchive"]) func aWriteFaultStopsTheJob(direction: String) async throws {
+        let archived = direction == "unarchive"
+        var session = Session(sampleRate: 48_000)
+        let long = try TemporaryPackage(session)
+        let clips = long.url.appending(path: clipsFolderName)
+        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
+        try session.addFile(try ArchiveCommandTests.writeWAV(clips.appending(path: "a.wav"), seed: 0, frames: 70_000))
+        try session.write(to: long.url)
+        if archived { #expect(try await long.run("file", "archive", "PKG").status == 0) }
+        let source = archived ? "a.flac" : "a.wav"
+        let bytes = try Data(contentsOf: clips.appending(path: source))
+
+        let result = try await dirigible(
+            shell: #"trap "" XFSZ; ulimit -f 40; exec "$1" file "$2" "$3""#, "sh", dirigibleBinary.path, direction,
+            long.path)
+
+        #expect(result.status == 2 && result.stderr.contains(String(cString: strerror(EFBIG))), "\(result)")
+        #expect(!(result.stdout + result.stderr).contains("damaged"), "\(result)")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path) == [source])
+        #expect((try? Data(contentsOf: clips.appending(path: source))) == bytes, "the source stays")
+        #expect(String(decoding: try long.xml(), as: UTF8.self).contains(#"archive="flac""#) == archived)
+    }
+
     /// C6, the MCP tools: `file_archive`, then `file_unarchive`; `info` then has no `archive:` line.
     @Test func theArchiveToolsGiveTheSameState() async throws {
         let archived = toolResult(

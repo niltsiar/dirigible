@@ -1247,6 +1247,7 @@ Dirigible opens an archived session, draws its waveforms, and checks its media w
 - The archive changes each clip file, so a backup tool or a cloud sync that follows the session uploads each file again.
 - When a WAV file shares its data with a copy, for example after a paste from another session, an import, a template, or a copy in Finder, its removal frees no disk space. When the archive frees nothing, the banner says "The archive freed no disk space." A snapshot of the volume, for example a local Time Machine snapshot, keeps freed space in use until macOS deletes the snapshot.
 - A file that Dirigible cannot convert stays as it is. When a FLAC file is damaged, the unarchive keeps it, converts the other files, and a banner names each damaged file.
+- When the disk is full, the archive or the unarchive stops, and a message says that the disk does not have enough free space. No audio is lost. Free some space, then choose **Archive Session** or **Unarchive Session**, the one that the **File** menu shows.
 - The Favorites store is never archived.
 - A Dirigible of an older version shows "made by a newer version of Dirigible" for an archived session and changes nothing in it. Unarchive the session first.
 

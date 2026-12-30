@@ -57,8 +57,14 @@ func remove(
     return after(.removed, target)
 }
 
+/// The fault of a clip writer with `code` of `clipWriteFault`: an errno is a fault of the disk at
+/// the write of `file`, and stops the job. A status of the codec is `.mismatch` of `source`.
+func writerFault(_ code: Int32, file: String, source: String) -> ClipArchiveFault {
+    (1...ELAST).contains(code) ? .write(file: file, errno: code) : .mismatch(path: source)
+}
+
 /// A new FLAC file through `ExtAudioFile` with the Apple encoder, 24-bit source data, and the packed
-/// 24-bit client format. A codec status is `.mismatch`: it has no errno.
+/// 24-bit client format. Each fault is a `writerFault`.
 final class FLACWriter {
     private var file: ExtAudioFileRef?
     private let name: String
@@ -75,15 +81,20 @@ final class FLACWriter {
         format.mFormatFlags = UInt32(kAppleLosslessFormatFlag_24BitSourceData)
         format.mChannelsPerFrame = UInt32(channels)
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        var status = AudioFormatGetProperty(kAudioFormatProperty_FormatInfo, 0, nil, &size, &format)
-        guard status == noErr else { throw .mismatch(path: name) }
-        status = ExtAudioFileCreateWithURL(
-            url as CFURL, kAudioFileFLACType, &format, nil, AudioFileFlags.eraseFile.rawValue, &file)
-        guard status == noErr, let file else { throw .mismatch(path: name) }
+        let refusal = clipWriteFault { AudioFormatGetProperty(kAudioFormatProperty_FormatInfo, 0, nil, &size, &format) }
+        if let refusal { throw writerFault(refusal, file: name, source: name) }
+        let fault = clipWriteFault {
+            ExtAudioFileCreateWithURL(
+                url as CFURL, kAudioFileFLACType, &format, nil, AudioFileFlags.eraseFile.rawValue, &file)
+        }
+        if let fault { throw writerFault(fault, file: name, source: name) }
+        guard let file else { throw .mismatch(path: name) }
         var client = packed24(rate: rate, channels: channels)
-        status = ExtAudioFileSetProperty(
-            file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout.size(ofValue: client)), &client)
-        guard status == noErr else { throw .mismatch(path: name) }
+        let clientFault = clipWriteFault {
+            ExtAudioFileSetProperty(
+                file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout.size(ofValue: client)), &client)
+        }
+        if let clientFault { throw writerFault(clientFault, file: name, source: name) }
     }
 
     deinit {
@@ -92,13 +103,17 @@ final class FLACWriter {
 
     func write(_ list: inout AudioBufferList, frames: UInt32) throws(ClipArchiveFault) {
         guard let file else { return }
-        guard ExtAudioFileWrite(file, frames, &list) == noErr else { throw .mismatch(path: name) }
+        if let fault = clipWriteFault({ ExtAudioFileWrite(file, frames, &list) }) {
+            throw writerFault(fault, file: name, source: name)
+        }
     }
 
     /// Writes STREAMINFO and closes the file.
     func close() throws(ClipArchiveFault) {
         guard let file else { return }
         self.file = nil
-        guard ExtAudioFileDispose(file) == noErr else { throw .mismatch(path: name) }
+        if let fault = clipWriteFault({ ExtAudioFileDispose(file) }) {
+            throw writerFault(fault, file: name, source: name)
+        }
     }
 }

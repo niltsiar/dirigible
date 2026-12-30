@@ -36,8 +36,9 @@
 # A phase 6 row that reports a fix check also runs it with CHECK_PLAN_FIX_CHECK=1: the Fix check of the last
 # review-diff-<n>.md has a line, with its parts, for each Act on item that the row checks. A row reports a fix
 # check when its decision starts with `fix check`, has `fix check of`, has a code gate name or a landing label
-# (L2, G1) just before `fix check`, or closes the code gate (`code gate closed`, `close the code gate`, and
-# not `not closed`). A close row checks each item. Another row checks the <round>.<item> words that are an
+# (L2, G1) just before `fix check`, or closes the code gate (`code gate closed`, `close the code gate`, or a
+# row that starts with the code gate and has a later clause `the gate is closed`, and not `not closed`).
+# A close row checks each item. Another row checks the <round>.<item> words that are an
 # item (`1.1 to 1.3` and `1.1-1.3` are a range of one round); a word that is no item (`1.5 s`) counts for
 # nothing; no item named means each item. A row is no report when a to-come word (pending, to come, waits,
 # started, next, after) follows `fix check`, its `of` part, a colon, or item words (`1.1 to 1.9`), and no
@@ -307,6 +308,8 @@ close_form_of() {
 }
 close_form="$(close_form_of 'plan gate' '')"
 code_close_form="$(close_form_of 'code gate' '( l[0-9]+[a-z]?)?')"
+# late_close: a code gate row with a later clause that starts with the closed gate (`..., so the gate is closed`).
+late_close='^(default:? )?([a-z0-9]+ )?code gate([^a-z].*)?[:;,.] ?(so )?(the )?(code )?gate (is )?closed([^a-z]|$)'
 not_closed='(^|[^a-z])not( [a-z]+){0,3} clos(e|ed|es|ing)([^a-z]|$)'
 fix_checked=0
 if [[ "$1" == 3 && -f "${file%/*}/plan.md" ]]; then
@@ -388,7 +391,7 @@ fix_check_result() {
 fix_check_report() {
     local d
     d="$(lower "$2")"
-    if [[ "$d" =~ $code_close_form && ! "$d" =~ $not_closed ]]; then echo close
+    if [[ "$d" =~ $code_close_form || "$d" =~ $late_close ]] && [[ ! "$d" =~ $not_closed ]]; then echo close
     elif [[ "$d" =~ $to_come_form ]] && ! fix_check_result "$1" "$d"; then return 0
     elif [[ "$d" == "fix check"* || "$d" == *"fix check of"* || "$d" =~ $gate_fix_form ]]; then echo report
     fi

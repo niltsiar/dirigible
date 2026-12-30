@@ -768,6 +768,16 @@ fc_accepted 'fix check of 1.1, the only line that exists' fc-two 'fix check of 1
 fc_refused 'a fix check row that names no item' fc-two 'fix check: ok' 1.2 1.1
 fc_refused 'fix check of 1.2' fc-two 'fix check of 1.2: ok' 1.2 1.1
 fc_refused 'a close row' fc-two 'code gate closed: each fix holds' 1.2 1.1
+# A code gate row that says in a later clause that the gate is closed is a close row: the clause starts with the gate.
+for form in 'code gate round 2: one critical, two important, and one warning are fixed, and four small folds are done; the gate is closed after its last round' \
+  'code gate round 1: one warning and four nits, all fixed; no critical finding, so the gate is closed' 'code gate 1: no finding left. Gate closed' \
+  'code gate round 1 verdict: 0 Act on, 1 dismissed; code gate closed'; do
+  fc_refused "the row '$form'" fc-two "$form" 1.2 1.1
+done
+for form in 'code gate round 2: one warning is fixed; the gate is not closed yet' 'code gate round 1: the docs pass runs before the gate is closed' \
+  'code gate round 1: two warnings; the plan gate is closed'; do
+  fc_accepted "the row '$form'" fc-two "$form"
+done
 
 # A d.d word that is no item changes nothing, and a range of one round names each item between its ends.
 fc_run fc-three 3 "- 1.1 OK$FCL- 1.2 OK$FCL"

@@ -78,6 +78,8 @@ import Observation
     /// True from the Quit decision until a cancel: no start window shows (decision 0027), each
     /// agent edit is refused (decision 0046), and no take starts (decision 0082).
     @ObservationIgnored private(set) var terminating = false
+    /// The packages that open again after their close. During a Quit, they wait for its cancel.
+    @ObservationIgnored var reopening: [URL] = []
     /// Sets the Dock badge (decision 0050). Tests give their own.
     @ObservationIgnored var dockBadge: @MainActor (String?) -> Void = { NSApp.dockTile.badgeLabel = $0 }
     /// The socket of the agent server. Tests give a short path of their own.
@@ -92,7 +94,7 @@ import Observation
     /// Starts the hang watchdog after the journal. Off in tests: a test that calls
     /// `applicationWillFinishLaunching` starts no timer on the main queue of the test process.
     @ObservationIgnored let watchesHangs: Bool
-    @ObservationIgnored private var watchdog: HangWatchdog?
+    @ObservationIgnored var watchdog: HangWatchdog?
     /// The windows and the collect of Report a Problem. Tests give their own.
     @ObservationIgnored var panels = ReportPanels()
     /// The template copies that no studio holds yet: a take start in any window ends them (decision 0079).
@@ -259,7 +261,7 @@ import Observation
         // Before the early return: an open of an open session closes it too (plan gate, item 6).
         start?.close()
         if let existing = windows[key] {
-            existing.bringToFront()
+            existing.openAgain()
             return existing
         }
         let window = SessionWindow(url: key, recordings: recordings, app: self)
@@ -295,10 +297,12 @@ import Observation
     }
 
     /// By identity: a move can change the key.
-    func forget(_ closed: SessionWindow) {
+    func forget(_ closed: SessionWindow, reopens: Bool) {
         windows = windows.filter { $0.value !== closed }
         if key === closed { key = nil }
-        if windows.isEmpty { showStart() }
+        if reopens { reopening.append(closed.url) }
+        if windows.isEmpty && !reopens { showStart() }
+        openWaiting()
     }
 
     /// Drops the auto-repeat of J, L, and Space, and pauses at the key-up of a hold (probe H1). The
@@ -383,18 +387,12 @@ import Observation
         return true
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-
     /// Marks the Quit decision (`terminating` is true until `cancelQuit`).
     func beginQuit() { terminating = true }
 
     /// Ends `terminating` after a Quit that a question, a refused draft, or a failed save cancelled.
-    func cancelQuit() { terminating = false }
-
-    /// Only a Quit that goes on comes here, so a cancelled Quit writes no `app quit` line.
-    /// The watchdog stops first, so no `hang` line comes after `app quit`.
-    func applicationWillTerminate(_ notification: Notification) {
-        watchdog?.stop()
-        log.quit()
+    func cancelQuit() {
+        terminating = false
+        openWaiting()
     }
 }

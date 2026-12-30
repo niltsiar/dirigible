@@ -2,6 +2,8 @@ import AppKit
 import DirigibleAudio
 
 extension AppDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     /// During a take, one question. A refused episode or marker draft stops Quit, as it stops Close. Then the
     /// takes of all windows end. Quit saves the typed texts, and it waits for the Favorites edits for
     /// `copyWaitLimit` at most (decision 0081). The windows take input in that wait, so they settle after
@@ -64,6 +66,21 @@ extension AppDelegate {
             replyToTerminate(quit)
         }
         return .terminateLater
+    }
+
+    /// Only a Quit that goes on comes here, so a cancelled Quit writes no `app quit` line.
+    /// The watchdog stops first, so no `hang` line comes after `app quit`.
+    func applicationWillTerminate(_ notification: Notification) {
+        watchdog?.stop()
+        log.quit()
+    }
+
+    /// Opens the packages of `reopening`, except during a Quit.
+    func openWaiting() {
+        guard !terminating, !reopening.isEmpty else { return }
+        let urls = reopening
+        reopening = []
+        Task { for url in urls { await open(url) } }
     }
 
     /// Saves the typed texts of `open`, and gives a studio whose package write has not ended. A window takes

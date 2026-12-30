@@ -24,10 +24,10 @@ extension SessionWindow {
             return
         case .opening, .open:
             beginCloseSpan(via: trigger)
-            phase = .closing(studio)
+            phase = .closing(studio, reopens: false)
         }
         await opening?.value
-        guard case .closing(let studio) = phase else { return }
+        guard case .closing(let studio, _) = phase else { return }
         if let studio {
             // `settle` empties the monitor and listen requests, so the toggles go off too.
             monitoring = false
@@ -50,11 +50,18 @@ extension SessionWindow {
         finishClose()
     }
 
+    /// An open of the package of this window. During a close, the package opens again after it, but a close
+    /// that ends with the window still open drops the request.
+    func openAgain() {
+        if case .closing(let studio, _) = phase { phase = .closing(studio, reopens: true) }
+        bringToFront()
+    }
+
     /// "Close anyway?": Cancel. The window stays open with the same studio, which keeps its lock.
     /// The close settle started no peak pass, so the files of a finalized take get their peaks now (0017).
     func cancelUnsavedClose() {
         alert = nil
-        guard case .closing(let studio?) = phase else { return }
+        guard case .closing(let studio?, _) = phase else { return }
         closeSpan?.end("close-cancel", ["window": closeWindow])
         closeSpan = nil
         phase = .open(studio)
@@ -74,7 +81,7 @@ extension SessionWindow {
         guard let span = closeSpan else { return }
         closeSpan = nil
         var save = "none"
-        if case .closing(let studio?) = phase { save = studio.saveError == nil ? "ok" : "failed" }
+        if case .closing(let studio?, _) = phase { save = studio.saveError == nil ? "ok" : "failed" }
         span.end("close-end", ["window": closeWindow, "save": .text(save)])
     }
 

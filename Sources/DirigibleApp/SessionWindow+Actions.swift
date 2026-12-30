@@ -11,7 +11,7 @@ extension SessionWindow {
     var studio: Studio? {
         switch phase {
         case .open(let studio): studio
-        case .closing(let studio): studio
+        case .closing(let studio, _): studio
         case .opening, .failed, .closed: nil
         }
     }

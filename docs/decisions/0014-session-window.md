@@ -14,7 +14,7 @@
 - Amended: 2026-10-17, run `2026-10-16-observation-hang`. `Studio.liveStates` mirrors the states of `liveTracks` and changes only at a state change. The track rows and the live draw read it. Only the meter views observe `liveTracks`, so a meter report runs no row body; the display tick of the loudness strip reads it with no observation (see `docs/research/observation.md`).
 - Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. **A moved package**: a moved or removed verdict needs two reads that agree, and a take also checks the path at each 5 s flush, where only a package that is gone is a fault. A segment file that is gone is a write error when the lock holds a descriptor.
 - Amended: 2026-12-26, run `2026-12-23-ui-polish-release-9`. **Keys**: Undo and Redo reach the session from the effects popover too.
-- Amended: 2026-12-30, run `2026-12-30-session-after-crash`. **Window shell**: an open waits for a locked package.
+- Amended: 2026-12-30, run `2026-12-30-session-after-crash`. **Window shell**: an open waits for a locked package, and an open during a close opens the package again.
 
 ## Context
 
@@ -37,7 +37,7 @@ Probes on 2026-09-24 (macOS 15.7.9, x86_64, APFS, Swift 6.2.4) and `docs/researc
 
 ## Decision
 
-**Window shell.** The SwiftUI `App` has only a `Settings` scene, with the Settings menu item removed, and `.commands`. The app delegate owns a registry of one `NSWindow` with an `NSHostingController` per package, keyed by `url.standardizedFileURL.resolvingSymlinksInPath()`. A close removes the entry of its window, also when a move changed its key. A second open of a package brings its window to the front. While another holder has the package lock, an open tries again: 100 tries with 50 ms between them, so about 5 s. The window stays in its opening state for that time, and then it fails with `.locked`. A close of the window ends the tries. A read that a closed window started, or a `dirigible` command, can hold the lock for a moment. Open Recent uses `NSDocumentController.shared.noteNewRecentDocumentURL` and `recentDocumentURLs`. The app has no `NSDocument` subclass and no `DocumentGroup`.
+**Window shell.** The SwiftUI `App` has only a `Settings` scene, with the Settings menu item removed, and `.commands`. The app delegate owns a registry of one `NSWindow` with an `NSHostingController` per package, keyed by `url.standardizedFileURL.resolvingSymlinksInPath()`. A close removes the entry of its window, also when a move changed its key. A second open of a package brings its window to the front. While another holder has the package lock, an open tries again: 100 tries with 50 ms between them, so about 5 s. The window stays in its opening state for that time, and then it fails with `.locked`. A close of the window ends the tries. A read that a closed window started, or a `dirigible` command, can hold the lock for a moment. An open during the close of its window opens the package again in a new window after that close. When the close ends with the window still open (Cancel, or a late writer), the request goes. When the window goes during a Quit, the package opens only if the user cancels the Quit. Open Recent uses `NSDocumentController.shared.noteNewRecentDocumentURL` and `recentDocumentURLs`. The app has no `NSDocument` subclass and no `DocumentGroup`.
 
 **Studio is the model.** `Studio` becomes `@Observable`. The views read it directly. The app adds only window state: the armed tracks, the device list, and the alert. The armed tracks are not saved; a window arms every track that has a route.
 

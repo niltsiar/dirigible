@@ -842,6 +842,11 @@
 "transcript.gotoword" = "Go to Word";
 "transcript.selected" = "%lld words selected";
 "transcript.selected.one" = "1 word selected";
+"transcript.find.label" = "Find in transcript";
+"transcript.find.place" = "%lld of %lld";
+"transcript.find.count" = "%lld matches";
+"transcript.find.count.one" = "1 match";
+"transcript.find.none" = "No matches";
 "panel.transcript.track" = "Track:";
 "alert.transcript.badfile" = "%@ isn't a Whisper JSON, WebVTT, or SRT file with timed words.";
 "alert.transcript.take" = "The transcript wasn't imported while a take was in progress.";
@@ -1059,6 +1064,9 @@
 
 /* Edit > Find in Session Index */
 "menu.edit.find.index" = "Find in Session Index…";
+"menu.edit.find.transcript" = "Find in Transcript…";
+"menu.edit.find.next" = "Find Next";
+"menu.edit.find.previous" = "Find Previous";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Drag Mode";

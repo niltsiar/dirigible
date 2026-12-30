@@ -189,7 +189,7 @@ extension SessionWindow {
         commitInspector()
         if markerDraft?.refused == true { markerDraft = nil }
         if inspectorFocus != nil || episodeFocus != nil || markerFocus != nil
-            || window?.firstResponder is TranscriptTextView || silences.keepFocused
+            || transcriptHasFocus || silences.keepFocused
         {
             (inspectorFocus, episodeFocus, markerFocus) = (nil, nil, nil)
             focusLanes()

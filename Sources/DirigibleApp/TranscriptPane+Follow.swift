@@ -24,12 +24,21 @@ extension TranscriptTextView {
     var scrollOrigin: Double { Double(enclosingScrollView?.contentView.bounds.origin.y ?? 0) }
 
     /// Scrolls the first current unit to about one third from the top (P4). The scroll is the
-    /// follow's own: it does not turn the follow off.
+    /// follow's own: it does not turn the follow off. The follow waits while the user types in the find field, so a
+    /// match stays in view.
     func scrollToCurrent() {
-        guard let scroll = enclosingScrollView,
-            let target = marked.lazy.compactMap({ self.segmentFrames(of: $0).first }).first
-        else { return }
-        let clip = scroll.contentView
+        guard model?.transcriptFind.fieldHasFocus != true else { return }
+        scrollToMarked()
+    }
+
+    private func scrollToMarked() {
+        guard let target = marked.lazy.compactMap({ self.segmentFrames(of: $0).first }).first else { return }
+        scrollToThird(target)
+    }
+
+    /// Scrolls `target` (view coordinates) to about one third from the top.
+    func scrollToThird(_ target: CGRect) {
+        guard let clip = enclosingScrollView?.contentView else { return }
         let most = max(0, frame.height - clip.bounds.height)
         moveScroll(to: min(max(0, target.minY - clip.bounds.height / 3), most))
     }
@@ -45,7 +54,7 @@ extension TranscriptTextView {
         guard !scrollRestored, let follow = model?.transcriptFollow else { return }
         scrollRestored = true
         if follow.isOn {
-            scrollToCurrent()
+            scrollToMarked()
         } else if let origin = follow.scrollOrigin {
             layoutSubtreeIfNeeded()
             moveScroll(to: origin)

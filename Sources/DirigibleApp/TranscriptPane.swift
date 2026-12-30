@@ -4,9 +4,9 @@ import DirigibleCore
 import DirigibleTimeline
 import SwiftUI
 
-/// The text of the Transcript tab (decision 0023): read-only, selectable, TextKit 2 only. Every key
+/// The text of the Transcript tab (decision 0023): selectable, with no typing in it, TextKit 2 only. Every key
 /// with a menu item does what it does with the focus in the lanes, except Shift-Left and Shift-Right
-/// (they move the end of the selection) and Return in a header (it seeks).
+/// (they move the end of the selection), Command-F (the find field), and Return in a header (it seeks).
 final class TranscriptTextView: NSTextView {
     nonisolated static var headerFont: NSFont { NSFont.systemFont(ofSize: 11, weight: .semibold) }
     nonisolated static var bodyFont: NSFont { NSFont.systemFont(ofSize: NSFont.systemFontSize) }
@@ -113,8 +113,13 @@ final class TranscriptTextView: NSTextView {
         guard built.revision == builtRevision else { return }
         shownRevision = built.revision
         defer { if caretPending { placeCaret() } }
-        guard built.shown != shown, let storage = textStorage else { return }
+        guard built.shown != shown, let storage = textStorage else {
+            model?.findTextApplied(changed: false)
+            return
+        }
+        let spot = spot()
         shown = built.shown
+        model?.findTextApplied(changed: true)
         replacements += 1
         // A replace in a storage that holds text inserts each attribute run apart (290 ms at 27 000
         // units, P13); an insert into an empty storage takes 7 ms.
@@ -130,6 +135,7 @@ final class TranscriptTextView: NSTextView {
         if let frame = markedFrame { marked = built.shown.text.units(at: frame).map(\.text) }
         placeUnderlines()
         restoreScroll()
+        if let spot { restore(spot) }
     }
 
     nonisolated private static func attributed(_ shown: Shown) -> NSAttributedString {

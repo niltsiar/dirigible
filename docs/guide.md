@@ -539,7 +539,7 @@ Choose **View > Show Transcript** (Shift-Command-T) to show the inspector at the
 
 The command moves the keyboard focus to the text, with the text cursor at the first word of the paragraph at the playhead, so VoiceOver reads from there. The **Transcript** tab makes the inspector at least 320 pt wide, and the window gets wider if it needs to. The width that you set does not change, and the other tabs use it. A drag to 320 pt or less saves the lower of your width and 320 pt, and a drag above 320 pt saves that width. A click on the **Transcript** tab shows the tab and keeps the focus where it was. With the tab shown, the menu item reads **Hide Transcript**, and it hides the inspector. A selection in the lanes does not change the tab.
 
-The keys work as they do in the lanes: Space plays, and Command-Z undoes the session. The text itself is read-only. If a transcript file is missing or damaged, a line above the text names the transcript, and the words of the other transcripts still show.
+The keys work as they do in the lanes: Space plays, and Command-Z undoes the session. Only Command-F is different: it goes to the find field over the text. If a transcript file is missing or damaged, a line above the text names the transcript, and the words of the other transcripts still show.
 
 The word at the playhead has a line under it, in the color of the playhead line of the lanes. It moves with the playhead during play and after a seek. Two words that overlap on two tracks both have the line. With **Increase Contrast** on in System Settings, the line is thicker.
 
@@ -548,6 +548,20 @@ The pane follows the playhead: the word at the playhead stays about one third fr
 Click a word to put the playhead at its start. A stopped play stays stopped, and a play goes on from there. A click on a header, on a track name, or after the end of a line does not move the playhead, and a click does not select a range in the lanes. During a take, a click does nothing. A double-click on a word seeks on its first click, then selects the word. With the text cursor in a header, press Return to put the playhead at the first word of that paragraph. In a word, Return renames the track, as in the lanes.
 
 VoiceOver reads the text as **Transcript**. Each paragraph header is a heading, so the Headings rotor of VoiceOver jumps from header to header. The action **Go to Word** puts the playhead at the word at the text cursor, or at the first word under a header. The play does not make VoiceOver speak.
+
+### Find words in the transcript
+
+Choose **Edit > Find in Transcript...** to put the text cursor in the find field over the text. It shows the **Transcript** tab first if it is hidden. With the focus in the text or in the field, Command-F does the same. With the focus in the lanes, Command-F stays **Fade**.
+
+- Type a word, a part of a word, or several words. The case, the accents, and the marks around a word do not matter: "cafe con" finds "Café, con". The words must be in one paragraph.
+- As you type, the text selects the first match at or after the playhead. The playhead stays where it is, and the number of matches shows beside the field.
+- Press Return to put the playhead at the match. Press Return again to go to the next match, and press Shift-Return to go to the one before. The arrow buttons, **Edit > Find Next** (Command-G), and **Edit > Find Previous** (Shift-Command-G) do the same with the focus in the text. After the last match, the search starts again at the first one.
+- A match is a selection: the lanes select its time, and Cut, Copy, and Delete act on it. While a match is selected, its place shows beside the field, for example "3 of 17".
+- Press Esc to go back to the text. The search stays, so Command-G still goes to the next match.
+- When no word matches, the field says "No matches", and the selection stays. After an edit, the matches are those of the new text.
+- While the text cursor is in the find field, the pane does not follow the playhead, so a match stays in view during a play.
+
+VoiceOver says the number of matches after you stop typing. At each step it says the word and its place.
 
 ### Select and cut by words
 
@@ -1701,13 +1715,16 @@ After an edit of an agent, Undo and Redo name the agent, for example "Undo Claud
 | **Roll Edit to Playhead** | **Mover el punto de edición al cursor** | Shift-X |
 | **Slip Content Left** | **Deslizar el contenido a la izquierda** | Shift-Option-Left Arrow |
 | **Slip Content Right** | **Deslizar el contenido a la derecha** | Shift-Option-Right Arrow |
-| **Fade** | **Fundido** | Command-F |
+| **Fade** | **Fundido** | Command-F, with the focus not in the **Transcript** tab |
 | **Add Gain Point** | **Añadir punto de ganancia** | Option-K |
 | **Duck Selection** | **Atenuar la selección** | Shift-D |
 | **Close Gaps** | **Cerrar huecos** | None |
 | **Heal Clips** | **Unir clips** | None |
 | **Drag Mode** | **Modo de arrastre** | None |
 | **Find in Session Index** | **Buscar en el índice de la sesión** | Shift-Command-F |
+| **Find in Transcript** | **Buscar en la transcripción** | Command-F, with the focus in the **Transcript** tab |
+| **Find Next** | **Buscar siguiente** | Command-G |
+| **Find Previous** | **Buscar anterior** | Shift-Command-G |
 
 ### View
 

@@ -1,7 +1,7 @@
 import DirigibleCore
 import Foundation
 
-/// The words of a `TranscriptText` for the search of the pane (run correct-words). Case, accents, and marks at the
+/// The words of a `TranscriptText` for the search of the pane (decision 0023). Case, accents, and marks at the
 /// word edges do not count, as in `transcript words --match`.
 public struct TranscriptSearch: Sendable {
     /// The UTF-8 bytes of the folded words, with a space between two words and a line break between two lines of

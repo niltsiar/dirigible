@@ -129,6 +129,13 @@ struct DirigibleApp: App {
                     Divider()
                     Button(L10n.menuEditFindIndex.key) { app.findInIndex() }
                         .keyboardShortcut(MenuKeys.findInIndex).disabled(app.key == nil)
+                    // No key: Command-F belongs to Fade with the focus outside the Transcript tab.
+                    Button(L10n.menuEditFindTranscript.key) { app.key?.findInTranscript() }
+                        .disabled(app.key?.canFindInTranscript != true)
+                    Button(L10n.menuEditFindNext.key) { app.key?.stepFind(.next) }
+                        .keyboardShortcut(MenuKeys.findNext).disabled(app.key?.canStepFind != true)
+                    Button(L10n.menuEditFindPrevious.key) { app.key?.stepFind(.previous) }
+                        .keyboardShortcut(MenuKeys.findPrevious).disabled(app.key?.canStepFind != true)
                 }
                 // Every marker key is one that a text field uses: never disabled (probe K1).
                 CommandMenu(L10n.menuMarkers.key) {

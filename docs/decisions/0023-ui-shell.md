@@ -23,6 +23,7 @@
 - Amended: 2026-12-06, run `2026-12-06-ui-polish-release-8`. A Grid item (`view.grid`, `squareshape.split.3x3`, priority low, a push-on button) is in the Customize Toolbar palette only, not in the default set. The item and View > Grid (Shift-G) both call `AppDelegate.toggleGrid`, the one writer of the grid preference. The item is enabled in each state, also during a take, as Snap, and it is on while the preference is on. `SessionWindow.run` has one case for each `WindowCommand` and no `default`, so a command with no case fails the build.
 - Amends: 0014 (the window shell and the keys), 0015 (the Monitor Inputs toggle), 0016 (the transport bar), 0017 (the track headers), 0022 (the surface capacity, if the header drag needs it).
 - Amended: 2026-12-27, run `2026-12-27-first-episode`. The take banner names replaced audio, VoiceOver hears track faults and the take result (**Take banner and speech**), and the empty session has a line for a call (**Window size**).
+- Amended: 2026-12-30, run `2026-12-30-correct-words`. The Transcript tab has a find field over its text. See **Transcript pane**.
 
 ## Context
 
@@ -62,6 +63,16 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 **Content controller.** The content stays one `NSHostingController` of `SessionView` (0014). The inspector is a SwiftUI column of `SessionView`, not an `NSSplitViewController` (amended 2026-10-04). The session index is a second column at the leading edge (amended 2026-11-12). The chrome does not move, because it belongs to the window. `fullSizeContentView` stays off, so no lane pixel is under the toolbar material.
 
 **Inspector width (amended 2026-10-11).** The inspector is 240 to 400 pt wide, default 270 pt. The width is the app preference `view.inspector.width`, a `Double` of points, that each new window reads. The width rounds to whole points. A missing value, a text, or NaN gives 270 pt. An out-of-range value clamps to 240 or 400 pt. The width also clamps to the content width minus 720 pt, before the model takes it, so a drag never widens the window. A 6 pt AppKit handle view over the 1 pt divider sets the width. The handle reads `event.locationInWindow.x`, because the column origin moves with the width. A double-click sets 270 pt and saves it. Esc during a drag gives the start width and saves nothing. During a drag the pane and the lanes keep their width, and a 1 pt accent line over the window content shows the target edge. The mouse-up sets the width and saves a changed width. A live width missed the 16 ms budget at 2 h (p95 26 ms; C16, 2026-10-11), so the inspector takes the guide-line fallback; a drag event then runs no SwiftUI body and draws no lanes (p95 under 1 ms), and the mouse-up takes about 26 ms, once per drag. The handle is an accessibility splitter with the label "Inspector width" and steps of 20 pt. The inspector handle and the track header handle share `PaneDrag<Width>` over the `PaneWidth` protocol in `DirigibleTimeline`.
+
+**Transcript pane: find (amended 2026-12-30).** A row over the text has the find field, the count, and the buttons Find Previous and Find Next. `TranscriptFind` holds the query, the matches, and the place, and `SessionWindow` is its one writer. `TranscriptSearch` (`DirigibleTimeline`) finds the words, with the fold rule of `transcript words --match`. It is made off the main actor, only while the field has text, and again for each new text of the pane.
+
+- **A match is the selection of the text.** So the lanes show its range, and Cut, Copy, and Delete act on it. The place shows only while the selection is a match.
+- **Typing moves no playhead.** It selects the first match at or after the playhead. The first step then goes to that match. Each other step starts from the selection, not from a stored place, so an edit of a match skips none.
+- **A step before the new text shows waits for it.** The pane then has no range and no time of the session.
+- **An edit keeps the selected words** while they have the same timeline range. Else the caret goes to the first of them, or to the word that took its time.
+- **Follow Playhead waits** while the find field has the focus, so a play does not scroll away from a match.
+- **Command-F goes by the focus.** `UndoRoutingWindow` takes it with the focus in the text or in the find field. Elsewhere it is Edit > Fade, so Edit > Find in Transcript shows no key.
+- **The find field has its own field editor**, because Shift-Return and Return give the same text command.
 
 **Budgets.** A play tick (run 1a) and a header drag event (run 1b) each take 16 ms p95 or less at 2880 x 1200 px, optimized, one event per 60 Hz frame (`make bench FILTER=HeaderDragBenchmark`, `FILTER=PlayTickBenchmark`). No earlier bench case gets worse than main by more than 10 % or 1 ms (0022).
 

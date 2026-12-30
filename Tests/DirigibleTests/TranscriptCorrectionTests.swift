@@ -106,6 +106,30 @@ import Testing
         await model.close()
     }
 
+    @Test func thePopoverFitsItsText() async throws {
+        let words = (0..<60).map { n -> (Double, Double, String) in
+            let start = 1 + Double(n) / 4
+            return (start, start + 0.2, "word\(n)")
+        }
+        let (model, _, window, pane) = try await find.open(words)
+        select("word0", to: "word59", pane)
+        pressReturn(in: window)
+        let editor = try editor(model)
+        let scroll = try #require(editor.enclosingScrollView)
+        let content = try #require(editor.window?.contentView)
+        content.layoutSubtreeIfNeeded()
+
+        #expect(editor.frame.width == scroll.contentSize.width, "the lines do not end at the edge of the field")
+        #expect(editor.frame.height > scroll.contentSize.height, "the 60 words are on few lines")
+        let frame = scroll.convert(scroll.bounds, to: content)
+        #expect(frame.minX >= 10 && content.bounds.maxX - frame.maxX >= 10, "the field touches the edge")
+        let height = content.bounds.height
+        type("a", editor)
+        content.layoutSubtreeIfNeeded()
+        #expect(editor.string == "a" && content.bounds.height < height - 30, "the popover keeps its height")
+        await model.close()
+    }
+
     @Test func escMakesNoEdit() async throws {
         let (model, studio, window, pane) = try await find.open()
         let editor = try start("one", typing: "won", model, window, pane)

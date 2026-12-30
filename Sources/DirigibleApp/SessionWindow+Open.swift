@@ -22,7 +22,7 @@ extension SessionWindow {
     }
 
     /// A read of a closed window or a `dirigible` command can hold the package lock for a moment, so a
-    /// locked package gets 100 tries, for about 5 s. A close of this window ends them.
+    /// locked package gets 100 tries, for about 5 s. A close of this window or a Quit ends them.
     private func openStudio() async throws(StudioError) -> Studio {
         var tries = 1
         while true {
@@ -30,10 +30,11 @@ extension SessionWindow {
                 return try await Studio.open(
                     url, recordings: recordings, peakCache: app?.peakCache, log: app?.log ?? .disabled)
             } catch {
-                guard error == .locked, case .opening = phase, tries < 100 else { throw error }
+                guard error == .locked, tries < 100 else { throw error }
             }
             tries += 1
             await lockWait()
+            guard case .opening = phase, app?.terminating != true else { throw .locked }
         }
     }
 }

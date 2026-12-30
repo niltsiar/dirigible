@@ -29,7 +29,7 @@ import SwiftUI
         }
     }
     /// True when the list of active recordings had the package at launch.
-    private(set) var recovering = false
+    var recovering = false
     /// The alert of everything but a job of the export slot. `alert` shows it first.
     var ownAlert: WindowAlert?
     /// The result of an export or a template save. `alert` holds it while a take of this window runs.
@@ -110,6 +110,8 @@ import SwiftUI
     /// The wait before the banner of a paste from another package shows (`ui-panel.md` item 1:
     /// 0.5 s, so a clone shows none). Tests give a wait that they end.
     @ObservationIgnored var bannerWait: @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(500)) }
+    /// The wait between two tries of an open while the package is locked. Tests give their own.
+    @ObservationIgnored var lockWait: @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(50)) }
     /// The sound of a refused typed number. Tests count it.
     @ObservationIgnored var beep: () -> Void = { NSSound.beep() }
     /// The loudness strip while SwiftUI keeps it; the display tick draws it.
@@ -217,7 +219,7 @@ import SwiftUI
     /// The space for the finalize of the pending take, when one waits.
     private(set) var pendingSpace: (needed: Int64, free: Int64)?
 
-    @ObservationIgnored private let recordings: ActiveRecordings?
+    @ObservationIgnored let recordings: ActiveRecordings?
     /// The registry: a move changes the key, and a close removes the entry.
     @ObservationIgnored private(set) weak var app: AppDelegate?
     @ObservationIgnored private(set) var window: NSWindow?
@@ -303,26 +305,6 @@ import SwiftUI
     }
 
     func bringToFront() { window?.makeKeyAndOrderFront(nil) }
-
-    /// Opens the package off the main actor (`Studio.open` runs the recovery).
-    func open(recovering: Bool) {
-        self.recovering = recovering
-        phase = .opening
-        opening = Task {
-            do throws(StudioError) {
-                let studio = try await Studio.open(
-                    url, recordings: recordings, peakCache: app?.peakCache, log: app?.log ?? .disabled)
-                if case .closing = phase {
-                    phase = .closing(studio)
-                    return
-                }
-                adopt(studio)
-            } catch {
-                if case .closing = phase { return }
-                phase = .failed(error)
-            }
-        }
-    }
 
     /// Shows an open studio: each routed track arms, except a track that takes a channel of an
     /// earlier armed track (`tracksToArm`). The window follows `Studio.url`.

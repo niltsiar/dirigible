@@ -8,7 +8,7 @@
 - Amended: 2026-11-18, run `2026-10-28-waveform-sync` (see 0076). `clip_sync` reads files, so a batch refuses it: "sync" joins the list of work that a batch cannot hold.
 - Amended: 2026-11-27, run `2026-10-13-replace-roomtone-split` (landing 3, see 0053). `clip_duplicate` and `clip_duplicate_clips` take no `source`, so they are steps, as `clip_paste_clips`.
 - Amended: 2026-12-18, run `2026-12-17-bleed-removal` (see 0087 D8). `clip_debleed` reads and writes audio files, so a batch refuses it, and the `batch` text names it in its list of tools that are not steps.
-- Amended: 2026-12-30, run `2026-12-30-correct-words` (see 0055, Correction). `transcript_correct` edits `session.xml` only, but it has the role `.alone`: no measurement shows that 20 steps hold the main actor under 250 ms (Count limit). One call corrects up to 500 words in one undo step.
+- Amended: 2026-12-30, run `2026-12-30-correct-words` (see 0055, Correction). `transcript_correct` edits `session.xml` only, but it has the role `.alone`: 20 steps can hold the main actor over 250 ms (Count limit). Measurement: one live batch of 20 calls, each with another count of words, on a 2 h session of 6 tracks with 1206 clips and 27 000 words (release build, the round trip through the agent socket, minimum of 3 runs, on a MacBookPro15,2: Intel Core i5-8259U, 4 cores, 16 GiB, macOS 15.8.3). It takes 438 ms with all words in one transcript, as one import gives them, and 91 to 105 ms with 6 transcripts of 4500 words. One call takes 24 ms and 6 ms. One call corrects up to 500 words in one undo step.
 
 ## Context
 

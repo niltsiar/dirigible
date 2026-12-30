@@ -131,7 +131,7 @@ When words share a time:
 
 **Surface.** `dirigible transcript correct <package> <occurrence>... --text <text>` and the tool `transcript_correct` (`occurrences`, `text`). Both write the rows of all words that show in the place of the call, also the unchanged words at its two ends, in the form of `transcript words`. With no word left, they write `Removed <n> words.` A call that changes nothing writes the same rows and exits 0. The occurrences of the words outside the place stay valid after it.
 
-**The batch (0063).** A measurement decides the role of the tool: 20 calls in one live batch on 27 000 words, each with another count of words. Up to 250 ms in total, it is a step. Above that, it runs alone, as `transcript_cut` does. The record gets the result and its number.
+**The batch (0063).** The tool is not a step, as `transcript_cut`: with 27 000 words in one transcript, one live batch of 20 calls with another count of words takes 438 ms, over the limit of 250 ms. 0063 has the measurement.
 
 ### Limits
 

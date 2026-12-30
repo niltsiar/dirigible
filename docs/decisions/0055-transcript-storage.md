@@ -107,7 +107,7 @@ R7 (F120 part) asks to correct the text of a word or of a selection. The times s
 
 When words share a time:
 
-- **Numbers.** A word of the place that has the text of an old one keeps its number. Each new text gets a new number, after the largest one of the transcript. An occurrence holds the start of the word in the file. So an occurrence from before the correction names the same word or is refused, and it never names another word.
+- **Numbers.** A word of the place that has the text of an old one keeps its number. Each new text gets a new number, from the largest one of the transcript plus 2. After the first new word, one more number stays free at each word that keeps its number. So the numbers of two new words follow each other only when the words are next to each other in one correction, and a cut joins no words of two corrections. An occurrence holds the start of the word in the file. So an occurrence from before the correction names the same word or is refused. Only an Undo makes an exception (**Limits**).
 - **An added word takes time from its neighbour.** The neighbour becomes shorter. When "store" becomes "the store", "store" starts later, and its old occurrence is refused.
 - **The shown part.** The shared time is the part that all clips that show an old word of the place have in common. So each of these clips shows each new word. A clip shows a word when it plays the middle of the word.
 - **Each file on its own.** The share comes from the anchors of that file, in the frames of that file. The new numbers are the same in each file.
@@ -139,7 +139,8 @@ When words share a time:
 - The times of words that share a time are an estimate from the length of the text. With two errors in one call and another count of words, the equal words between them get estimated times too. A correction of each error on its own keeps them.
 - A short clip of the same audio makes the shared time short, because the new words must fit in the part that both clips play. When two clips play no common part of the old words, a changed count is refused. The same count of words moves no time, so it has no such refusal.
 - A clip that shows none of the old words can show one of the new ones, when it plays the middle of the new word.
-- Each new text gets a new number: a joined word, the parts of a split word, and an added word. `transcript cut` joins a run only over numbers that follow each other. So a cut of a run over such a word can leave the pause beside it, as for a skipped unit. It never cuts more than the named words. The Cut of the app takes the range, and it has no such limit.
+- Each new text gets a new number: a joined word, the parts of a split word, and an added word. `transcript cut` joins a run only over numbers that follow each other. So a cut of a run over such a word can leave the pause beside it, as for a skipped unit. It never cuts more than the named words and the pauses between words that were next to each other in the transcript. The Cut of the app takes the range, and it has no such limit.
+- An Undo gives the numbers of its correction free, and the next correction uses them again. So an occurrence from before the Undo can name a word of the new correction. It does so only at the same start in the file, in the same clip: the same audio with another text.
 - Each save after a correction writes the whole transcript file again: about 0.9 MB for 27 000 words (3 h). The old file stays until Remove Unused Files finds that no state names it.
 
 ### Alternatives considered

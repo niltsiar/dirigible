@@ -122,8 +122,8 @@ struct TranscriptCorrectRefusalTests {
 
     /// A word of `length` frames with the number `number` gets `count` new words. Each one needs a number too.
     @Test(arguments: [
-        (2, 1, 2, true), (2, 1, 3, false), (9_000, 1, 500, true), (9_000, 1, 501, false), (9_000, Int.max - 2, 2, true),
-        (9_000, Int.max - 1, 2, false),
+        (2, 1, 2, true), (2, 1, 3, false), (9_000, 1, 500, true), (9_000, 1, 501, false), (9_000, Int.max - 3, 2, true),
+        (9_000, Int.max - 2, 2, false),
     ])
     func eachNewWordNeedsAFrame(length: Int, number: Int, count: Int, fits: Bool) throws {
         var session = try transcriptSession()

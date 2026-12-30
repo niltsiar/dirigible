@@ -19,4 +19,5 @@ Sources/DirigibleApp/AppDelegate+Quit.swift	2	After Wait, Quit polls the copy wr
 Tests/DirigibleAudioTests/Support.swift	1	passTakeTime sleeps 20 ms between reads of the host clock until the take has run for its time, because a stop ends the take at the host time of the stop
 Sources/DirigibleAudio/Studio/Studio+Export.swift	3	The deadlines of jobEndLimit: the wait of a take start for the jobs that it ends, and the volume read and the job wait of the disk check
 Sources/DirigibleCLI/CaptureCommands.swift	1	record reads savesNothing each 1 s, the interval of the disk check that sets it
-Sources/DirigibleApp/SessionWindow+Find.swift	1	A search starts 500 ms after the last typed character, and a test replaces this pause
+Sources/DirigibleApp/SessionWindow+Find.swift	1	VoiceOver says the count 500 ms after the last typed letter, and a test replaces this pause
+Tests/DirigibleTests/TranscriptFindBenchmark.swift	4	A bench: it reads the clock around one letter and one correction

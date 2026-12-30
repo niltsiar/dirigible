@@ -9,8 +9,11 @@ import Observation
     enum Step { case next, previous }
 
     fileprivate(set) var query = ""
-    /// The matches of `query` as ranges of units of the text of `search`, or nil before the first result.
+    /// The matches of the last result as ranges of units, or nil before the first one.
     fileprivate(set) var matches: [Range<Int>]?
+    /// True while `matches` are those of `query` in the shown text. Else the count can show, but no index of a match
+    /// goes in the text.
+    @ObservationIgnored fileprivate var isCurrent = false
     /// The match that is the selection of the pane, or nil.
     fileprivate(set) var place: Int?
     @ObservationIgnored weak var field: TranscriptSearchField?
@@ -86,7 +89,7 @@ extension SessionWindow {
     func typeFind(_ query: String) {
         let find = transcriptFind
         guard query != find.query else { return }
-        find.query = query
+        (find.query, find.isCurrent) = (query, false)
         (find.typed, find.showing, find.waiting) = (true, true, nil)
         runFind()
     }
@@ -97,9 +100,9 @@ extension SessionWindow {
         let find = transcriptFind
         if changed {
             find.build?.cancel()
-            (find.build, find.search) = (nil, nil)
-            runFind()
-        } else if find.typed || find.waiting != nil {
+            (find.build, find.search, find.isCurrent) = (nil, nil, false)
+        }
+        if !find.isCurrent || find.waiting != nil {
             runFind()
         } else {
             updateFindPlace()
@@ -114,13 +117,14 @@ extension SessionWindow {
             find.build?.cancel()
             find.countTask?.cancel()
             (find.build, find.search, find.matches, find.place) = (nil, nil, nil, nil)
-            (find.typed, find.waiting) = (false, nil)
+            (find.isCurrent, find.typed, find.waiting) = (true, false, nil)
             return
         }
         guard let pane = transcriptFollow.pane, let text = pane.currentText else { return }
         guard let search = find.search else { return buildSearch(text) }
         let matches = search.matches(find.query)
         if matches != find.matches { find.matches = matches }
+        find.isCurrent = true
         updateFindPlace()
         if find.typed {
             find.typed = false
@@ -155,7 +159,7 @@ extension SessionWindow {
     /// Sets the place from the selection of the pane.
     func updateFindPlace() {
         let find = transcriptFind
-        guard find.search != nil, let matches = find.matches, let pane = transcriptFollow.pane,
+        guard find.isCurrent, let matches = find.matches, let pane = transcriptFollow.pane,
             let text = pane.currentText
         else { return }
         let selected = pane.selectedText
@@ -169,7 +173,7 @@ extension SessionWindow {
     func stepFind(_ step: TranscriptFind.Step) {
         let find = transcriptFind
         guard !find.query.isEmpty, let pane = transcriptFollow.pane else { return }
-        guard find.search != nil, let text = pane.currentText, let matches = find.matches else {
+        guard find.isCurrent, let text = pane.currentText, let matches = find.matches else {
             find.waiting = step
             return
         }

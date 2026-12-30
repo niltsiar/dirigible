@@ -43,7 +43,8 @@
 #   whose slices only later rows name are not needed yet. The slices of a grader are those that list its
 #   criterion and hold it in a `- Graders:` line. A slice that no row names is needed, and so is each slice when no
 #   row names the branch. CHECK_PLAN_AT_PHASE7=again (log-decision.sh, for each phase 7 row after the first one)
-#   exits 0 when the table has fewer than two rows.
+#   exits 0 when the table has fewer than two rows. CHECK_PLAN_LATER=1 (log-decision.sh, screen check) prints the
+#   slices that only later rows name, and exits 0.
 # - From proof_cutoff, the Fix check line of an Act on item whose Invariant starts with each or every has
 #   the covers part, and a code gate line needs the `- <round>.<item>` form (lead-judgment.md, Fix check).
 #   So does the line of an Act on item whose tag (its first parenthesis) has the word demonstrated, with the
@@ -975,6 +976,7 @@ else
             }
             print out
         }' "$run/plan.md")
+    [[ -z "${CHECK_PLAN_LATER:-}" ]] || { echo "$later"; exit 0; }
     [[ "${CHECK_PLAN_AT_PHASE7:-}" != again ]] || ((landings > 1)) || exit 0
     grep -qE '^(- )?Agents:' "$run/plan.md" || say "plan.md has no Agents: line"
     while IFS= read -r msg; do say "$msg"; done < <(awk '

@@ -54,7 +54,9 @@
 # has another phase, and the header row counts as none) also needs a passing
 # scripts/check-eval-keys.sh against origin/main: each evals.md key that the branch of the last
 # `- Branch:` line adds or changes has a graded eval folder. A gate-fix row after a phase 6 row is
-# no entry, so it is not checked again. The first phase 4 row copies analysis.md to analysis-gate.md; check-plan.sh then
+# no entry, so it is not checked again. A row of phase 5, 6, or 7 also needs a passed verdict for each slice of plan.md
+# with a screen check, or its default row (the rule is at screen_cutoff below).
+# The first phase 4 row copies analysis.md to analysis-gate.md; check-plan.sh then
 # needs a criterion change row for each criterion line that differs from the copy. A phase 4 row
 # that is a criterion change row skips the plan check once the copy exists. The first phase 7 row of a run folder with a plan.md needs a passing
 # scripts/check-plan.sh (CHECK_PLAN_AT_PHASE7=1): the Fix check has a line for each Act on item of
@@ -498,6 +500,62 @@ if [[ "$1" == 7 && -f "${file%/*}/plan.md" ]]; then
     fi
     if [[ -n "$at7" ]] && ! out="$(CHECK_PLAN_AT_PHASE7=$at7 "$plan_check" "${file%/*}" 2>&1)"; then
         printf '%s\nthis phase 7 row needs a passing check-plan.sh: add or fix the Fix check lines, or save the missing logs, then log this row\n' "$out" >&2
+        exit 2
+    fi
+fi
+# screen_slices <plan.md>: each slice with an `- On screen` bullet (`- On the screen`, `- On-screen check`), and each
+# slice with an app path in its Check line that the ## Criteria map names before `then screen check`.
+screen_slices() {
+    awk '
+        /^## / { ins = ($0 ~ /^## Slices([[:space:]].*)?$/); map = ($0 ~ /^## Criteria map/) }
+        ins && /^### / { id = $2; gsub(/`/, "", id); sub(/:$/, "", id) }
+        ins && id != "" && /^- On[ -](the )?screen( check)?( ?\(| with|[:,])/ { s[id] = 1 }
+        ins && /^- Check:/ && /Sources\/DirigibleApp\// { app[id] = 1 }
+        map && tolower($0) ~ /then (the )?(on-)?screen check/ { m = m " " $0 }
+        END { n = split(m, w, /[^A-Za-z0-9-]+/); for (i = 1; i <= n; i++) if (w[i] in app) s[w[i]] = 1; for (k in s) print k }' "$1" | sort
+}
+# screen_open <run folder> <slice> <decision> <result>: why the slice has no passed verdict, else nothing. The last row of
+# phase 4 or later that names the slice and has a verdict counts, the pending row too. The worst verdict of a row counts.
+# Another word before `, on screen` is no verdict.
+screen_open() {
+    local open="no verdict" dec res row rest verdict path
+    local form='(^|[^A-Za-z])([Nn][Oo][Tt] )?([A-Za-z]+), on screen(, ([^ ,;)]+))?'
+    while IFS=$'\x1f' read -r dec res; do
+        [[ " ${dec//[^A-Za-z0-9-]/ } " == *" $2 "* ]] || continue
+        if [[ "$(lower "$dec") " =~ ^"default: $(lower "$2") lands with no on-screen check"[^a-z] ]]; then open=""; continue; fi
+        row=none rest="$dec; $res"
+        while [[ "$rest" =~ $form ]]; do
+            rest="${rest#*"${BASH_REMATCH[0]}"}"
+            verdict="$(lower "${BASH_REMATCH[2]}${BASH_REMATCH[3]}")"
+            path="${BASH_REMATCH[5]//\`/}"
+            path="${path%[.:]}"
+            case "$verdict" in
+                pass | verified) ;;
+                "not "* | fail* | inconclusive) row="the last verdict is $verdict"; continue ;;
+                *) continue ;;
+            esac
+            if [[ ! -f "$1/$path" && ! -f "${1%/.scratchpads/*}/$path" && ! ( "$path" == /* && -f "$path" ) ]]; then row="no file ${path:-is named}"
+            elif [[ "$row" == none ]]; then row=""
+            fi
+        done
+        [[ "$row" == none ]] || open="$row"
+    done < <(awk -F'\t' -v OFS=$'\x1f' '$2 ~ /^[4-9]$/ { print $3, $6 }' "$1/decisions.tsv"; printf '%s\x1f%s\n' "$3" "$4")
+    printf '%s' "$open"
+}
+# A row of phase 5, 6, or 7: each slice with a screen check has a passed verdict or its default row. A slice that only a
+# later landing names is not due yet, and a run whose first row is older than screen_cutoff is not checked.
+screen_cutoff=2027-01-01T00:00
+if [[ "$1" == [567] && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* && ! "$(sed -n 2p "$file" | cut -f1)" < "$screen_cutoff" ]] && ! correcting_row "$2"; then
+    run_dir="$(cd "${file%/*}" && pwd)" open_slices="" first="" later=""
+    slices="$(screen_slices "$run_dir/plan.md")"
+    [[ -z "$slices" ]] || later="$(CHECK_PLAN_LATER=1 "$plan_check" "$run_dir" 2>/dev/null)" || true
+    for id in $slices; do
+        [[ " $later " != *" $id "* ]] || continue
+        why="$(screen_open "$run_dir" "$id" "$2" "$5")"
+        [[ -z "$why" ]] || { open_slices+="$id: $why"$'\n'; first="${first:-$id}"; }
+    done
+    if [[ -n "$open_slices" ]]; then
+        printf "a slice with a screen check in plan.md has no passed verdict:\n%sCheck it in the verify copy, and log a phase 4 row that names it, for example '%s on screen', with the result 'VERIFIED, on screen, <path of a screenshot that exists>' (or PASS). For no check, log a phase 4 row 'default: %s lands with no on-screen check' with its Reverse:\n" "$open_slices" "$first" "$first" >&2
         exit 2
     fi
 fi

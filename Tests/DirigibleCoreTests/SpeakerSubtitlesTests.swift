@@ -153,6 +153,40 @@ struct SpeakerSubtitlesTests {
                 + "00:00:00.300 --> 00:00:00.600\n<v R&amp;B &lt;live&gt;>Yes.\n")
     }
 
+    /// C2 of run transcript-json. When two people talk at the same time, each word has its own speaker and times.
+    @Test func theJSONOfOverlappingWords() {
+        let units = Self.say("One two.", at: 1000, 1, "Ana") + Self.say("Yes.", at: 1150, 2, "Luis")
+
+        #expect(
+            Self.file(.json, units, eachWord: true) == """
+                {"version":"1.0.0","segments":[
+                {"body":"One","endTime":1.3,"speaker":"Ana","startTime":1},
+                {"body":"Yes.","endTime":1.45,"speaker":"Luis","startTime":1.15},
+                {"body":"two.","endTime":1.6,"speaker":"Ana","startTime":1.3}
+                ]}
+
+                """)
+    }
+
+    /// C3 of run transcript-json. A JSON parser gives each text back on one line, a subtitle shorter than 1 ms ends
+    /// 1 ms after its start, and a file with no names has no `speaker`.
+    @Test func theJSONTextComesBackEqual() throws {
+        let texts = [#"He said "1/2 \ 3" --> é <b>"#, String(repeating: "word ", count: 20) + "end."]
+        let units: [Unit] = texts.enumerated().map { ($0 * 2000, $0 * 2000 + 1000, $1, 1, "Ana") }
+        let short = SpeakerSubtitles.Subtitle(
+            voice: Voice(track: nil, speaker: nil), cue: Cue(start: 480_000, end: 480_010, text: "Oh."))
+        let subtitles = Self.list(units, names: false).subtitles + [short]
+
+        let text = SubtitleFormat.json.text(subtitles, eachWord: false, sampleRate: 48_000)
+
+        let file = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        let segments = try #require(file["segments"] as? [[String: Any]])
+        #expect(segments.compactMap { $0["body"] as? String } == texts + ["Oh."])
+        #expect(segments.last?["startTime"] as? Double == 10)
+        #expect(segments.last?["endTime"] as? Double == 10.001)
+        #expect(segments.allSatisfy { $0["speaker"] == nil }, "no segment has a speaker")
+    }
+
     /// C6. A word of another person comes after the sentence that it falls into. A sentence ends at an end mark, at a
     /// pause of 1.5 s, and at 300 characters.
     @Test func aSentenceStaysWhole() {

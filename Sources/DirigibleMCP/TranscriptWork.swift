@@ -197,18 +197,18 @@ package struct TranscriptExportWork: Sendable {
     let replace: Bool
     let spelling: OptionSpelling
 
-    /// Refuses an `out` that does not end in `.srt`, `.vtt`, or `.txt`, or that is in a session package, and
+    /// Refuses an `out` that does not end in `.srt`, `.vtt`, `.json`, or `.txt`, or that is in a session package, and
     /// `eachWord` for a text file.
     package init(
         out: String, transcript: Int?, eachWord: Bool, speakers: Bool? = nil, replace: Bool,
         spelling: OptionSpelling = .tool
     ) throws(ToolError) {
         guard var form = TranscriptForm(pathExtension: URL(filePath: out).pathExtension) else {
-            throw ToolError("\(spelling("out")) must end in .srt, .vtt, or .txt.")
+            throw ToolError("\(spelling("out")) must end in .srt, .vtt, .json, or .txt.")
         }
         if eachWord {
             guard case .subtitles(let format, _) = form else {
-                throw ToolError("\(spelling("each_word")) needs a .srt or .vtt file.")
+                throw ToolError("\(spelling("each_word")) needs a .srt, .vtt, or .json file.")
             }
             form = .subtitles(format, eachWord: true)
         }

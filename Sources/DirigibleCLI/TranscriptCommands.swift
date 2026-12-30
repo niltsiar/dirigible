@@ -164,20 +164,21 @@ struct TranscriptCommand: ParsableCommand {
             abstract: "Write the transcripts as one file of subtitles or plain text on the timeline as it is now.",
             discussion:
                 "The words join into subtitles that a person can read, in timeline order, with times in whole "
-                + "milliseconds. The extension of --out gives the form: .srt, .vtt, or .txt (plain text with "
+                + "milliseconds. The extension of --out gives the form: .srt, .vtt, .json (the "
+                + "Podcasting 2.0 transcript, not the rows of transcript words --json), or .txt (plain text with "
                 + "paragraphs and no times). A transcript with a phrase in at least half of its parts, as an SRT file "
                 + "has, keeps each part as one subtitle. --each-word writes one subtitle for each word. A cue that an "
                 + "edit cut is clamped to the audio that stays. With two or more transcripts on the timeline and no "
                 + "--transcript, the file has all of them, the track names are the speakers, and a track that is "
                 + "muted or not soloed is left out with a warning. "
-                + "Exit 64 when --out is not .srt, .vtt, or .txt, or is in a "
+                + "Exit 64 when --out is not .srt, .vtt, .json, or .txt, or is in a "
                 + ".dirigible package, or when --each-word has a .txt file. Exit 1 when the session has no "
                 + "transcript, no transcript has a word on the timeline, each track with words is muted or not "
                 + "soloed, or a transcript of the file did not load. "
                 + "Exit 2 when the package cannot be read, --out exists (unless --replace), or the write fails. The "
                 + "write is atomic: a failed write leaves the old file.")
         @OptionGroup var package: PackageArgument
-        @Option(help: "The output file: .srt, .vtt, or .txt.") var out: String
+        @Option(help: "The output file: .srt, .vtt, .json, or .txt.") var out: String
         @Option(help: "Write only the transcript with this number. The default is all transcripts in one file.")
         var transcript: Int?
         @Flag(help: "Write one subtitle for each word, or for each cue of an imported file.") var eachWord = false

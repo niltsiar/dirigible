@@ -87,7 +87,8 @@ struct MCPTranscriptToolTests {
     /// transcript are tool errors.
     @Test(
         arguments: [
-            ("vtt", false, nil), ("vtt", true, true), ("txt", false, true), ("txt", false, false),
+            ("vtt", false, nil), ("vtt", true, true), ("json", false, nil), ("json", true, true),
+            ("txt", false, true), ("txt", false, false),
         ] as [(String, Bool, Bool?)])
     func transcriptExportWritesTheFileOfTheCommand(form: String, eachWord: Bool, speakers: Bool?) async throws {
         let (tool, cli) = (try package(), try package())
@@ -119,8 +120,9 @@ struct MCPTranscriptToolTests {
         #expect(try written == String(contentsOf: cliOut, encoding: .utf8))
         #expect(written.contains("host") == (speakers ?? true), "the names of \(written)")
         #expect(results[1].isError && results[1].text == "\(toolOut.path) exists.", "\(results[1])")
-        #expect(results[2].isError && results[2].text == "out must end in .srt, .vtt, or .txt.", "\(results[2])")
-        #expect(results[3].isError && results[3].text == "each_word needs a .srt or .vtt file.", "\(results[3])")
+        #expect(results[2].isError && results[2].text == "out must end in .srt, .vtt, .json, or .txt.", "\(results[2])")
+        #expect(
+            results[3].isError && results[3].text == "each_word needs a .srt, .vtt, or .json file.", "\(results[3])")
         let empty = try await call(
             [("transcript_export", ["out": tool.folder.appending(path: "c.srt").path])], on: try package())
         #expect(empty[0].isError && empty[0].text == "The session has no transcript.", "\(empty)")

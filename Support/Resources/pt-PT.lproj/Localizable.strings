@@ -837,7 +837,7 @@
 "transcript.notloaded" = "O ficheiro da transcrição %lld (%@) está em falta ou danificado. Importe novamente a transcrição.";
 "menu.file.import.transcript" = "Importar transcrição…";
 "transcript.empty.title" = "Sem transcrição";
-"transcript.empty.hint" = "Importe um ficheiro JSON do Whisper, WebVTT ou SRT para uma faixa.";
+"transcript.empty.hint" = "Importe uma transcrição JSON, WebVTT ou SRT para uma faixa.";
 "transcript.follow" = "Seguir o cursor";
 "transcript.gotoword" = "Ir para a palavra";
 "transcript.selected" = "%lld palavras selecionadas";
@@ -858,7 +858,7 @@
 "error.correct.text" = "Alguns caracteres não podem ser guardados. Apague-os e tente novamente.";
 "error.correct.busy" = "A sessão está ocupada. Prima Return novamente quando terminar.";
 "panel.transcript.track" = "Faixa:";
-"alert.transcript.badfile" = "%@ não é um ficheiro JSON do Whisper, WebVTT ou SRT com palavras temporizadas.";
+"alert.transcript.badfile" = "%@ não é uma transcrição JSON, WebVTT ou SRT com palavras temporizadas.";
 "alert.transcript.take" = "A transcrição não foi importada enquanto um excerto estava em curso.";
 "alert.transcript.unreadable" = "Não foi possível ler %@. %@";
 "alert.transcript.busy" = "A transcrição não foi importada enquanto a sessão estava ocupada.";
@@ -869,6 +869,7 @@
 "banner.transcript.repeated" = "%lld palavras estão sobre áudio repetido.";
 "banner.transcript.repeated.one" = "1 palavra está sobre áudio repetido.";
 "banner.transcript.dropped" = "%@ não foi carregado. Verifique o ficheiro e volte a importá-lo.";
+"banner.transcript.speakers" = "Os nomes de %lld oradores não são mantidos.";
 "menu.file.export.transcript" = "Exportar transcrição…";
 
 /* Start window */
@@ -914,6 +915,7 @@
 "panel.transcript.speakers" = "Nomes dos oradores";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.json" = "Podcasting 2.0 JSON";
 "panel.transcript.format.text" = "Texto";
 "panel.transcript.each.word" = "Uma legenda por palavra";
 "menu.tools.transcribe" = "Transcrever…";

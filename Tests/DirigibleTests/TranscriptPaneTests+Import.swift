@@ -41,4 +41,33 @@ extension TranscriptPaneTests {
         #expect(studio.session.transcriptNames.isEmpty)
         await model.close()
     }
+
+    /// C12 of run transcript-json: the banner says that the names of two speakers are lost. With a word after the end
+    /// of the clip, that problem is the first line, and the names are the second. One speaker gives no banner.
+    @Test func anImportReportsTheSpeakers() async throws {
+        let (model, _, _, _) = try await open(try await package(spoken: false))
+        func banner(_ segments: [(speaker: String, start: Int, body: String)]) async throws -> WindowBanner? {
+            let rows = segments.map {
+                #"{"speaker":"\#($0.speaker)","startTime":\#($0.start),"endTime":\#($0.start + 1),"body":"\#($0.body)"}"#
+            }
+            let url = folder.url.appending(path: "episode.json")
+            try Data(#"{"version":"1.0.0","segments":[\#(rows.joined(separator: ","))]}"#.utf8).write(to: url)
+            model.importTranscript(from: url, track: "t1")
+            await finishImport(model)
+            #expect(model.alert == nil, "the file imports")
+            return ChromeState(model: model).shown.banners.first { $0.key.hasPrefix("transcriptImported") }
+        }
+
+        let two = try await banner([("Ana", 1, "Hello"), ("Luis", 6, "Yes")])
+        #expect(two?.text == L10n.bannerTranscriptSpeakers.text)
+        #expect(two?.detail == nil)
+
+        let late = try await banner([("Ana", 1, "Hello"), ("Luis", 6, "Yes"), ("Ana", 25, "Late")])
+        #expect(late?.text == L10n.bannerTranscriptSkippedOne.text)
+        #expect(late?.detail == L10n.bannerTranscriptSpeakers.text)
+
+        let one = try await banner([("Ana", 1, "Hello"), ("Ana", 6, "Yes")])
+        #expect(one == nil, "one speaker gives no banner")
+        await model.close()
+    }
 }

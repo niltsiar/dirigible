@@ -837,7 +837,7 @@
 "transcript.notloaded" = "Die Datei von Transkript %lld (%@) fehlt oder ist beschädigt. Importiere das Transkript erneut.";
 "menu.file.import.transcript" = "Transkript importieren …";
 "transcript.empty.title" = "Kein Transkript";
-"transcript.empty.hint" = "Importiere eine Whisper-JSON-, WebVTT- oder SRT-Datei für eine Spur.";
+"transcript.empty.hint" = "Importiere ein JSON-, WebVTT- oder SRT-Transkript für eine Spur.";
 "transcript.follow" = "Abspielposition folgen";
 "transcript.gotoword" = "Zum Wort gehen";
 "transcript.selected" = "%lld Wörter ausgewählt";
@@ -858,7 +858,7 @@
 "error.correct.text" = "Einige Zeichen können nicht gesichert werden. Lösche sie und versuche es erneut.";
 "error.correct.busy" = "Die Session ist beschäftigt. Drücke Return erneut, wenn sie bereit ist.";
 "panel.transcript.track" = "Spur:";
-"alert.transcript.badfile" = "%@ ist keine Whisper-JSON-, WebVTT- oder SRT-Datei mit zeitlich festgelegten Wörtern.";
+"alert.transcript.badfile" = "%@ ist kein JSON-, WebVTT- oder SRT-Transkript mit zeitlich festgelegten Wörtern.";
 "alert.transcript.take" = "Das Transkript wurde nicht importiert, während ein Take lief.";
 "alert.transcript.unreadable" = "%@ konnte nicht gelesen werden. %@";
 "alert.transcript.busy" = "Das Transkript wurde nicht importiert, während die Session beschäftigt war.";
@@ -869,6 +869,7 @@
 "banner.transcript.repeated" = "%lld Wörter liegen über wiederholtem Audio.";
 "banner.transcript.repeated.one" = "1 Wort liegt über wiederholtem Audio.";
 "banner.transcript.dropped" = "%@ wurde nicht geladen. Prüfe die Datei und importiere sie erneut.";
+"banner.transcript.speakers" = "Die Namen von %lld Sprechern werden nicht übernommen.";
 "menu.file.export.transcript" = "Transkript exportieren …";
 
 /* Start window */
@@ -914,6 +915,7 @@
 "panel.transcript.speakers" = "Sprechernamen";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.json" = "Podcasting 2.0 JSON";
 "panel.transcript.format.text" = "Text";
 "panel.transcript.each.word" = "Ein Untertitel pro Wort";
 "menu.tools.transcribe" = "Transkribieren …";

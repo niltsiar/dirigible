@@ -837,7 +837,7 @@
 "transcript.notloaded" = "The file of transcript %lld (%@) is missing or damaged. Import the transcript again.";
 "menu.file.import.transcript" = "Import Transcript…";
 "transcript.empty.title" = "No Transcript";
-"transcript.empty.hint" = "Import a Whisper JSON, WebVTT, or SRT file for a track.";
+"transcript.empty.hint" = "Import a JSON, WebVTT, or SRT transcript for a track.";
 "transcript.follow" = "Follow Playhead";
 "transcript.gotoword" = "Go to Word";
 "transcript.selected" = "%lld words selected";
@@ -858,7 +858,7 @@
 "error.correct.text" = "Some characters can't be saved. Delete them and try again.";
 "error.correct.busy" = "The session is busy. Press Return again when it's ready.";
 "panel.transcript.track" = "Track:";
-"alert.transcript.badfile" = "%@ isn't a Whisper JSON, WebVTT, or SRT file with timed words.";
+"alert.transcript.badfile" = "%@ isn't a JSON, WebVTT, or SRT transcript with timed words.";
 "alert.transcript.take" = "The transcript wasn't imported while a take was in progress.";
 "alert.transcript.unreadable" = "%@ couldn't be read. %@";
 "alert.transcript.busy" = "The transcript wasn't imported while the session was busy.";
@@ -869,6 +869,7 @@
 "banner.transcript.repeated" = "%lld words are over repeated audio.";
 "banner.transcript.repeated.one" = "1 word is over repeated audio.";
 "banner.transcript.dropped" = "%@ didn't load. Check the file and import it again.";
+"banner.transcript.speakers" = "The names of %lld speakers aren't kept.";
 "menu.file.export.transcript" = "Export Transcript…";
 
 /* Start window */
@@ -914,6 +915,7 @@
 "panel.transcript.speakers" = "Speaker names";
 "panel.transcript.format.srt" = "SRT";
 "panel.transcript.format.vtt" = "WebVTT";
+"panel.transcript.format.json" = "Podcasting 2.0 JSON";
 "panel.transcript.format.text" = "Text";
 "panel.transcript.each.word" = "One subtitle for each word";
 "menu.tools.transcribe" = "Transcribe…";

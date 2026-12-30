@@ -305,6 +305,8 @@ package enum AgentManual {
 
             \(panLine)
 
+            \(correctionLine)
+
             \(syncLine)
 
             \(debleedLine)

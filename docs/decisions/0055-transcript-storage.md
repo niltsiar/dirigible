@@ -129,7 +129,7 @@ When words share a time:
 | A job over all tracks with Replace off | The job does not remove corrected words, because their transcript is no longer one of the job (`JobTranscripts`) |
 | An older build that knows transcripts | It opens the session and shows the corrected text |
 
-**Surface.** `dirigible transcript correct <package> <occurrence>... --text <text>` and the tool `transcript_correct` (`occurrences`, `text`). Both write the rows of the new words, in the form of `transcript words`, or `Removed <n> words.` The occurrences of the words outside the place stay valid after it.
+**Surface.** `dirigible transcript correct <package> <occurrence>... --text <text>` and the tool `transcript_correct` (`occurrences`, `text`). Both write the rows of all words that show in the place of the call, also the unchanged words at its two ends, in the form of `transcript words`. With no word left, they write `Removed <n> words.` A call that changes nothing writes the same rows and exits 0. The occurrences of the words outside the place stay valid after it.
 
 **The batch (0063).** A measurement decides the role of the tool: 20 calls in one live batch on 27 000 words, each with another count of words. Up to 250 ms in total, it is a step. Above that, it runs alone, as `transcript_cut` does. The record gets the result and its number.
 

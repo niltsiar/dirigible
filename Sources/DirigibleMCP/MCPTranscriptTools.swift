@@ -29,6 +29,14 @@ private let occurrences = Param.required(
     "occurrences", "The word occurrences to cut: the first column of transcript_words. Give all in one call.",
     .strings(minItems: 1))
 
+private let correctOccurrences = Param.required(
+    "occurrences",
+    "The word occurrences to correct: the first column of transcript_words. The words are next to each other on one "
+        + "track. Give the words of one place in one call.",
+    .strings(minItems: 1))
+private let correctText = Param.required(
+    "text", "The new text of these words. An empty string removes them.", .string)
+
 private let transcribeTrack = Param<String?>.optional(
     "track", "The track whose clips to transcribe. Leave it out to transcribe all tracks in one call.", .string)
 private let transcribeReplace = Param.defaulted(
@@ -66,7 +74,7 @@ private let exportSpeakers = Param<Bool?>.optional(
         + "transcript and two or more transcripts on the timeline, else false.", .boolean)
 private let exportReplace = Param.defaulted("replace", "Replace the file when it exists.", .boolean, false)
 
-/// The transcript tools (decision 0055): `dirigible transcript import`, `words`, and `cut`;
+/// The transcript tools (decision 0055): `dirigible transcript import`, `words`, `cut`, and `correct`;
 /// `export` (decision 0061); and `dirigible transcribe` (decision 0065).
 let transcriptTools = [
     Tool(
@@ -127,6 +135,21 @@ let transcriptTools = [
         let words = try TranscriptWork.occurrences(try a[occurrences])
         return .edit(ripple: true) { session throws(SessionError) in
             TranscriptWork.cutLines(try session.cutWords(words))
+        }
+    },
+    Tool(
+        "transcript_correct",
+        "Correct the text of transcript words in one edit, as dirigible transcript correct. The times stay, and words "
+            + "share their time when their count changes. Give the rows of all words in their place, as "
+            + "transcript_words, also the unchanged ones. An empty text removes the words and keeps the audio: the "
+            + "text is then \"Removed <n> words.\". After a joined, a split, or an added word, a transcript_cut over "
+            + "it can leave the pause beside it.",
+        [correctOccurrences, correctText], batch: .alone
+    ) { a throws(ToolError) in
+        let words = try TranscriptWork.occurrences(try a[correctOccurrences])
+        let text = try a[correctText]
+        return .edit(ripple: false) { session throws(SessionError) in
+            try TranscriptWork.correct(&session, words, to: text)
         }
     },
     Tool(

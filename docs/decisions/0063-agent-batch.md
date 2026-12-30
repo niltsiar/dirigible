@@ -8,6 +8,7 @@
 - Amended: 2026-11-18, run `2026-10-28-waveform-sync` (see 0076). `clip_sync` reads files, so a batch refuses it: "sync" joins the list of work that a batch cannot hold.
 - Amended: 2026-11-27, run `2026-10-13-replace-roomtone-split` (landing 3, see 0053). `clip_duplicate` and `clip_duplicate_clips` take no `source`, so they are steps, as `clip_paste_clips`.
 - Amended: 2026-12-18, run `2026-12-17-bleed-removal` (see 0087 D8). `clip_debleed` reads and writes audio files, so a batch refuses it, and the `batch` text names it in its list of tools that are not steps.
+- Amended: 2026-12-30, run `2026-12-30-correct-words` (see 0055, Correction). `transcript_correct` edits `session.xml` only, but it has the role `.alone`: no measurement shows that 20 steps hold the main actor under 250 ms (Count limit). One call corrects up to 500 words in one undo step.
 
 ## Context
 
@@ -43,7 +44,7 @@ Research: `docs/research/undo-grouping.md`.
 
 - One undo restores the session before the batch; one redo applies the whole batch again.
 - A user edit or another agent call never lands between two steps.
-- A batch cannot hold work that writes or reads files (import, level, duck, split, noise reduction, paste from another package, image, artwork, backup revert, chapters and transcript import), or `transcript_cut`. Each such call stays one undo step alone.
+- A batch cannot hold work that writes or reads files (import, level, duck, split, noise reduction, paste from another package, image, artwork, backup revert, chapters and transcript import), `transcript_cut`, or `transcript_correct`. Each such call stays one undo step alone.
 - An agent maps each new ID to its call by the index.
 - One live batch of 20 calls of `clip_gain_range` on a session of 6 tracks of 201 clips takes 224 ms (round trip, minimum of 3 runs; probe P3, on the machine of the Count limit). The cost of `clip_gain_range` grows with the calls on the same clips (100 calls: 3462 ms), so the limit is a count and not a time bound. Other steps are faster: 100 calls of `clip_ripple_insert` took 264 to 277 ms.
 - A new tool names its batch role, and the role test fails until the step list or the alone list names it.

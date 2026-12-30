@@ -4,12 +4,13 @@ import DirigibleCore
 import DirigibleMCP
 import Foundation
 
-/// The transcript commands (decision 0055). The tools `transcript_import`, `transcript_words`, and
-/// `transcript_cut` give the same text: stdout, then stderr.
+/// The transcript commands (decision 0055). The tools `transcript_import`, `transcript_words`,
+/// `transcript_cut`, and `transcript_correct` give the same text: stdout, then stderr.
 struct TranscriptCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "transcript", abstract: "Import a transcript, read its words, cut words, and export subtitles.",
-        subcommands: [Import.self, Words.self, Cut.self, Export.self])
+        commandName: "transcript",
+        abstract: "Import a transcript, read its words, cut or correct words, and export subtitles.",
+        subcommands: [Import.self, Words.self, Cut.self, Correct.self, Export.self])
 
     struct Import: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -125,21 +126,35 @@ struct TranscriptCommand: ParsableCommand {
         @OptionGroup var package: PackageArgument
         @Argument(help: "The word occurrences: the first column of transcript words.") var occurrences: [String]
 
-        func validate() throws { _ = try words() }
+        func validate() throws { _ = try parsedOccurrences(occurrences) }
 
         func run() throws {
-            let words = try words()
+            let words = try parsedOccurrences(occurrences)
             let ranges = try editPackage(package, ripple: true, touchesClips: false) { session throws(SessionError) in
                 try session.cutWords(words)
             }
             print(TranscriptWork.cutLines(ranges).joined(separator: "\n"))
         }
+    }
 
-        func words() throws(ValidationError) -> [WordOccurrence] {
-            guard !occurrences.isEmpty else { throw ValidationError("Give one or more word occurrences.") }
-            do throws(ToolError) { return try TranscriptWork.occurrences(occurrences) } catch {
-                throw ValidationError(error.message)
+    struct Correct: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract:
+                "Correct the text of words that are next to each other on one track, in one edit. The times stay, and "
+                + "words share their time when their count changes. Print the rows of all words in their place, as "
+                + "transcript words. An empty text removes the words and keeps the audio.")
+        @OptionGroup var package: PackageArgument
+        @Argument(help: "The word occurrences: the first column of transcript words.") var occurrences: [String]
+        @Option(parsing: .unconditional, help: "The new text of the words.") var text: String
+
+        func validate() throws { _ = try parsedOccurrences(occurrences) }
+
+        func run() throws {
+            let words = try parsedOccurrences(occurrences)
+            let lines = try editPackage(package, ripple: false, touchesClips: false) { session throws(SessionError) in
+                try TranscriptWork.correct(&session, words, to: text)
             }
+            print(lines.joined(separator: "\n"))
         }
     }
 
@@ -201,5 +216,12 @@ struct TranscriptCommand: ParsableCommand {
                 throw fail(error.message, code: packageError)
             }
         }
+    }
+}
+
+/// The word occurrences of `cut` and `correct`: a bad token is a usage error.
+private func parsedOccurrences(_ tokens: [String]) throws(ValidationError) -> [WordOccurrence] {
+    do throws(ToolError) { return try TranscriptWork.occurrences(tokens) } catch {
+        throw ValidationError(error.message)
     }
 }

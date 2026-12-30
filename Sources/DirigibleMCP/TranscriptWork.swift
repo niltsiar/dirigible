@@ -78,7 +78,7 @@ package enum TranscriptWork {
         do throws(SessionError) { return try edit(&session, read.map) } catch { throw .session(error) }
     }
 
-    /// The occurrences of a cut. A token that does not parse gives the error text.
+    /// The occurrences of a cut or a correction. A token that does not parse gives the error text.
     package static func occurrences(_ tokens: [String]) throws(ToolError) -> [WordOccurrence] {
         var occurrences: [WordOccurrence] = []
         for token in tokens {
@@ -93,6 +93,22 @@ package enum TranscriptWork {
     /// The lines of a cut: the frames of each range that it cut, "<from> <to>".
     package static func cutLines(_ ranges: [Range<Frames>]) -> [String] {
         ranges.map { "\($0.lowerBound) \($0.upperBound)" }
+    }
+
+    /// Corrects the words and gives the lines: the rows of all words in their place, in the form of `transcript
+    /// words`, or the count of the removed words.
+    package static func correct(
+        _ session: inout Session, _ occurrences: [WordOccurrence], to text: String
+    ) throws(SessionError) -> [String] {
+        let words = try session.correctWords(occurrences, to: CorrectedText(text))
+        guard words.isEmpty else { return words.map(row) }
+        // Two clips of the same audio show one word two times.
+        let removed = Set(occurrences.map(\.word)).count
+        return ["Removed \(removed == 1 ? "1 word" : "\(removed) words")."]
+    }
+
+    private static func row(_ word: SpokenWord) -> String {
+        "\(word.occurrence)\t\(word.range.lowerBound)\t\(word.range.upperBound)\t\(word.track)\t\(word.text)"
     }
 
     /// The text of `transcript words`: a line for each transcript that did not load, then one row
@@ -122,9 +138,7 @@ package enum TranscriptWork {
             return MCPServer.encode(notLoaded.isEmpty ? object : object.merging(["notLoaded": notLoaded]) { $1 })
         }
         guard !all.isEmpty else { return (notLoaded + ["No words."]).joined(separator: "\n") }
-        let lines = shown.map {
-            "\($0.occurrence)\t\($0.range.lowerBound)\t\($0.range.upperBound)\t\($0.track)\t\($0.text)"
-        }
+        let lines = shown.map(row)
         return (notLoaded + lines + (more > 0 ? ["\(more) more words: narrow with from, to, or match."] : []))
             .joined(separator: "\n")
     }

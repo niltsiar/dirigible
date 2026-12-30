@@ -15,8 +15,8 @@ let batchTools = [
             + "capture_remove, silence_edit, the track and marker tools, the episode tools except episode_get and "
             + "episode_tag, and the clip and "
             + "ripple tools except clip_split_stereo, clip_denoise, clip_repair, clip_debleed, clip_level_over_time, and clip_sync. track_match_voice is a step "
-            + "with no reference: a call with reference reads audio and cannot run in a batch. A call to transcript_cut or to any other "
-            + "tool is refused. To name a new object in a later step, the earlier step gives its ID: track_add id, "
+            + "with no reference: a call with reference reads audio and cannot run in a batch. A call to transcript_cut, "
+            + "transcript_correct, or any other tool is refused. To name a new object in a later step, the earlier step gives its ID: track_add id, "
             + "track_add_call host_id and guest_id, clip_place id, clip_split right_id, marker_set id. A tool with "
             + "no ID argument, for example clip_split_at or clip_paste, gives its new IDs in its result lines. "
             + "Each result line is calls[<index>] <tool>: <line>.",

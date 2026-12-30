@@ -34,9 +34,10 @@ package enum TranscriptWork {
     /// With `cues`, each line names cues, because a cut removes a cue with no word times whole.
     /// With `take`, the second line names the take and the placed and skipped counts, and holds
     /// the skipped units that had no clip under them.
+    /// With two `speakers` or more in the file, the last line says that their names are not kept.
     package static func importLines(
         _ report: (id: TranscriptID?, kept: Int, skipped: Int, untimed: Int, repeated: Int, dropped: [String]),
-        cues: Bool, take: Int? = nil
+        cues: Bool, speakers: Int, take: Int? = nil
     ) -> [String] {
         let noun = cues ? "cue" : "word"
         func units(_ count: Int) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
@@ -58,6 +59,7 @@ package enum TranscriptWork {
             lines.append("Skipped \(units(report.repeated)) over audio that an earlier clip already gave.")
         }
         for name in report.dropped { lines.append("Dropped the transcript \(name): its file was missing or damaged.") }
+        if speakers >= 2 { lines.append("The names of \(speakers) speakers are not kept.") }
         return lines
     }
 

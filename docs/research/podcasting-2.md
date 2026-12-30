@@ -26,6 +26,8 @@ Related documents: `docs/research/podcast-features.md` (F19 markers, F27 transcr
 - WebVTT: a voice span `<v Name>` gives the speaker when the speaker changes. The page recommends lines of 65 characters or fewer [TE].
 - SRT: speaker name followed by a colon at a speaker change. The page gives at most 2 lines and 32 characters for each line [TE].
 - JSON: `{"version": "1.0.0", "segments": [...]}`. Each segment has `speaker`, `startTime`, `endTime` (if available), and `body`. At the highest fidelity, one segment holds one word [TE].
+- Five JSON transcripts of Buzzsprout, read on 2026-12-30, have all four fields in each segment, with three shapes of `body`: one word (one file), one word with each space as a segment of its own (two files, and one of them also has each punctuation mark as a segment), and one line of a subtitle (two files) [BT] [BF]. In one file, 147 changes of speaker have no space segment between the two words.
+- AntennaPod reads `segments` and not `version`. It drops a segment with no `endTime`, and it gives a segment with no `speaker` the speaker before it [AJ]. The transcriptator library does not check `version`, and `speaker` is optional [TJ].
 
 Who reads transcripts:
 
@@ -131,6 +133,10 @@ State on 2026-11-24: recommendations 1 to 3 landed. `dirigible chapters export` 
 - [PC] The podcast:chapters tag: https://podcasting2.org/docs/podcast-namespace/tags/chapters
 - [PT] The podcast:transcript tag: https://podcasting2.org/docs/podcast-namespace/tags/transcript
 - [TE] Transcript formats, Podcast Namespace examples: https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md
+- [BT] A Buzzsprout JSON transcript: https://www.buzzsprout.com/2632213/19918175/transcript.json
+- [BF] The feed of the other four Buzzsprout files: https://rss.buzzsprout.com/231452.rss
+- [AJ] AntennaPod, JsonTranscriptParser.java: https://raw.githubusercontent.com/AntennaPod/AntennaPod/develop/parser/transcript/src/main/java/de/danoeh/antennapod/parser/transcript/JsonTranscriptParser.java
+- [TJ] transcriptator, json.ts: https://raw.githubusercontent.com/stevencrader/transcriptator/HEAD/src/formats/json.ts
 - [AR] Argo site: https://getargo.app/
 - [AB] Argo announcement, Sujetame el micro (2026-06-26): https://sujetameelmicro.com/argo-una-app-para-crear-chapters-de-podcasting-2-0-en-el-mac/
 - [H2] Hindenburg PRO 2.02 release note: https://hindenburg.com/release-notes-hindenburg-pro_version-2/pro-v2_02-build-2590/

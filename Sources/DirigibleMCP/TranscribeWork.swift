@@ -91,7 +91,7 @@ package struct TranscribeWork: Sendable {
     static func lines(
         id: TranscriptID?, kept: Int, skipped: Int, untimed: Int, dropped: [String], modelFile: PassedModelFile?
     ) -> [String] {
-        TranscriptWork.importLines((id, kept, skipped, untimed, 0, dropped), cues: false)
+        TranscriptWork.importLines((id, kept, skipped, untimed, 0, dropped), cues: false, speakers: 0)
             + (modelFile.map { ["Model file SHA-256: \($0.sha256)"] } ?? [])
     }
 

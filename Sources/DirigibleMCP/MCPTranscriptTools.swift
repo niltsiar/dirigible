@@ -2,11 +2,12 @@ import DirigibleCore
 import Foundation
 
 private let path = Param<String?>.optional(
-    "path", "The absolute path of a Whisper JSON, WebVTT, or SRT file. Give path or text.", .string)
+    "path", "The absolute path of a Whisper JSON, Podcasting 2.0 JSON, WebVTT, or SRT file. Give path or text.",
+    .string)
 private let text = Param<String?>.optional(
     "text",
-    "The Whisper JSON, WebVTT, or SRT text, at most \(TranscriptWork.maximumText) bytes. Give it only for a short "
-        + "transcript; else give path.", .string)
+    "The Whisper JSON, Podcasting 2.0 JSON, WebVTT, or SRT text, at most \(TranscriptWork.maximumText) bytes. Give it "
+        + "only for a short transcript; else give path.", .string)
 private let importTrack = Param.required(
     "track", "The track whose clips carry the words. The words follow the clips of this track.", .string)
 private let at = Param.defaulted(
@@ -79,10 +80,12 @@ private let exportReplace = Param.defaulted("replace", "Replace the file when it
 let transcriptTools = [
     Tool(
         "transcript_import",
-        "Import a Whisper JSON, WebVTT, or SRT transcript of an export of the whole session; the track is the track whose "
-            + "clips carry the words. Give the transcript ID and the count of words. A word with no clip of the track "
-            + "under it, or with no time, is skipped. A new import replaces the words of an earlier one in the same "
-            + "span. With take, the transcript is of the original take, not of an export.",
+        "Import a Whisper JSON, Podcasting 2.0 JSON, WebVTT, or SRT transcript of an export of the whole session; the "
+            + "track is the track whose clips carry the words. Give the transcript ID and the count of words. A word with "
+            + "no clip of the track under it, or with no time, is skipped. A new import replaces the words of an earlier "
+            + "one in the same span. With take, the transcript is of the original take, not of an export. The names of the "
+            + "speakers in a Podcasting 2.0 JSON file are not kept: to keep them, import the segments of each speaker on "
+            + "the track of that speaker.",
         [path, text, importTrack, at, take, name], batch: .alone
     ) { a throws(ToolError) in
         // Each argument is checked before the source, so a bad argument gets its own text.
@@ -106,12 +109,13 @@ let transcriptTools = [
                 TranscriptWork.importLines(
                     try session.importTranscript(
                         file, name: title, track: track, at: frame, time: .take(takeNumber, map)),
-                    cues: file.cues, take: takeNumber)
+                    cues: file.cues, speakers: file.speakers, take: takeNumber)
             }
         }
         return .edit(ripple: false) { session throws(SessionError) in
             TranscriptWork.importLines(
-                try session.importTranscript(file, name: title, track: track, at: frame), cues: file.cues)
+                try session.importTranscript(file, name: title, track: track, at: frame), cues: file.cues,
+                speakers: file.speakers)
         }
     },
     Tool(

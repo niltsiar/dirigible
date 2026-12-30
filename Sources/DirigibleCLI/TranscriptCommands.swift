@@ -15,8 +15,9 @@ struct TranscriptCommand: ParsableCommand {
     struct Import: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract:
-                "Import a Whisper JSON, WebVTT, or SRT transcript of an export of the whole session; the track is the track "
-                + "whose clips carry the words. Print the transcript ID and the count of words. A word with no clip of the track under it, or with no time, is skipped. A new import "
+                "Import a Whisper JSON, Podcasting 2.0 JSON, WebVTT, or SRT transcript of an export of the whole session; "
+                + "the track is the track whose clips carry the words. Print the transcript ID and the count of words. "
+                + "A word with no clip of the track under it, or with no time, is skipped. A new import "
                 + "replaces the words of an earlier one in the same span.",
             discussion:
                 "With --take <n>, the transcript is of take n, not of an export: time 0 is the record start of that take, "
@@ -67,14 +68,14 @@ struct TranscriptCommand: ParsableCommand {
                         TranscriptWork.importLines(
                             try session.importTranscript(
                                 transcript, name: title, track: TrackID(track), at: Frames(at), time: .take(take, map)),
-                            cues: transcript.cues, take: take)
+                            cues: transcript.cues, speakers: transcript.speakers, take: take)
                     }
                 }
             } else {
                 lines = try editPackage(package, ripple: false, touchesClips: false) { session throws(SessionError) in
                     TranscriptWork.importLines(
                         try session.importTranscript(transcript, name: title, track: TrackID(track), at: Frames(at)),
-                        cues: transcript.cues)
+                        cues: transcript.cues, speakers: transcript.speakers)
                 }
             }
             print(lines.prefix(2).joined(separator: "\n"))

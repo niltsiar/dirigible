@@ -22,6 +22,7 @@ extension TranscriptCorrectionTests {
         #expect(words(studio)[1] == (same ? "agent" : "won"))
         if same {
             #expect(model.transcriptCorrection?.note == L10n.errorCorrectChanged.text && editor.string == "won")
+            press("\u{1b}", 53, editor)
         } else {
             #expect(model.transcriptCorrection == nil && words(studio)[3] == "agent")
         }
@@ -80,6 +81,63 @@ extension TranscriptCorrectionTests {
         }
         #expect(words(studio)[1] == "won" && model.transcriptCorrection == nil)
         await model.close()
+    }
+
+    /// Waits until the popover shows again with the refused text of `refuse`, and gives its field.
+    func waitForRefusedText(_ model: SessionWindow, _ window: NSWindow) async throws -> NSTextView {
+        try #require(model.transcriptCorrection != nil, "the refused text is gone")
+        await until("the popover shows") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return model.transcriptCorrection?.popover?.editor.window?.isVisible == true
+        }
+        let editor = try editor(model)
+        #expect(editor.string == "a\u{1}b" && model.transcriptCorrection?.note == L10n.errorCorrectText.text)
+        return editor
+    }
+
+    @Test(arguments: Closing.allCases) func aRefusedTextComesBackWithThePane(_ closing: Closing) async throws {
+        let (model, studio, window, pane) = try await find.open()
+        _ = try refuse(model, window, pane)
+        switch closing {
+        case .tab: model.selectInspectorTab(.clip)
+        case .inspector: model.toggleInspector()
+        }
+        await until("the pane goes") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return pane.window == nil
+        }
+        clickOutside(window)
+
+        model.showTranscript()
+
+        press("\u{1b}", 53, try await waitForRefusedText(model, window))
+        #expect(model.transcriptCorrection == nil && !studio.canUndo)
+        await model.close()
+    }
+
+    enum Stopped: CaseIterable { case close, quit, archive }
+
+    @Test(arguments: Stopped.allCases) func aRefusedTextStops(_ stopped: Stopped) async throws {
+        let (model, studio, window, pane) = try await find.open()
+        _ = try refuse(model, window, pane)
+        model.selectInspectorTab(.clip)
+
+        switch stopped {
+        case .close: await model.close()
+        case .quit: #expect(app.applicationShouldTerminate(NSApp) == .terminateCancel)
+        case .archive:
+            let archive = Task { await model.confirmArchive(studio) }
+            await until("the command stops, or its question shows") {
+                model.inspectorTab == .transcript || window.attachedSheet != nil
+            }
+            if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
+            await archive.value
+        }
+
+        try #require(!app.windows.isEmpty && model.inspectorTab == .transcript, "the command went on")
+        press("\u{1b}", 53, try await waitForRefusedText(model, window))
+        await model.close()
+        #expect(app.windows.isEmpty, "the close stops with no refused text")
     }
 
     // MARK: A take, a close, and Quit
@@ -202,6 +260,35 @@ extension TranscriptCorrectionTests {
         #expect(words(studio)[3] == "two" && model.transcriptCorrection == nil)
         await endTake(model, studio, hal)
         await model.close()
+    }
+
+    /// With no word left, the tab has no text to show the popover at.
+    @Test func aRefusedTextStopsNoCloseWithNoTranscript() async throws {
+        let (model, studio, window, pane) = try await find.open()
+        _ = try refuse(model, window, pane)
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            _ = try s.correctWords(s.words().map(\.occurrence), to: CorrectedText(""))
+        }
+        await until("the pane goes") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return pane.window == nil
+        }
+
+        await model.close()
+
+        #expect(app.windows.isEmpty, "the close stops on a text that cannot show")
+    }
+
+    @Test func aRefusedTextStopsNoCloseInATake() async throws {
+        let hal = CountingHAL()
+        let (model, studio, window, pane) = try await openForTake(hal)
+        let editor = try refuse(model, window, pane)
+        try await startTake(.record, model, studio)
+
+        await model.close()
+
+        #expect(app.windows.isEmpty && editor.window?.isVisible != true, "the window or its popover stays")
+        await until("the device is free") { hal.isFree }
     }
 
     @Test func aWindowCloseSavesAChangedText() async throws {

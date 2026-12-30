@@ -8,9 +8,8 @@ extension SessionWindow {
     /// `close-end` or `close-cancel` (decision 0059).
     func close(via trigger: CloseTrigger) async {
         closeConsent()
-        if holdsRefusedEpisode() || holdsRefusedMarker() { return }
+        if holdsRefusedEpisode() || holdsRefusedMarker() || holdsRefusedCorrection() { return }
         commitDrafts()
-        saveCorrection()
         (ownAlert, exportAlert) = (nil, nil)
         unusedFiles = nil
         denoiseDraft = nil

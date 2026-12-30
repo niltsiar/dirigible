@@ -75,7 +75,7 @@ extension SessionWindow {
     /// archive with the progress sheet. The store is the Favorites store of the app, by the path test of
     /// `Favorites.backups`.
     func confirmArchive(_ studio: Studio) async {
-        if holdsRefusedEpisode() || holdsRefusedMarker() { return }
+        if holdsRefusedEpisode() || holdsRefusedMarker() || holdsRefusedCorrection() { return }
         commitDrafts()
         let store = app?.favorites.writer.map { ["DIRIGIBLE_FAVORITES": $0.store.path] } ?? [:]
         if Favorites.backups(for: studio.url, environment: store) == .store {

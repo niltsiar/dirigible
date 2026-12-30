@@ -207,6 +207,7 @@ import Testing
         #expect(!studio.canUndo)
         type("x", editor)
         #expect(correction.note == L10n.transcriptCorrectHelp.text, "the line of the refusal stays after a letter")
+        press("\u{1b}", 53, editor)
         await model.close()
     }
 

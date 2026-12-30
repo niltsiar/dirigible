@@ -133,7 +133,7 @@ final class UndoRoutingWindow: NSWindow {
 
     /// A mouse-down in the window is a click outside the popover of a correction: typed text applies first.
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown || event.type == .rightMouseDown { model?.saveCorrection(keepRefused: true) }
+        if event.type == .leftMouseDown || event.type == .rightMouseDown { model?.saveCorrection() }
         super.sendEvent(event)
     }
 

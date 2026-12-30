@@ -74,18 +74,15 @@ extension RawSweepTests {
         await studio.settle()
     }
 
-    /// C19 (5): an Undo of a clip delete during the save of a prune. The prune sets the saved
-    /// revision after the Undo, so only the waiting save of the Undo tells that the disk has no clip.
+    /// C19 (5): an Undo of a clip delete during the save of a prune. The job has its turn before
+    /// the save of the Undo, while the disk has no clip.
     @Test func anUndoDuringAPruneSaveKeepsTheCAF() async throws {
         let (package, _) = try await Self.oldTake()
-        let stray = "stray-\(UUID().uuidString).wav"
-        try Data(count: 8).write(to: package.url.appending(path: "Clips/\(stray)"))
         let (studio, hold, flushes) = try await Self.held(package, at: .turn)
         defer { hold.open() }
         try Self.deleteClips(studio)
         await studio.serialized {}
-        let scan = try await studio.unusedFiles()
-        try #require(scan.items.map(\.path) == [stray], "the prune lists only the stray file")
+        let scan = try await Self.strayFile(in: package, of: studio)
         let (save, saving) = (studio.environment.saveSession, AsyncGate())
         defer { saving.open() }
         studio.environment.saveSession = { session, lock throws(SessionFileError) in
@@ -107,6 +104,66 @@ extension RawSweepTests {
         #expect(Self.hasCAF(package) && flushes.calls == 0, "flushes: \(flushes.calls)")
         #expect(try package.read().tracks.flatMap(\.clips).count == 1, "the Undo save has the clip")
         await studio.settle()
+    }
+
+    /// An Undo of a clip delete during the save of a prune, and the save of the Undo fails before
+    /// the turn of the job. The prune saved no clip, so its revision is not the one of the Undo.
+    @Test func aFailedSaveOfAnUndoDuringAPruneKeepsTheCAF() async throws {
+        let (package, _) = try await Self.oldTake()
+        let (studio, hold, flushes) = try await Self.held(package, at: .turn)
+        defer { hold.open() }
+        try Self.deleteClips(studio)
+        await studio.serialized {}
+        let scan = try await Self.strayFile(in: package, of: studio)
+        let (save, saving, saves) = (studio.environment.saveSession, AsyncGate(), StepCounter { $0 > 1 })
+        defer { saving.open() }
+        studio.environment.saveSession = { session, lock throws(SessionFileError) in
+            await saving.wait()
+            if saves.next() { throw .writeFailed(step: "test", errno: EIO) }
+            return try await save(session, lock)
+        }
+
+        let prune = Task { try await studio.removeUnusedFiles(scan) }
+        await saving.entered()
+        try studio.undo()
+        hold.open()
+        await until("the job does not wait for its turn") { studio.writesWaiting == 2 }
+        saving.open()
+        for moved in try await prune.value.moved { try? FileManager.default.removeItem(at: moved.trashURL) }
+        await studio.rawSweep
+
+        #expect(studio.saveError != nil, "the save of the Undo fails")
+        #expect(try package.read().tracks.flatMap(\.clips).isEmpty, "the disk has no clip")
+        #expect(Self.hasCAF(package) && flushes.calls == 0, "flushes: \(flushes.calls)")
+        studio.environment.saveSession = save
+        await studio.settle()
+    }
+
+    /// A prune with no edit during its save has the saved revision, so the job removes the CAF of
+    /// the clip that stays.
+    @Test func aPruneWithNoEditLetsTheSweepRemoveTheCAF() async throws {
+        let (package, _) = try await Self.oldTake()
+        let (studio, hold, _) = try await Self.held(package, at: .turn)
+        defer { hold.open() }
+        let scan = try await Self.strayFile(in: package, of: studio)
+
+        let report = try await studio.removeUnusedFiles(scan)
+        for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) }
+        try #require(report.moved.count == 1 && Self.hasCAF(package), "the prune ends before the turn")
+        hold.open()
+        await studio.rawSweep
+
+        #expect(!Self.hasCAF(package), "the sweep removes the CAF after the prune")
+        await studio.settle()
+    }
+
+    /// Puts a WAV that no pool file names in `package`, and gives the scan that lists only it.
+    static func strayFile(in package: TakePackage, of studio: Studio) async throws -> UnusedFiles {
+        let stray = "stray-\(UUID().uuidString).wav"
+        try Data(count: 8).write(to: package.url.appending(path: "Clips/\(stray)"))
+        let scan = try await studio.unusedFiles()
+        try #require(scan.items.map(\.path) == [stray], "the prune lists only the stray file")
+        return scan
     }
 
     /// C19 (6): an Undo of a clip delete during the save of that delete, and the save of the Undo

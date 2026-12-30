@@ -42,7 +42,7 @@ extension Studio {
             }
             // A take or a template save can start during the scan (AGENTS.md, Actors).
             guard isIdle, !savesTemplate else { return .failure(.busy) }
-            let before = session
+            let (before, revision) = (session, sessionRevision)
             // The pool change comes after the save, so a failed save leaves memory as the disk.
             let apply = { @MainActor (files: UnusedFiles, saved: Session) throws(SessionError) in
                 try self.removePoolEntries(files, saved: (before, saved))
@@ -54,7 +54,9 @@ extension Studio {
             if let written = done.written { (url, backups, saveError) = (written.package, written.backups, nil) }
             switch done.result {
             case .success(let report):
-                if done.written != nil { savedRevision = sessionRevision }
+                // The pool change adds one. An edit during the save adds more, and its own save tells
+                // when the disk has it.
+                if done.written != nil, sessionRevision == revision + 1 { savedRevision = sessionRevision }
                 poolChanged(from: before.files)
                 // A segment whose CAF or, with its CAF gone, whose sidecar went is no take audio, so it
                 // is not unplaced.

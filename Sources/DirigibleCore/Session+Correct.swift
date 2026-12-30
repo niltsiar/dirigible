@@ -53,6 +53,9 @@ extension Session {
         }
         guard let place = Self.place(in: old, of: text.parts) else { return units }
         let touched = units[old[place.old.lowerBound].unit...old[place.old.upperBound - 1].unit]
+        // Two clips of the same audio show one word, and it has one text.
+        let kept = Set((units[..<touched.startIndex] + units[touched.endIndex...]).map(\.occurrence.word.number))
+        guard kept.isDisjoint(with: touched.map(\.occurrence.word.number)) else { throw .correctionCrossesBorder }
         let typed = CorrectedText.words(place.typed)
         var shown = Set(units.map(\.occurrence))
 
@@ -76,7 +79,6 @@ extension Session {
         var texts: [Int: String] = [:]
         for unit in touched.indices {
             let (number, text) = (units[unit].occurrence.word.number, parts[unit].joined(separator: " "))
-            // Two clips of the same audio show one word, and it has one text.
             guard texts[number] == nil || texts[number] == text else { throw .correctionCrossesBorder }
             texts[number] = text
         }
@@ -155,7 +157,7 @@ extension Session {
     /// of the new words in the clip of the old ones. In each file, the new words share the time of the old ones there,
     /// by the length of their texts. Only the part counts that is in the window of each clip that shows an old word, so
     /// each of these clips shows each new word. A text of an old word keeps its number. Each other text gets a new
-    /// number, so an old occurrence names no other word, but an undo gives the numbers of its correction free. New
+    /// number, so an old occurrence names no other word, but an undo or a removal gives the largest numbers free. New
     /// numbers follow each other only for words that are next to each other: `cutWords` joins such words.
     private mutating func share(_ units: ArraySlice<SpokenWord>, among texts: [String])
         throws(SessionError) -> [WordOccurrence]

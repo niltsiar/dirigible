@@ -98,6 +98,21 @@ struct TranscriptCorrectRefusalTests {
         #expect(try refusal(session, words, to: "") == nil)
     }
 
+    /// The clips "A" and "C" play the same audio, so word 1 shows two times.
+    @Test(arguments: ["two one", "one two", "one", "a b one"])
+    func aWordOfTwoClipsHasOneText(typed: String) throws {
+        var session = try transcriptSession()
+        for (id, start) in [("A", 0), ("C", 30_000)] as [(ClipID, Frames)] {
+            try session.place(Clip(id: id, file: "h", start: start, offset: 0, length: 30_000), on: "host")
+        }
+        session.addWords([(1, 10_000..<20_000, "one")], file: "h")
+        let both = session.occurrences([1])
+        try #require(both.count == 2)
+        #expect(try refusal(session, both, to: typed) == .correctionCrossesBorder)
+        #expect(try refusal(session, both, to: "two two") == nil)
+        #expect(try refusal(session, both, to: "") == nil)
+    }
+
     @Test func anotherCountStaysInOneCue() throws {
         var session = try transcriptSession()
         try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 60_000), on: "host")

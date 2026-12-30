@@ -334,27 +334,20 @@ struct TranscribeSheet: View {
                 }
             }
             .formStyle(.columns)
-            if draft.offersReplace {
-                Toggle(
-                    L10n.sheetTranscribeReplaceExisting.key,
-                    isOn: Binding(
-                        get: { model.transcribe.draft?.replace ?? draft.replace },
-                        set: { model.transcribe.draft?.replace = $0 })
-                ).toggleStyle(.checkbox)
-            }
-            if let replace = draft.replaceNote { note(replace) }
-            if draft.needsReplace { note(L10n.sheetTranscribeNoteNone.text) }
-            ForEach(draft.trackNotes(), id: \.self) { note($0, limit: 2) }
-            VStack(alignment: .leading, spacing: 6) {
-                if let check = draft.check {
-                    checkLine(check)
-                } else {
-                    ForEach(draft.modelNotes, id: \.self) { note($0, limit: Self.noteLineLimit) }
+            TranscribeNotes(
+                draft: draft,
+                replace: Binding(
+                    get: { model.transcribe.draft?.replace ?? draft.replace },
+                    set: { model.transcribe.draft?.replace = $0 })
+            ) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let check = draft.check {
+                        checkLine(check)
+                    } else {
+                        ForEach(draft.modelNotes, id: \.self) { Self.note($0, limit: Self.noteLineLimit) }
+                    }
                 }
             }
-            .frame(
-                maxWidth: .infinity, minHeight: Self.lineRegionHeight, maxHeight: Self.lineRegionHeight,
-                alignment: .topLeading)
             HStack {
                 Spacer()
                 Button(L10n.alertCancel.key) { model.cancelTranscribeSheet() }.keyboardShortcut(.cancelAction)
@@ -370,7 +363,7 @@ struct TranscribeSheet: View {
     /// warning symbol in the label color. The text is selectable.
     @ViewBuilder private func checkLine(_ line: ModelCheckLine) -> some View {
         switch line {
-        case .running, .passed: note(line.text, limit: Self.noteLineLimit)
+        case .running, .passed: Self.note(line.text, limit: Self.noteLineLimit)
         case .refused:
             Label {
                 Text(verbatim: line.text).textSelection(.enabled).lineLimit(Self.noteLineLimit)
@@ -382,7 +375,7 @@ struct TranscribeSheet: View {
         }
     }
 
-    private func note(_ text: String, limit: Int? = nil) -> some View {
+    static func note(_ text: String, limit: Int? = nil) -> some View {
         Text(verbatim: text).foregroundStyle(.secondary).lineLimit(limit).fixedSize(horizontal: false, vertical: true)
     }
 }

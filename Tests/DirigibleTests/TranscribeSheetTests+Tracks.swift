@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -78,5 +79,21 @@ extension TranscribeSheetTests {
         #expect(draft.request?.tracks.map(\.id) == ["t1"] && draft.request?.replace == ["t1"])
         #expect(draft.buttonTitle == .sheetTranscribeReplace && draft.replaceNote != nil && !draft.offersReplace)
         #expect(try Self.notes(draft).isEmpty)
+    }
+
+    /// A sheet is centered in its window, so a new height moves the pop-ups under the pointer.
+    @Test(arguments: [["t2"], ["t1", "t2", "t3"]] as [[TrackID]])
+    @MainActor func anotherTrackKeepsTheHeightOfTheSheet(words: [TrackID]) throws {
+        let start = try Self.allTracks(["Host", "Guest", "Music"], words: words, muted: words.count == 1 ? ["t3"] : [])
+        let targets: [TranscribeDraft.Target] = [.all, .one("t1"), .one("t2")]
+        let heights = targets.flatMap { target in
+            [false, true].map { replace in
+                var draft = start
+                (draft.target, draft.replace) = (target, replace)
+                let notes = TranscribeNotes(draft: draft, replace: .constant(replace)) { Text(verbatim: "model") }
+                return NSHostingView(rootView: notes.frame(width: 400)).fittingSize.height
+            }
+        }
+        #expect(heights[0] > TranscribeSheet.lineRegionHeight && Set(heights).count == 1, "\(heights)")
     }
 }

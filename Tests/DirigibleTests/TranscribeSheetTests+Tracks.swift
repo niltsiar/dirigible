@@ -72,8 +72,9 @@ extension TranscribeSheetTests {
     }
 
     /// A track that the user picks runs with Replace on, also when it is muted, and shows no checkbox.
-    @Test func aPickedTrackWithWordsKeepsTheReplaceButton() throws {
-        let draft = try Self.allTracks(["Host", "Guest"], selected: "t1", words: ["t1"], muted: ["t1"])
+    @Test(arguments: [[], ["t1"]] as [[TrackID]])
+    func aPickedTrackWithWordsKeepsTheReplaceButton(muted: [TrackID]) throws {
+        let draft = try Self.allTracks(["Host", "Guest"], selected: "t1", words: ["t1"], muted: muted)
         #expect(draft.request?.tracks.map(\.id) == ["t1"] && draft.request?.replace == ["t1"])
         #expect(draft.buttonTitle == .sheetTranscribeReplace && draft.replaceNote != nil && !draft.offersReplace)
         #expect(try Self.notes(draft).isEmpty)

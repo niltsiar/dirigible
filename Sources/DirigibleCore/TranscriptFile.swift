@@ -106,6 +106,13 @@ public struct TranscriptFile: Hashable, Sendable {
         guard let segments = try? JSONDecoder().decode(Podcast.self, from: data).segments else { throw .unreadable }
         let starts = Set(segments.compactMap(\.startTime)).sorted()
         let nextStart = Dictionary(uniqueKeysWithValues: zip(starts, starts.dropFirst()))
+        let isPhrase = segments.compactMap(\.body).filter { !$0.allSatisfy(\.isWhitespace) }.map(\.isPhrase)
+        let cues = SpeakerSubtitles.areCues(isPhrase)
+        /// A word with no end stops at the next start, but it takes no long pause: a cut of the word removes its range.
+        func end(after start: Double) -> Double {
+            let next = nextStart[start] ?? start
+            return cues ? next : min(next, start + 1.5)
+        }
         var runs: [(speaker: String?, words: [Whisper.Word])] = []
         // Some files have each space as a segment of its own.
         var space = ""
@@ -115,17 +122,19 @@ public struct TranscriptFile: Hashable, Sendable {
                 space += body
                 continue
             }
-            let end = segment.endTime ?? segment.startTime.map { nextStart[$0] ?? $0 }
-            let word = Whisper.Word(word: space + body, start: segment.startTime, end: end)
+            let word = Whisper.Word(
+                word: space + body, start: segment.startTime, end: segment.endTime ?? segment.startTime.map(end(after:))
+            )
             space = ""
-            if let last = runs.last, last.speaker == segment.speaker {
+            // Some files name the speaker only at a change.
+            let speaker = segment.speaker ?? runs.last?.speaker
+            if let last = runs.last, last.speaker == speaker {
                 runs[runs.count - 1].words.append(word)
             } else {
-                runs.append((segment.speaker, [word]))
+                runs.append((speaker, [word]))
             }
         }
         let words = runs.flatMap(\.words)
-        let cues = SpeakerSubtitles.areCues(words.map(\.word.isPhrase))
         let spaced = !cues && areSpaced(words)
         // No word joins over a change of speaker, also with no space segment there.
         let units = runs.flatMap { Self.units($0.words, spaced: spaced) }

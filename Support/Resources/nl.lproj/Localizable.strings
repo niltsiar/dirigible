@@ -847,6 +847,16 @@
 "transcript.find.count" = "%lld resultaten";
 "transcript.find.count.one" = "1 resultaat";
 "transcript.find.none" = "Geen resultaten";
+"transcript.correct.action" = "Corrigeer woorden";
+"transcript.correct.label" = "Correctie";
+"transcript.correct.help" = "Return past de correctie toe. De tijden blijven gelijk.";
+"transcript.correct.removes" = "Return verwijdert de woorden. De audio blijft.";
+"transcript.correct.removed" = "Woorden verwijderd";
+"error.correct.changed" = "Deze woorden zijn gewijzigd. Sluit en selecteer ze opnieuw.";
+"error.correct.border" = "Deze woorden lopen over een knip of ondertitel. Corrigeer elke kant apart.";
+"error.correct.room" = "De nieuwe woorden passen daar niet. Typ evenveel woorden als je hebt geselecteerd.";
+"error.correct.text" = "Sommige tekens kunnen niet worden bewaard. Verwijder ze en probeer het opnieuw.";
+"error.correct.busy" = "De sessie is bezig. Druk opnieuw op Return als die klaar is.";
 "panel.transcript.track" = "Spoor:";
 "alert.transcript.badfile" = "%@ is geen Whisper-JSON-, WebVTT- of SRT-bestand met woorden met tijden.";
 "alert.transcript.take" = "Het transcript is niet geïmporteerd terwijl een take bezig was.";
@@ -1067,6 +1077,7 @@
 "menu.edit.find.transcript" = "Zoek in transcript…";
 "menu.edit.find.next" = "Zoek volgende";
 "menu.edit.find.previous" = "Zoek vorige";
+"menu.edit.correct.words" = "Corrigeer woorden…";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Sleepmodus";
@@ -1218,6 +1229,8 @@
 "import.session.left.out.other" = "%lld markeringen na het einde van de sessie zijn weggelaten.";
 "undo.import.session" = "Herstel sessie-import";
 "redo.import.session" = "Sessie-import opnieuw";
+"undo.correct.words" = "Herstel woordcorrectie";
+"redo.correct.words" = "Woordcorrectie opnieuw";
 "error.import.session.same" = "Je kunt een sessie niet in zichzelf importeren. Kies een andere sessie.";
 "error.import.session.source" = "De sessie '%1$@' is niet geïmporteerd.";
 "error.import.session.target.rate" = "De samplefrequentie van deze sessie, %lld Hz, ligt niet tussen 8000 en 384000 Hz. Importeer in een andere sessie.";

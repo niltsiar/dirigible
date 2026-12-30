@@ -4,7 +4,7 @@ import DirigibleTimeline
 
 /// VoiceOver in the pane (run transcript-1, landing 2, criterion P7): the Headings rotor jumps from
 /// paragraph header to paragraph header, and the action Go to Word seeks to the word at the
-/// insertion point. A play tick posts no accessibility notification.
+/// insertion point. Correct Words opens the correction of the words. A play tick posts no accessibility notification.
 extension TranscriptTextView: @MainActor NSAccessibilityCustomRotorItemSearchDelegate {
     override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
         [NSAccessibilityCustomRotor(rotorType: .heading, itemSearchDelegate: self)]
@@ -29,7 +29,15 @@ extension TranscriptTextView: @MainActor NSAccessibilityCustomRotorItemSearchDel
     }
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        [NSAccessibilityCustomAction(name: L10n.transcriptGoToWord.text) { [weak self] in self?.goToWord() ?? false }]
+        [
+            NSAccessibilityCustomAction(name: L10n.transcriptGoToWord.text) { [weak self] in self?.goToWord() ?? false
+            },
+            NSAccessibilityCustomAction(name: L10n.transcriptCorrectAction.text) { [weak self] in
+                guard let model = self?.model, model.canCorrectWords else { return false }
+                model.correctWords()
+                return true
+            },
+        ]
     }
 
     /// Puts the playhead at the start of the word at the insertion point (also at its end), or of

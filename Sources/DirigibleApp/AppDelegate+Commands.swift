@@ -97,8 +97,10 @@ extension AppDelegate {
             if let keyWindow { _ = (keyWindow.firstResponder ?? keyWindow).tryToPerform(selector, with: nil) }
             return
         }
-        // Return in a header of the Transcript pane seeks. A click on the menu item is no key press.
-        if command == .renameTrack, event?.type == .keyDown, key?.transcriptFollow.pane?.returnInHeader() == true {
+        // Return in the Transcript pane seeks in a header and corrects words. A click on the menu item is no key press.
+        if command == .renameTrack, let event, event.type == .keyDown, let pane = key?.transcriptFollow.pane,
+            pane.returnInHeader() || pane.returnOnWords(repeats: event.isARepeat)
+        {
             return
         }
         key?.run(command)

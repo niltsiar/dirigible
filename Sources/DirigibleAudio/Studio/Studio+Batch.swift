@@ -10,10 +10,11 @@ extension Studio {
     /// The edit core with a `SessionError` body. A caller declares a ripple with `ripple`: under a
     /// pending or split take, it throws `.rippleBlocked` (decision 0037), after the busy check.
     public func edit<Result>(
-        ripple: Bool, agent: AgentName? = nil, _ body: (inout Session) throws(SessionError) -> Result
+        ripple: Bool, agent: AgentName? = nil, name: History.Name? = nil,
+        _ body: (inout Session) throws(SessionError) -> Result
     ) throws(StudioError) -> Result {
         try edit(
-            agent: agent, refused: { $0 },
+            agent: agent, name: name, refused: { $0 },
             { s throws(StudioError) in
                 if ripple, !canRipple(s) { throw .rippleBlocked }
                 do throws(SessionError) { return try body(&s) } catch { throw .session(error) }

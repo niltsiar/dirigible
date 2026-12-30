@@ -23,7 +23,7 @@
 - Amended: 2026-12-06, run `2026-12-06-ui-polish-release-8`. A Grid item (`view.grid`, `squareshape.split.3x3`, priority low, a push-on button) is in the Customize Toolbar palette only, not in the default set. The item and View > Grid (Shift-G) both call `AppDelegate.toggleGrid`, the one writer of the grid preference. The item is enabled in each state, also during a take, as Snap, and it is on while the preference is on. `SessionWindow.run` has one case for each `WindowCommand` and no `default`, so a command with no case fails the build.
 - Amends: 0014 (the window shell and the keys), 0015 (the Monitor Inputs toggle), 0016 (the transport bar), 0017 (the track headers), 0022 (the surface capacity, if the header drag needs it).
 - Amended: 2026-12-27, run `2026-12-27-first-episode`. The take banner names replaced audio, VoiceOver hears track faults and the take result (**Take banner and speech**), and the empty session has a line for a call (**Window size**).
-- Amended: 2026-12-30, run `2026-12-30-correct-words`. The Transcript tab has a find field over its text. See **Transcript pane**.
+- Amended: 2026-12-30, run `2026-12-30-correct-words`. The Transcript tab has a find field over its text, and Return corrects words. See **Transcript pane**.
 
 ## Context
 
@@ -73,6 +73,15 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 - **Follow Playhead waits** while the find field has the focus, so a play does not scroll away from a match.
 - **Command-F goes by the focus.** `UndoRoutingWindow` takes it with the focus in the text or in the find field. Elsewhere it is Edit > Fade, so Edit > Find in Transcript shows no key.
 - **The find field has its own field editor**, because Shift-Return and Return give the same text command.
+
+**Transcript pane: correct (amended 2026-12-30).** The pane takes no typing in its text, because it replaces the whole text after each edit, also after an edit of an agent. Return on words, Edit > Correct Words, the menu of the text, and the VoiceOver action open a popover at the words. `TranscriptCorrection` holds the words and the typed text, the window owns it, and the popover only shows it.
+
+- **One edit.** Return calls `Session.correctWords` (0055) in one `Studio.edit` with the name `correctWords`, so the menu says Undo Correct Words. It reads the words again first: when another edit changed them, it changes nothing.
+- **Return in the text never renames a track** while words are selected, also when the command is off. It beeps then. On no word, it is Rename Track. In a header, it seeks (0016).
+- **A refusal keeps the typed text** and shows its line under the field.
+- **`commitDrafts()` does not apply the correction.** Jobs of agents call it, and they must not apply a half-typed text. `saveCorrection()` does: at a take start, at a window close, at Quit, when the tab or the inspector closes, and at a click outside. It applies a changed text. An empty, an unchanged, or a refused text goes, but a click outside keeps a refused text open.
+- **A busy session keeps a changed text** until the next call of `saveCorrection()`. When the pane goes and comes back in that time, the popover shows again.
+- **Follow Playhead waits** while the correction is open. After it, the new words are selected, and the playhead does not move.
 
 **Budgets.** A play tick (run 1a) and a header drag event (run 1b) each take 16 ms p95 or less at 2880 x 1200 px, optimized, one event per 60 Hz frame (`make bench FILTER=HeaderDragBenchmark`, `FILTER=PlayTickBenchmark`). No earlier bench case gets worse than main by more than 10 % or 1 ms (0022).
 

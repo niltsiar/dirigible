@@ -63,7 +63,7 @@ import SwiftUI
     /// View > Show Loudness Meter (decision 0033): the app preference at open.
     var showsLoudness = true
     /// View > Show Inspector (run 11b-2): the app preference at open.
-    var showsInspector = false
+    var showsInspector = false { didSet { if !showsInspector { saveCorrection() } } }
     /// The inspector width (decision 0023): the app preference at open, then the handle.
     var inspectorWidth = InspectorWidth.standard
     /// The width of the track headers (decision 0023): read from the preferences once, in `init`.
@@ -77,10 +77,12 @@ import SwiftUI
     /// The inspector field with the focus, from the pane.
     @ObservationIgnored var inspectorFocus: InspectorField?
     /// The tab of the inspector. Not saved.
-    var inspectorTab = InspectorTab.clip
+    var inspectorTab = InspectorTab.clip { didSet { if inspectorTab != .transcript { saveCorrection() } } }
     /// The state of the Transcript pane (decision 0023).
     let transcriptFollow = TranscriptFollow()
     let transcriptFind = TranscriptFind()
+    /// The open correction of the Transcript tab, with its typed text.
+    @ObservationIgnored var transcriptCorrection: TranscriptCorrection?
     /// The typed text of the episode field that no commit has saved yet.
     var episodeDraft: EpisodeDraft?
     /// The episode field with the focus, from the pane.

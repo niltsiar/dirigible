@@ -10,6 +10,7 @@ extension SessionWindow {
         closeConsent()
         if holdsRefusedEpisode() || holdsRefusedMarker() { return }
         commitDrafts()
+        saveCorrection()
         (ownAlert, exportAlert) = (nil, nil)
         unusedFiles = nil
         denoiseDraft = nil
@@ -90,6 +91,7 @@ extension SessionWindow {
         closeConsent()
         await opening?.value
         commitDrafts()
+        saveCorrection()
         monitoring = false
         listened = []
         await studio?.settle()

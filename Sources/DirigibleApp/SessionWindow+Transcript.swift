@@ -16,6 +16,8 @@ import Observation
     @ObservationIgnored var scrollOrigin: Double?
     /// The pane that shows, held weakly so a removed pane and its text are freed (P4).
     @ObservationIgnored weak var pane: TranscriptTextView?
+    /// True while the text of the pane has words for Correct Words.
+    var canCorrect = false
 }
 
 extension SessionWindow {

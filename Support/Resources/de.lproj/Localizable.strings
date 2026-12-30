@@ -847,6 +847,16 @@
 "transcript.find.count" = "%lld Treffer";
 "transcript.find.count.one" = "1 Treffer";
 "transcript.find.none" = "Keine Treffer";
+"transcript.correct.action" = "Wörter korrigieren";
+"transcript.correct.label" = "Korrektur";
+"transcript.correct.help" = "Mit Return anwenden. Die Zeiten bleiben gleich.";
+"transcript.correct.removes" = "Mit Return die Wörter entfernen. Das Audio bleibt.";
+"transcript.correct.removed" = "Wörter entfernt";
+"error.correct.changed" = "Diese Wörter wurden geändert. Schließe das Fenster und wähle sie erneut aus.";
+"error.correct.border" = "Diese Wörter gehen über einen Schnitt oder Untertitel. Korrigiere jede Seite einzeln.";
+"error.correct.room" = "Die neuen Wörter passen nicht hinein. Gib so viele Wörter ein, wie du ausgewählt hast.";
+"error.correct.text" = "Einige Zeichen können nicht gesichert werden. Lösche sie und versuche es erneut.";
+"error.correct.busy" = "Die Session ist beschäftigt. Drücke Return erneut, wenn sie bereit ist.";
 "panel.transcript.track" = "Spur:";
 "alert.transcript.badfile" = "%@ ist keine Whisper-JSON-, WebVTT- oder SRT-Datei mit zeitlich festgelegten Wörtern.";
 "alert.transcript.take" = "Das Transkript wurde nicht importiert, während ein Take lief.";
@@ -1067,6 +1077,7 @@
 "menu.edit.find.transcript" = "Im Transkript suchen …";
 "menu.edit.find.next" = "Weitersuchen";
 "menu.edit.find.previous" = "Rückwärts suchen";
+"menu.edit.correct.words" = "Wörter korrigieren …";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Ziehmodus";
@@ -1218,6 +1229,8 @@
 "import.session.left.out.other" = "%lld Marker nach dem Ende der Session wurden ausgelassen.";
 "undo.import.session" = "Session-Import widerrufen";
 "redo.import.session" = "Session-Import wiederholen";
+"undo.correct.words" = "Wortkorrektur widerrufen";
+"redo.correct.words" = "Wortkorrektur wiederholen";
 "error.import.session.same" = "Du kannst eine Session nicht in sich selbst importieren. Wähle eine andere Session.";
 "error.import.session.source" = "Die Session \U201E%1$@\U201C wurde nicht importiert.";
 "error.import.session.target.rate" = "Die Abtastrate dieser Session, %lld Hz, liegt nicht zwischen 8000 und 384000 Hz. Importiere in eine andere Session.";

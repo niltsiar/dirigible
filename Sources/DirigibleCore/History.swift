@@ -11,6 +11,8 @@ public struct History: Hashable, Sendable {
     public enum Name: Hashable, Sendable {
         /// File > Import Session (decision 0075).
         case importSession
+        /// Edit > Correct Words of the window (decision 0023).
+        case correctWords
     }
 
     /// The session on the other side of one recorded change, the agent that made the change

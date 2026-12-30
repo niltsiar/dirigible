@@ -13,7 +13,7 @@ extension TranscriptTextView {
 
     /// The unit that has a line fragment at `point`. The point past the end of a line gives the
     /// character before it, so the line fragment decides.
-    private func unit(at point: NSPoint) -> TranscriptText.Unit? {
+    func unit(at point: NSPoint) -> TranscriptText.Unit? {
         guard let text = currentText else { return nil }
         let index = characterIndexForInsertion(at: point) - noticeLength
         return [index, index - 1].lazy.compactMap { text.unit(atTextLocation: $0) }
@@ -24,10 +24,10 @@ extension TranscriptTextView {
     var scrollOrigin: Double { Double(enclosingScrollView?.contentView.bounds.origin.y ?? 0) }
 
     /// Scrolls the first current unit to about one third from the top (P4). The scroll is the
-    /// follow's own: it does not turn the follow off. The follow waits while the user types in the find field, so a
-    /// match stays in view.
+    /// follow's own: it does not turn the follow off. The follow waits while the user types in the find field or in a
+    /// correction, so the words stay in view.
     func scrollToCurrent() {
-        guard model?.transcriptFind.fieldHasFocus != true else { return }
+        guard let model, !model.transcriptFind.fieldHasFocus, model.transcriptCorrection == nil else { return }
         scrollToMarked()
     }
 

@@ -136,6 +136,9 @@ struct DirigibleApp: App {
                         .keyboardShortcut(MenuKeys.findNext).disabled(app.key?.canStepFind != true)
                     Button(L10n.menuEditFindPrevious.key) { app.key?.stepFind(.previous) }
                         .keyboardShortcut(MenuKeys.findPrevious).disabled(app.key?.canStepFind != true)
+                    // Return in the text does the same. It is the key of Rename Track, so the item shows none.
+                    Button(L10n.menuEditCorrectWords.key) { app.key?.correctWords() }
+                        .disabled(app.key?.canCorrectWords != true)
                 }
                 // Every marker key is one that a text field uses: never disabled (probe K1).
                 CommandMenu(L10n.menuMarkers.key) {

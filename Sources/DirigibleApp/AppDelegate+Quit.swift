@@ -86,7 +86,10 @@ extension AppDelegate {
     /// Saves the typed texts of `open`, and gives a studio whose package write has not ended. A window takes
     /// input after its settle, and nothing else waits for that save.
     private func lateWrite(of open: [SessionWindow]) -> Studio? {
-        for window in open { window.commitDrafts() }
+        for window in open {
+            window.commitDrafts()
+            window.saveCorrection()
+        }
         return open.lazy.compactMap(\.studio).first(where: \.isWriting)
     }
 

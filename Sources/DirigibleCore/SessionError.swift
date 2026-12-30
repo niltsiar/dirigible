@@ -75,7 +75,8 @@ public enum SessionError: Error, Hashable, Sendable {
     /// A correction names no word, more than `Session.correctionLimit` words, words of two tracks or of two
     /// transcripts, or words with another word between them (decision 0055). It changes nothing.
     case wordsNotTogether
-    /// A correction gives one word two texts under two clips of the same audio (decision 0055). It changes nothing.
+    /// A correction changes the count of words across two clips, across two cues, or in a file that has only some of
+    /// the words. Or it gives one word two texts under two clips of the same audio (decision 0055). It changes nothing.
     case correctionCrossesBorder
     /// A correction changes the count of words, and a new word gets no frame or no number (decision 0055). It
     /// changes nothing.

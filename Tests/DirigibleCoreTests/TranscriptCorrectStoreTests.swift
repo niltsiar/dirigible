@@ -64,4 +64,18 @@ struct TranscriptCorrectStoreTests {
         #expect(history.canUndo)
         #expect(try files().count == 2)
     }
+
+    /// C7. The words of each file of a split stereo clip share the time in the frames of that file.
+    @Test func theShareFollowsEachFile() throws {
+        var session = try splitStereoSession()
+        try session.correct([1, 2], on: session.tracks[3].id, to: "overthere")
+        try session.write(to: package)
+
+        for session in [session, try Session(contentsOf: package)] {
+            #expect(session.anchorRows("s") == ["3 600000 620000 overthere"])
+            #expect(session.anchorRows("s L") == ["3 480000 500000 overthere"])
+            #expect(session.anchorRows("s R") == ["3 480000 500000 overthere"])
+            #expect(session.words().map(\.text) == ["overthere", "overthere"])
+        }
+    }
 }

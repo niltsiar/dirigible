@@ -88,4 +88,48 @@ struct TranscriptCorrectRefusalTests {
         #expect(try refusal(session, session.occurrences([1]), to: "a b") == .correctionCrossesBorder)
         #expect(try refusal(session, session.occurrences([1]), to: "a a") == nil)
     }
+
+    /// Words 1 and 2 are under two clips. A removal and an equal count move no time.
+    @Test func anotherCountStaysInOneClip() throws {
+        let session = try session()
+        let words = session.occurrences([1, 2])
+        #expect(try refusal(session, words, to: "a") == .correctionCrossesBorder)
+        #expect(try refusal(session, words, to: "a b") == nil)
+        #expect(try refusal(session, words, to: "") == nil)
+    }
+
+    @Test func anotherCountStaysInOneCue() throws {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 60_000), on: "host")
+        session.addWords([(1, 0..<30_000, "Hello to you"), (2, 30_000..<60_000, "and to me")], file: "h")
+        let cues = session.occurrences([1, 2])
+        #expect(try refusal(session, cues, to: "Hello to youand to me") == .correctionCrossesBorder)
+        #expect(try refusal(session, cues, to: "Hello to him or to me") == nil)
+        #expect(try refusal(session, cues, to: "Hello to to me") == nil)
+    }
+
+    /// File "g" has word 2 of the host too, as at the edge of a clip that a split copied.
+    @Test func anotherCountNeedsAllWordsInEachFile() throws {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 60_000), on: "host")
+        session.addWords([(1, 0..<20_000, "pod"), (2, 20_000..<40_000, "cast")], file: "h")
+        session.addWords([(2, 0..<20_000, "cast")], file: "g")
+        let words = session.occurrences([1, 2])
+        #expect(try refusal(session, words, to: "podcast") == .correctionCrossesBorder)
+        #expect(try refusal(session, words, to: "pots cast") == nil)
+        #expect(try refusal(session, session.occurrences([1]), to: "a pod") == nil)
+    }
+
+    /// A word of `length` frames with the number `number` gets `count` new words. Each one needs a number too.
+    @Test(arguments: [
+        (2, 1, 2, true), (2, 1, 3, false), (9_000, 1, 500, true), (9_000, 1, 501, false), (9_000, Int.max - 2, 2, true),
+        (9_000, Int.max - 1, 2, false),
+    ])
+    func eachNewWordNeedsAFrame(length: Int, number: Int, count: Int, fits: Bool) throws {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 60_000), on: "host")
+        session.addWords([(number, 0..<Frames(length), "one")], file: "h")
+        let text = Array(repeating: "a", count: count).joined(separator: " ")
+        #expect(try refusal(session, session.occurrences([number]), to: text) == (fits ? nil : .noRoomForWords))
+    }
 }

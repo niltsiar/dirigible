@@ -88,7 +88,8 @@ import os
             defer { server.stop() }
 
             let outcome = await send(
-                folder.socket, "transcribe", ["package": package.path, "track": "t1", "language": "es"])
+                folder.socket, "transcribe",
+                ["package": package.path, "track": "t1", "language": "es", "model": "base"])
 
             let text = "1\nImported 1 word.\n\(LiveSaveTests.note(package))"
             #expect(outcome == .reply(.result(text: text, isError: false)), "\(outcome)")

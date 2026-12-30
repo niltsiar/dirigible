@@ -28,6 +28,9 @@ import os
             }
         }
 
+        /// The words of t1 in the part of f1 that t2 also plays (`threeTracks`).
+        static let sharedWords = ["tres"]
+
         /// t1 plays 0 s to 2 s of the recording f1, t2 plays 1 s to 3 s of it, and t3 has a file of its own.
         nonisolated static func threeTracks(_ package: URL) throws {
             var session = try Session(contentsOf: package)
@@ -68,7 +71,7 @@ import os
             await jobEnds(model)
             try await stopTake(window, 1)
             try #require(showsStop(window))
-            #expect(!spoken(studio, "t1").isEmpty && spoken(studio, "t2").isEmpty)
+            #expect(spoken(studio, "t1") == ["uno", "dos", "tres"] && spoken(studio, "t2") == Self.sharedWords)
 
             model.transcribeAgain()
             #expect(model.transcribe.job?.request.tracks.map(\.id) == ["t2", "t3"])
@@ -146,7 +149,7 @@ import os
             hold.open()
 
             #expect(try await job.value.end == .transcriptionCancelled)
-            #expect(model.transcribeRow() == nil && spoken(studio, "t2").isEmpty)
+            #expect(model.transcribeRow() == nil && spoken(studio, "t2") == (tracks.count == 1 ? [] : Self.sharedWords))
             await model.close()
         }
 
@@ -309,7 +312,7 @@ import os
 
             #expect(model.alert == (bad ? .error(.transcription(Self.badFile)) : nil))
             #expect(heard.texts.contains(L10n.transcribeCanceledTracks.text))
-            #expect(spoken(studio, "t1").isEmpty == bad && spoken(studio, "t2").isEmpty)
+            #expect(spoken(studio, "t1").isEmpty == bad && spoken(studio, "t2") == (bad ? [] : Self.sharedWords))
             await model.close()
         }
     }

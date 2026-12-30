@@ -12,7 +12,7 @@ enum ClipArchiveStep: CaseIterable, Hashable, Sendable {
     case flushed
     /// A full decode of the temporary file gives the samples of the source.
     case verified
-    /// The temporary file has the target name, and `Clips/` is on the disk.
+    /// The temporary file has the target name. The name can be in the cache only.
     case renamed
     /// The source is gone, and `Clips/` is on the disk.
     case removed
@@ -36,15 +36,16 @@ public enum ClipArchiveFault: Error, Hashable, Sendable {
 
 /// WAV to FLAC: encodes to `.<name>.archive-<UUID>.tmp` with the Apple encoder, flushes it, decodes
 /// it in full and compares the frames and the MD5 of the samples with the WAV and with STREAMINFO,
-/// renames it to "<stem>.flac", flushes `Clips/`, checks the length and the byte size of the FLAC on
-/// disk, unlinks the WAV, and flushes `Clips/`. With a FLAC already there (a crash after the rename),
-/// it checks that FLAC and unlinks the WAV; a FLAC of other audio gives `.nameTaken`. Reads `isCancelled` before
-/// each block: a stop removes the temporary file, keeps the WAV, and returns false. `after` is the
-/// crash seam of tests: false stops after that step with no cleanup. Call it off the main actor,
-/// under the package lock.
+/// renames it to "<stem>.flac", checks the length and the byte size of the FLAC on disk, flushes
+/// `Clips/`, unlinks the WAV, and flushes `Clips/`. With a FLAC already there (a crash after the
+/// rename), it checks that FLAC, then does the same from the flush on; a FLAC of other audio gives
+/// `.nameTaken`. Reads `isCancelled` before each block: a stop removes the temporary file, keeps the
+/// WAV, and returns false. `after` is the crash seam of tests: false stops after that step with no
+/// cleanup. `flush` gives the errno of a flush of `Clips/`. Call it off the main actor, under the
+/// package lock.
 func archiveClip(
     _ file: AudioFile, in package: URL, rate: Int, isCancelled: () -> Bool = { false },
-    after: (ClipArchiveStep, URL) -> Bool = { _, _ in true }
+    after: (ClipArchiveStep, URL) -> Bool = { _, _ in true }, flush: (String) -> Int32? = { fullFlush(path: $0) }
 ) throws(ClipArchiveFault) -> Bool {
     guard let flacPath = archivedPath(of: file.path) else { throw .notArchivable(path: file.path) }
     let clips = package.appending(path: clipsFolderName)
@@ -63,7 +64,8 @@ func archiveClip(
             let same = try isFLAC(flac, of: source, name: flacPath, rate: rate, isCancelled: isCancelled)
         else { return false }
         guard same, source.frames >= frames else { throw .nameTaken(path: flacPath) }
-        return try remove(wav, name: file.path, keeping: flac, frames: source.frames, size: size, after: after)
+        return try remove(
+            wav, name: file.path, keeping: flac, frames: source.frames, size: size, after: after, flush: flush)
     }
 
     let temporary = flac.deletingLastPathComponent().appending(
@@ -101,18 +103,19 @@ func archiveClip(
     guard after(.verified, temporary) else { return false }
     try rename(temporary, to: flac, name: flacPath)
     guard after(.renamed, flac) else { return false }
-    return try remove(wav, name: file.path, keeping: flac, frames: source.frames, size: size, after: after)
+    return try remove(
+        wav, name: file.path, keeping: flac, frames: source.frames, size: size, after: after, flush: flush)
 }
 
 /// FLAC to WAV with `ClipWriter`, the writer of each clip WAV (the header of a Dirigible clip):
 /// decodes to `.<name>.archive-<UUID>.tmp`, flushes it, compares the frames and the MD5 of its
-/// samples with STREAMINFO, renames it to the pool path, flushes `Clips/`, checks the length and the
-/// byte size of the WAV on disk, unlinks the FLAC, and flushes `Clips/`. With a WAV already there, it checks that WAV
-/// against STREAMINFO and unlinks the FLAC; a WAV of other audio gives `.nameTaken`. Stops, the
-/// seam, and the thread rule are those of `archiveClip`.
+/// samples with STREAMINFO, renames it to the pool path, checks the length and the byte size of the
+/// WAV on disk, flushes `Clips/`, unlinks the FLAC, and flushes `Clips/`. With a WAV already there, it
+/// checks that WAV against STREAMINFO, then does the same from the flush on; a WAV of other audio
+/// gives `.nameTaken`. Stops, the seams, and the thread rule are those of `archiveClip`.
 func unarchiveClip(
     _ file: AudioFile, in package: URL, rate: Int, isCancelled: () -> Bool = { false },
-    after: (ClipArchiveStep, URL) -> Bool = { _, _ in true }
+    after: (ClipArchiveStep, URL) -> Bool = { _, _ in true }, flush: (String) -> Int32? = { fullFlush(path: $0) }
 ) throws(ClipArchiveFault) -> Bool {
     guard let flacPath = archivedPath(of: file.path) else { throw .notArchivable(path: file.path) }
     let clips = package.appending(path: clipsFolderName)
@@ -134,7 +137,8 @@ func unarchiveClip(
         guard source == (info.md5, info.frames), isArchivable(wav, rate: rate, channels: channels) else {
             throw .nameTaken(path: file.path)
         }
-        return try remove(flac, name: flacPath, keeping: wav, frames: info.frames, size: size, after: after)
+        return try remove(
+            flac, name: flacPath, keeping: wav, frames: info.frames, size: size, after: after, flush: flush)
     }
 
     let temporary = wav.deletingLastPathComponent().appending(
@@ -167,7 +171,7 @@ func unarchiveClip(
     guard after(.verified, temporary) else { return false }
     try rename(temporary, to: wav, name: file.path)
     guard after(.renamed, wav) else { return false }
-    return try remove(flac, name: flacPath, keeping: wav, frames: info.frames, size: size, after: after)
+    return try remove(flac, name: flacPath, keeping: wav, frames: info.frames, size: size, after: after, flush: flush)
 }
 
 /// The frames of each read and write block.

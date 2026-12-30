@@ -187,8 +187,10 @@ extension Session {
     /// file of the pool names, each `Artwork/.<name>.tmp` of an artwork import, and each
     /// `.debleed-<UUID>.tmp` scratch folder of a debleed render with its files (decision 0087). Call
     /// it only under the package lock: without the lock it can delete the file of a save, an import,
-    /// a finalize, or a render in progress.
-    public func removeTemporaryFiles(in package: URL) {
+    /// a finalize, or a render in progress. While `lock` is held, it also deletes a 0-byte WAV beside
+    /// its FLAC with bytes, or the reverse: on exFAT, a crash in the rename of an archive job leaves
+    /// one. A pair whose FLAC is the file of another pool entry stays.
+    public func removeTemporaryFiles(in package: URL, under lock: PackageLock? = nil) {
         func names(_ folder: URL) -> [String] {
             (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         }
@@ -198,18 +200,37 @@ extension Session {
         for name in names(package) where isDebleedScratch(name) {
             try? FileManager.default.removeItem(at: package.appending(path: name))
         }
-        let pool = Set(
-            files.values.map { $0.path.split(separator: "/").filter { $0 != "." }.joined(separator: "/").lowercased() })
+        func key(_ path: String) -> String {
+            path.split(separator: "/").filter { $0 != "." }.joined(separator: "/").lowercased()
+        }
+        let pool = Set(files.values.map { key($0.path) })
         let clips = package.appending(path: clipsFolderName)
         for name in names(clips)
         where (isTemporaryWAV(name) || isArchiveTemporary(name)) && !pool.contains(name.lowercased()) {
             unlink(clips.appending(path: name).path)
+        }
+        if lock?.isHeld == true {
+            for wav in Set(names(clips) + files.values.map(\.path)) {
+                guard let flac = archivedPath(of: wav), !pool.contains(key(flac)) else { continue }
+                let (wavPath, flacPath) = (clips.appending(path: wav).path, clips.appending(path: flac).path)
+                guard let wavSize = regularFileSize(wavPath), let flacSize = regularFileSize(flacPath),
+                    (wavSize == 0) != (flacSize == 0)
+                else { continue }
+                unlink(wavSize == 0 ? wavPath : flacPath)
+            }
         }
         let artwork = package.appending(path: artworkFolderName)
         for name in names(artwork) where name.hasPrefix(".") && name.hasSuffix(".tmp") {
             unlink(artwork.appending(path: name).path)
         }
     }
+}
+
+/// The byte size of the regular file at `path`, with no follow of a link, or nil for no such file.
+private func regularFileSize(_ path: String) -> off_t? {
+    var info = stat()
+    guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+    return info.st_size
 }
 
 /// Replaces `target` so that a crash or a power loss leaves the old file or the new file, never

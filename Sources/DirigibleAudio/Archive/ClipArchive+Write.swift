@@ -28,7 +28,7 @@ func flushNew(_ url: URL, name: String) throws(ClipArchiveFault) -> off_t {
     return info.st_size
 }
 
-/// Moves the checked temporary file to its name, never over an item, and flushes the folder.
+/// Moves the checked temporary file to its name, never over an item. `remove` flushes the folder.
 func rename(_ temporary: URL, to target: URL, name: String) throws(ClipArchiveFault) {
     do throws(ExportError) {
         try moveNew(temporary, to: target)
@@ -37,21 +37,23 @@ func rename(_ temporary: URL, to target: URL, name: String) throws(ClipArchiveFa
         if case .moveFailed(let code) = error { throw .write(file: name, errno: code) }
         throw .nameTaken(path: name)
     }
-    if let code = fullFlush(path: target.deletingLastPathComponent().path) { throw .write(file: name, errno: code) }
 }
 
-/// Unlinks the source after a check that the target on disk opens with `frames` and has `size`
-/// bytes, then flushes the folder. A cut FLAC opens with its STREAMINFO length, so only the size
-/// shows the cut.
+/// Checks that the target on disk opens with `frames` and has `size` bytes, flushes the folder,
+/// unlinks the source, and flushes the folder again. The first flush puts the name of the target on
+/// the disk, also for a target of an earlier job. A cut FLAC opens with its STREAMINFO length, so
+/// only the size shows the cut.
 func remove(
     _ source: URL, name: String, keeping target: URL, frames: Int, size: off_t,
-    after: (ClipArchiveStep, URL) -> Bool
+    after: (ClipArchiveStep, URL) -> Bool, flush: (String) -> Int32?
 ) throws(ClipArchiveFault) -> Bool {
     guard (try? AVAudioFile(forReading: target).length) == AVAudioFramePosition(frames),
         (try? byteSize(of: target, name: name)) == size
     else { throw .mismatch(path: name) }
+    let folder = source.deletingLastPathComponent().path
+    if let code = flush(folder) { throw .write(file: name, errno: code) }
     guard unlink(source.path) == 0 else { throw .write(file: name, errno: errno) }
-    if let code = fullFlush(path: source.deletingLastPathComponent().path) { throw .write(file: name, errno: code) }
+    if let code = flush(folder) { throw .write(file: name, errno: code) }
     return after(.removed, target)
 }
 

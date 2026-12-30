@@ -3,7 +3,8 @@ import Foundation
 
 /// The unarchive-first step of a CLI or MCP write job (decision 0072): `editPackageCore` and
 /// `prunePackage` call it under the package lock. It does nothing when `before` is not archived
-/// (`needsUnarchive`). Else it converts the FLAC of each pool file of `before` and of `session`,
+/// (`needsUnarchive`). Else it calls `removeTemporaryFiles`, because an empty WAV of a crash hides
+/// the FLAC of its clip. Then it converts the FLAC of each pool file of `before` and of `session`,
 /// so the FLAC of an entry that the body dropped goes too. It saves `before` with no attribute and
 /// with no backup, and sets `session.archive` to nil; the caller then saves `session` with its own
 /// backup rule, so no backup holds the archived file. `log` gets the progress lines and one line
@@ -19,6 +20,7 @@ func unarchiveForWrite(
     seams: ArchiveSeams
 ) throws(ArchiveFault) {
     guard needsUnarchive(before) else { return }
+    before.removeTemporaryFiles(in: package, under: lock)
     var saved = before
     let report = try unarchivePackage(
         &saved, also: Array(session.files.values), in: package, cache: PeakFile.folder,

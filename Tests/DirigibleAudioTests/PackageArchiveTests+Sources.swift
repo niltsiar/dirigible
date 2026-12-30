@@ -63,6 +63,30 @@ extension PackageArchiveTests {
         #expect(try fixture.contents(of: ["Clips/foo.flac", "Clips/foo.wav"]) == flac.merging(wav) { $1 })
     }
 
+    /// A prune and a command that reads samples unarchive with no `removeTemporaryFiles` before it.
+    /// The step removes the empty WAV of a crash itself.
+    @Test func theStepOfACommandRemovesTheEmptyWAV() throws {
+        let fixture = try ArchiveFixture()
+        var session = Session(sampleRate: ArchiveFixture.rate)
+        try session.addFile(try fixture.addWAV("a.wav", seed: 1))
+        let wav = fixture.url("Clips/a.wav")
+        let data = try wavData(wav)
+        _ = try fixture.save(session)
+        _ = try archivePackage(&session, in: fixture.package, save: fixture.save)
+        try Data().write(to: wav)
+        var lines: [String] = []
+
+        try PackageLock.withLock(fixture.package, locked: ArchiveFault.file) { lock throws(ArchiveFault) in
+            let before = session
+            try unarchiveForWrite(&session, before: before, in: fixture.package, under: lock) { lines.append($0) }
+        }
+
+        #expect(lines == ["unarchive: 100%"], "no FLAC is damaged")
+        #expect(try fixture.names() == ["a.wav"])
+        #expect((try? wavData(wav)) == data, "the samples of the first WAV")
+        #expect(try fixture.stored().archive == nil)
+    }
+
     /// The Apple FLAC encoder refuses a rate over the FLAC limit of 655,350 Hz ('fmt?', probe
     /// `probes/fix-codec-rate` of run 2026-11-04-flac-archive). A codec status is no POSIX I/O
     /// fault: each WAV stays as damaged, and the job goes on to the next file. Fail value: the job

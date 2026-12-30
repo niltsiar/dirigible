@@ -21,7 +21,7 @@ Import and paste each own a copy of the new-file transaction: the space check, t
 
 - Import never replaces a file in `Clips/`: a race with another file at the name throws a write fault with EEXIST, and that file keeps its bytes.
 - A fix to the crash order, the name rule, or the space rule is one edit.
-- On exFAT, a crash between the claim and the rename of `moveNew` leaves a 0-byte WAV that no session names, as for paste and export.
+- On exFAT, a crash between the claim and the rename of `moveNew` leaves a 0-byte file. For a new clip, a paste, and an export, no session names it. An archive job (0072) can leave it at the name of a pool file, and the next locked open removes it (0012 **Package lock**).
 
 ## Alternatives considered
 

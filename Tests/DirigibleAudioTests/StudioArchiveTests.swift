@@ -70,6 +70,25 @@ struct StudioArchiveTests {
         #expect(try fixture.contents() == files, "the open changed a file")
     }
 
+    /// On exFAT, a crash in the rename of an unarchive leaves an empty WAV beside the FLAC. The open
+    /// removes it, so the clip has its media, and the unarchive gives its samples.
+    @Test func anEmptyWAVOfACrashDoesNotHideTheFLAC() async throws {
+        let fixture = try await ArchiveStudioFixture.make()
+        let wav = fixture.url.appending(path: "Clips/f1.wav")
+        let data = try wavData(wav)
+        try await Self.archiveOffMain(fixture.url, clearAttribute: false)
+        try Data().write(to: wav)
+
+        let studio = try await fixture.open()
+        await studio.checkMedia()
+        #expect(studio.missingMedia == [:])
+        let report = try await studio.unarchive { _ in }
+
+        #expect(report.converted == ["f1.wav", "f2.wav", "f3.wav"] && report.kept.isEmpty, "\(report)")
+        #expect((try? wavData(wav)) == data, "the samples of the first WAV")
+        #expect(try fixture.stored().archive == nil)
+    }
+
     /// U41: a FLAC that an unarchive kept as damaged has no attribute, so the edits run.
     @Test func aFLACWithNoAttributeOpensAsAWorkingPackage() async throws {
         let fixture = try await ArchiveStudioFixture.make()

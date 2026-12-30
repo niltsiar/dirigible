@@ -113,6 +113,7 @@ extension SessionWindow {
             return
         }
         endCheckingConsent()
+        saveCorrection(keepRefused: true)
         if await startTake(armed: tracks, playhead: nil, preRoll: preRoll).isBusy { beep() }
     }
 
@@ -133,7 +134,6 @@ extension SessionWindow {
         check: (() -> RecordAnswer?)? = nil
     ) async -> RecordStart {
         commitDrafts()
-        saveCorrection()
         if let refusal = takeRefusal { return refusal }
         guard let studio = idleStudio else { return .closed }
         // The take form removes the name field, so its focus change cannot end a rename with no
@@ -150,7 +150,6 @@ extension SessionWindow {
                     agentRecord.start == start ? takeRules ?? check?().map(RecordStart.refused) : RecordStart.closed
                 if refusal != nil { return }
                 commitDrafts()
-                saveCorrection()
                 if let seconds {
                     take = try await studio.startRecording(
                         armed: armed, playhead: playhead, for: .seconds(seconds), preRoll: preRoll)

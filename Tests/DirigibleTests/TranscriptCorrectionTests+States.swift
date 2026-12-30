@@ -1,5 +1,6 @@
 import AppKit
 import DirigibleCore
+import DirigibleMCP
 import DirigibleTimeline
 import Foundation
 import Testing
@@ -83,46 +84,123 @@ extension TranscriptCorrectionTests {
 
     // MARK: A take, a close, and Quit
 
-    /// Routes t1 to the device of the test, and starts and stops a take.
-    func take(_ model: SessionWindow, _ studio: Studio, _ hal: CountingHAL, during: () -> Void) async throws {
+    enum TakeStart: CaseIterable { case record, consentClick, grant }
+
+    static let route = Route.device(uid: "duo", channels: .mono(1))
+
+    /// Opens the session with t1 on the device of `hal`.
+    func openForTake(_ hal: CountingHAL) async throws -> (SessionWindow, Studio, NSWindow, TranscriptTextView) {
+        let (model, studio, window, pane) = try await find.open()
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.setRoute(Self.route, track: "t1") }
+        await find.settle(model)
         studio.environment = hal.environment
-        #expect(await model.startTake(armed: ["t1"], playhead: nil) == .started(take: 1))
-        during()
+        model.attention = ConsentAttention(isActive: { true }, request: { 0 }, cancel: { _ in })
+        model.notice = AgentTakeNotice(authorize: {}, post: { _, _, _, _ in }, remove: { _ in })
+        model.agentRecord.clickDelay = .zero
+        return (model, studio, window, pane)
+    }
+
+    /// Starts take 1 on t1. Record and the click on the sheet are the user, and a grant take is the agent.
+    func startTake(_ start: TakeStart, _ model: SessionWindow, _ studio: Studio) async throws {
+        let connection = AgentConnection(serial: 7)
+        if start == .record {
+            model.armed = ["t1"]
+            await model.record()
+        } else {
+            if start == .grant {
+                model.agentRecord.grant = ConsentGrant(
+                    connection: connection, routes: ["t1": Self.route], end: .now + .seconds(3600),
+                    wallEnd: .now + 3600)
+            }
+            let answer = Task {
+                await model.askRecord(
+                    RecordRequest(armed: ["t1"], seconds: 30, playhead: 960_000, preRoll: nil),
+                    agent: AgentName(title: "Test Agent", clientName: nil), connection: connection)
+            }
+            if start == .consentClick {
+                await until("the question waits") { model.consent?.phase == .waiting }
+                await model.answerConsent(record: true)
+            }
+            _ = await answer.value
+        }
+        try #require(studio.transport == .recording(take: 1), "no take started")
+    }
+
+    func endTake(_ model: SessionWindow, _ studio: Studio, _ hal: CountingHAL) async {
         await hal.feed(seconds: 0.5)
         await model.stop()
         await until("the take finalizes") { studio.transport == .idle }
     }
 
-    func route(_ studio: Studio) throws {
-        try studio.edit(ripple: false) { s throws(SessionError) in
-            try s.setRoute(Route.device(uid: "duo", channels: .mono(1)), track: "t1")
-        }
+    /// Types a text that the session refuses over "two", and presses Return.
+    func refuse(_ model: SessionWindow, _ window: NSWindow, _ pane: TranscriptTextView) throws -> NSTextView {
+        select("two", pane)
+        pressReturn(in: window)
+        let editor = try editor(model)
+        editor.insertText("a\u{1}b", replacementRange: NSRange(location: 0, length: 3))
+        press("\r", 36, editor)
+        try #require(model.transcriptCorrection?.refusal == L10n.errorCorrectText.text)
+        return editor
     }
 
-    @Test func aTakeStartSavesAChangedText() async throws {
-        let (model, studio, window, pane) = try await find.open()
-        try route(studio)
-        await find.settle(model)
-        _ = try start("two", typing: "too", model, window, pane)
+    @Test(arguments: [false, true]) func aTakeOfAnAgentKeepsTheTypedText(refused: Bool) async throws {
+        let hal = CountingHAL()
+        let (model, studio, window, pane) = try await openForTake(hal)
+        let editor = try refused ? refuse(model, window, pane) : start("two", typing: "to", model, window, pane)
+        let typed = editor.string
 
-        try await take(model, studio, CountingHAL()) {
-            #expect(words(studio)[3] == "too" && model.transcriptCorrection == nil)
-            #expect(!model.canCorrectWords, "the command is on during a take")
-        }
+        try await startTake(.grant, model, studio)
+
+        try #require(model.transcriptCorrection != nil, "the take of the agent closed the popover")
+        #expect(words(studio)[3] == "two" && editor.string == typed && editor.window?.isVisible == true)
+        press("\r", 36, editor)
+        #expect(model.transcriptCorrection?.note == L10n.errorCorrectBusy.text && editor.string == typed)
+        await endTake(model, studio, hal)
+        press(refused ? "\u{1b}" : "\r", refused ? 53 : 36, try #require(model.transcriptCorrection?.popover?.editor))
+        #expect(words(studio)[3] == (refused ? "two" : "to") && model.transcriptCorrection == nil)
+        await model.close()
+    }
+
+    @Test(arguments: [TakeStart.record, .consentClick])
+    func aTakeOfTheUserKeepsARefusedText(_ start: TakeStart) async throws {
+        let hal = CountingHAL()
+        let (model, studio, window, pane) = try await openForTake(hal)
+        let editor = try refuse(model, window, pane)
+
+        try await startTake(start, model, studio)
+
+        try #require(model.transcriptCorrection != nil, "the take dropped the refused text")
+        #expect(editor.string == "a\u{1}b" && words(studio)[3] == "two")
+        await endTake(model, studio, hal)
+        model.cancelCorrection()
+        await model.close()
+    }
+
+    @Test(arguments: [TakeStart.record, .consentClick])
+    func aTakeOfTheUserSavesAChangedText(_ start: TakeStart) async throws {
+        let hal = CountingHAL()
+        let (model, studio, window, pane) = try await openForTake(hal)
+        _ = try self.start("two", typing: "too", model, window, pane)
+
+        try await startTake(start, model, studio)
+
+        #expect(words(studio)[3] == "too" && model.transcriptCorrection == nil)
+        #expect(!model.canCorrectWords, "the command is on during a take")
+        await endTake(model, studio, hal)
         await model.close()
     }
 
     @Test func anEmptyFieldAtATakeStartRemovesNothing() async throws {
-        let (model, studio, window, pane) = try await find.open()
-        try route(studio)
-        await find.settle(model)
+        let hal = CountingHAL()
+        let (model, studio, window, pane) = try await openForTake(hal)
         let editor = try start("two", typing: "", model, window, pane)
         press("\u{7f}", 51, editor)
         try #require(editor.string.isEmpty)
 
-        try await take(model, studio, CountingHAL()) {
-            #expect(words(studio)[3] == "two" && model.transcriptCorrection == nil)
-        }
+        try await startTake(.record, model, studio)
+
+        #expect(words(studio)[3] == "two" && model.transcriptCorrection == nil)
+        await endTake(model, studio, hal)
         await model.close()
     }
 

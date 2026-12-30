@@ -261,9 +261,13 @@ final class TranscriptTextView: NSTextView {
 
     /// The line fragments of the text range `range` of the value, in the coordinates of the view.
     func segmentFrames(of range: Range<Int>) -> [CGRect] {
-        guard let manager = textLayoutManager, let span = textRange(of: range) else { return [] }
+        textRange(of: range).map { segmentFrames(of: $0) } ?? []
+    }
+
+    /// The line fragments of `span`, in the coordinates of the view.
+    func segmentFrames(of span: NSTextRange) -> [CGRect] {
         var found: [CGRect] = []
-        manager.enumerateTextSegments(in: span, type: .standard, options: []) { _, frame, _, _ in
+        textLayoutManager?.enumerateTextSegments(in: span, type: .standard, options: []) { _, frame, _, _ in
             found.append(frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y))
             return true
         }

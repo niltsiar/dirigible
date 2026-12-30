@@ -72,17 +72,20 @@ extension Session {
         }.sorted { ($0.range.lowerBound, $0.occurrence.word) < ($1.range.lowerBound, $1.occurrence.word) }
     }
 
-    /// Each run of `words` whose folded tokens equal the tokens of `phrase`. A word can hold more
-    /// than one token (a WebVTT cue), so the match runs over the tokens.
+    /// The words of `text` for a search: split at white space, with no case, no diacritics, and no punctuation at
+    /// the word edges. A part with only punctuation is no word.
+    package static func searchWords(_ text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Each run of `words` whose words for a search equal those of `phrase`. A unit can hold more than one word (a
+    /// WebVTT cue), so the match runs over the words.
     private static func matches(of phrase: String, in words: [SpokenWord]) -> [SpokenWord] {
-        func tokens(_ text: String) -> [String] {
-            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-                .split(whereSeparator: \.isWhitespace)
-                .map { $0.trimmingCharacters(in: .punctuationCharacters) }
-                .filter { !$0.isEmpty }
-        }
-        let wanted = tokens(phrase)
-        let flat = words.indices.flatMap { index in tokens(words[index].text).map { (token: $0, word: index) } }
+        let wanted = searchWords(phrase)
+        let flat = words.indices.flatMap { index in searchWords(words[index].text).map { (token: $0, word: index) } }
         guard !wanted.isEmpty, flat.count >= wanted.count else { return [] }
         var kept = Set<Int>()
         for start in 0...(flat.count - wanted.count)

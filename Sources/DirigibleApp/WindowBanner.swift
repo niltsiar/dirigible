@@ -28,7 +28,8 @@ struct DenoiseReportShown: Equatable {
 
 /// The one or two lines of the banner of the last Import Transcript, and the session revision after it.
 struct TranscriptImportShown: Equatable {
-    let lines: [String]
+    let text: String
+    let detail: String?
     let revision: Int
     let press: Int
 }
@@ -107,7 +108,7 @@ enum WindowBanner: Equatable {
     case voiceMatchRefused(String, press: Int)
     /// What the last Import Transcript skipped, dropped, or did not keep, in one or two lines. The press number
     /// makes a new key.
-    case transcriptImported([String], press: Int)
+    case transcriptImported(String, detail: String?, press: Int)
     /// The files that Remove Unused Files did not move: they stay in `Clips/`.
     case unusedFilesFailed([String])
     /// The session is archived as FLAC, with the Unarchive button (decision 0072).
@@ -201,7 +202,7 @@ enum WindowBanner: Equatable {
         case .debleedResult(_, _, let press): "debleedReport.\(press)"
         case .leveledOverTime(_, let press): "rideReport.\(press)"
         case .voiceMatchRefused(_, let press): "voiceMatchRefused.\(press)"
-        case .transcriptImported(_, let press): "transcriptImported.\(press)"
+        case .transcriptImported(_, _, let press): "transcriptImported.\(press)"
         case .unusedFilesFailed: "unusedFilesFailed"
         case .archived: "archived"
         case .archiveSaved: "archiveSaved"
@@ -262,7 +263,7 @@ enum WindowBanner: Equatable {
         case .titleMissing(let file): L10n.bannerExportTitleMissing.format(file)
         case .transcriptLeftOut(let count, let file): L10n.bannerTranscriptLeftOut.format(file, count)
         case .levelReport(let report, _): L10n.message(for: report)
-        case .transcriptImported(let lines, _): lines[0]
+        case .transcriptImported(let text, _, _): text
         case .noiseUnchanged: L10n.denoiseUnchanged.text
         case .soundRepaired(let result, _): L10n.repairResult(result)
         case .debleedResult(let text, _, _): text
@@ -294,7 +295,7 @@ enum WindowBanner: Equatable {
         switch self {
         case .missingMedia(let paths): paths.joined(separator: ", ")
         case .transcriptionResult(let result, _): result.lines().dropFirst().first
-        case .transcriptImported(let lines, _): lines.dropFirst().first
+        case .transcriptImported(_, let detail, _): detail
         default: nil
         }
     }

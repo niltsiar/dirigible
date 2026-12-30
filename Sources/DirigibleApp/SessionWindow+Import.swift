@@ -210,9 +210,10 @@ extension SessionWindow {
         let lines = L10n.transcriptImportResult(
             skipped: report.skipped, untimed: report.untimed, repeated: report.repeated, dropped: report.dropped,
             speakers: file.speakers)
-        guard !lines.isEmpty else { return }
+        guard let lines else { return }
         transcriptFollow.importPresses += 1
         transcriptFollow.importReport = TranscriptImportShown(
-            lines: lines, revision: studio.sessionRevision, press: transcriptFollow.importPresses)
+            text: lines.text, detail: lines.detail, revision: studio.sessionRevision,
+            press: transcriptFollow.importPresses)
     }
 }

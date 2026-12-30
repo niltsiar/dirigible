@@ -189,7 +189,14 @@ public enum SubtitleFormat: Sendable, CaseIterable {
     /// the name. `-->` in a text or a name becomes `->`.
     /// JSON has one segment on a line for each subtitle, with its text on one line and not changed.
     func text(_ subtitles: [SpeakerSubtitles.Subtitle], eachWord: Bool, sampleRate: Int) -> String {
-        if self == .json { return Self.jsonText(subtitles, sampleRate: sampleRate) }
+        switch self {
+        case .srt, .vtt: blockText(subtitles, eachWord: eachWord, sampleRate: sampleRate)
+        case .json: Self.jsonText(subtitles, sampleRate: sampleRate)
+        }
+    }
+
+    /// The text of SRT and WebVTT.
+    private func blockText(_ subtitles: [SpeakerSubtitles.Subtitle], eachWord: Bool, sampleRate: Int) -> String {
         let separator = self == .srt ? "," : "."
         func clock(_ milliseconds: Int) -> String {
             String(

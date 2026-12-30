@@ -58,17 +58,25 @@ extension Session {
         }.map(\.word)
     }
 
-    /// The words that show under the clips of `track`, by start, then word. `clips` nil is all clips.
-    func shownWords(on track: Track, clips: Range<Int>? = nil) -> [SpokenWord] {
-        shownAnchors(on: track, clips: clips).map { item in
+    /// The words that show under the clips of `track`, by start, then word. `clips` nil is all clips, and `wanted` nil
+    /// is all words.
+    func shownWords(on track: Track, clips: Range<Int>? = nil, only wanted: Set<WordOccurrence>? = nil)
+        -> [SpokenWord]
+    {
+        // A compare of the start is much faster than the hash of an occurrence.
+        let starts = wanted.map { wanted in
+            (wanted.map(\.fileStart).min() ?? 0)...(wanted.map(\.fileStart).max() ?? 0)
+        }
+        return shownAnchors(on: track, clips: clips).compactMap { item in
             let (clip, file, anchor) = (item.clip, item.file, item.anchor)
+            if let starts, !starts.contains(anchor.range.lowerBound) { return nil }
+            let occurrence = WordOccurrence(
+                word: WordID(transcript: item.transcript, number: anchor.number), fileStart: anchor.range.lowerBound,
+                clip: clip.id)
+            if let wanted, !wanted.contains(occurrence) { return nil }
             let start = clip.start + max(anchor.range.lowerBound, file.lowerBound) - file.lowerBound
             let end = clip.start + min(anchor.range.upperBound, file.upperBound) - file.lowerBound
-            return SpokenWord(
-                occurrence: WordOccurrence(
-                    word: WordID(transcript: item.transcript, number: anchor.number),
-                    fileStart: anchor.range.lowerBound, clip: clip.id),
-                track: track.id, text: anchor.text, range: start..<end)
+            return SpokenWord(occurrence: occurrence, track: track.id, text: anchor.text, range: start..<end)
         }.sorted { ($0.range.lowerBound, $0.occurrence.word) < ($1.range.lowerBound, $1.occurrence.word) }
     }
 

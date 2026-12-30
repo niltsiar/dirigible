@@ -60,7 +60,7 @@ import Testing
         #expect(strip.texts.shortTerm == "-17.4", "the tick drew the values: \(strip.texts)")
         #expect(strip.layerChanges > 0, "the bar moved")
         try await Task.sleep(for: .milliseconds(100))
-        #expect(model.bodyRuns == bodies, "the ticks ran \(model.bodyRuns - bodies) SwiftUI bodies")
+        #expect(model.bodyRuns == bodies, "the ticks ran SwiftUI bodies: \(bodies) to \(model.bodyRuns)")
         // `loudnessTick` on the real clock (`PlayTickBenchmark`): a new short-term text at each
         // tick changes the texts at least once and at most 4 times a second. The two waits put the
         // last text change more than 0.25 s back.

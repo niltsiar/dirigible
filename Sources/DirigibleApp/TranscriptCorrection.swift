@@ -65,18 +65,10 @@ extension SessionWindow {
         }
         guard let units = pane.correctionUnits() else { return beep() }
         let (track, occurrences) = (text.units[units.lowerBound].track, text.units[units].map(\.occurrence))
-        guard let texts = Self.texts(of: occurrences, on: track, in: studio.session) else { return beep() }
+        guard let texts = studio.session.texts(of: occurrences, on: track) else { return beep() }
         pane.pick(units)
         transcriptCorrection = TranscriptCorrection(track: track, occurrences: occurrences, texts: texts)
         pane.showCorrection()
-    }
-
-    /// The texts of `occurrences`, or nil when one of them does not show.
-    private static func texts(of occurrences: [WordOccurrence], on track: TrackID, in session: Session) -> [String]? {
-        let words = Dictionary(
-            session.words(on: [track]).map { ($0.occurrence, $0.text) }, uniquingKeysWith: { first, _ in first })
-        let texts = occurrences.compactMap { words[$0] }
-        return texts.count == occurrences.count ? texts : nil
     }
 
     /// Return in the popover: applies the text as one undo entry, and selects the new words. A refusal keeps the
@@ -143,7 +135,7 @@ extension SessionWindow {
             return try studio.edit(ripple: false, name: .correctWords) { s throws(SessionError) in
                 let text = try CorrectedText(correction.text)
                 // Another edit can change the words while the popover is open.
-                guard Self.texts(of: correction.occurrences, on: correction.track, in: s) == correction.texts else {
+                guard s.texts(of: correction.occurrences, on: correction.track) == correction.texts else {
                     throw .unknownWord(correction.occurrences[0])
                 }
                 return try s.correctWords(correction.occurrences, to: text)

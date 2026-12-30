@@ -101,7 +101,8 @@ func transcribeSpans(
             model, language, pieces.count, log,
             { n throws(TranscribeError) in
                 beforeRead()
-                return try reader.samples(pieces[n])
+                // The audio buffers of a read are autoreleased, and this thread frees them only at its end.
+                return try autoreleasepool { () throws(TranscribeError) in try reader.samples(pieces[n]) }
             },
             stop, progress)
     else { return nil }

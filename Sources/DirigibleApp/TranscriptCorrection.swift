@@ -109,6 +109,12 @@ extension SessionWindow {
         endCorrection()
     }
 
+    /// A click applies only a text that the user sees. A refused text stays while the pane is away, and by then another
+    /// edit can make it possible.
+    func clickOutsideCorrection() {
+        if transcriptCorrection?.popover != nil { saveCorrection() }
+    }
+
     /// The rule of `holdsRefusedMarker()` for a refused correction: the Transcript tab shows with the focus in the
     /// popover. Archive Session, Close, and Quit call it. A busy session holds nothing, so Stop and Close and Stop and
     /// Quit always go on. Nor does a session with no transcript left, because no pane can show the popover.

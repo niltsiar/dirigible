@@ -60,10 +60,7 @@ import Testing
 
     /// A mouse-down in the session window, on no control.
     func clickOutside(_ window: NSWindow) {
-        window.sendEvent(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: NSPoint(x: -50, y: -50), modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        window.sendEvent(try! click(.leftMouseDown, NSPoint(x: -50, y: -50), window))
     }
 
     // MARK: Return and Esc
@@ -170,6 +167,55 @@ import Testing
         await model.close()
     }
 
+    /// The save raises the revision, and until the next build no point of the pane has a word.
+    @Test func aClickOnAnotherWordSavesAndSeeks() async throws {
+        let (model, studio, window, pane) = try await find.open()
+        _ = try start("one", typing: "won", model, window, pane)
+        let two = try #require(pane.shown?.text.units[3])
+        try #require(studio.playhead != two.frames.lowerBound)
+        let point = pane.convert(try find.base.point(at: two.text, in: pane), to: nil)
+        // The text view waits for the end of the gesture in `mouseDown`.
+        let up = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if let up = try? click(.leftMouseUp, point, window) { NSApp.postEvent(up, atStart: false) }
+            }
+        }
+        RunLoop.main.add(up, forMode: .common)
+        RunLoop.main.add(up, forMode: .eventTracking)
+
+        window.sendEvent(try click(.leftMouseDown, point, window))
+        up.invalidate()
+
+        #expect(model.transcriptCorrection == nil && words(studio)[1] == "won")
+        await model.settleTransport()
+        #expect(studio.playhead == two.frames.lowerBound, "the click is lost")
+        await model.close()
+    }
+
+    @Test func theMenuOfAnotherWordSavesFirst() async throws {
+        let (model, studio, window, pane) = try await find.open()
+        _ = try start("one", typing: "won", model, window, pane)
+        let two = try #require(pane.shown?.text.units[3])
+        let point = pane.convert(try find.base.point(at: two.text, in: pane), to: nil)
+
+        let item = try #require(pane.menu(for: try click(.rightMouseDown, point, window))?.items.first)
+
+        #expect(model.transcriptCorrection == nil && words(studio)[1] == "won")
+        pane.tryToPerform(try #require(item.action), with: nil)
+        await until("the popover of the word under the click shows") {
+            model.transcriptCorrection?.popover?.editor.string == "two"
+        }
+        await model.close()
+    }
+
+    func click(_ type: NSEvent.EventType, _ point: NSPoint, _ window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
     enum Refusal: CaseIterable {
         case character, room, border
 
@@ -218,11 +264,8 @@ import Testing
         select("one", pane)
         let two = try #require(pane.shown?.text.units[3])
         let point = pane.convert(try find.base.point(at: two.text, in: pane), to: nil)
-        let click = NSEvent.mouseEvent(
-            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
 
-        let item = try #require(pane.menu(for: click)?.items.first)
+        let item = try #require(pane.menu(for: try click(.rightMouseDown, point, window))?.items.first)
 
         #expect(item.title == L10n.menuEditCorrectWords.text && pane.validateMenuItem(item))
         pane.tryToPerform(try #require(item.action), with: nil)

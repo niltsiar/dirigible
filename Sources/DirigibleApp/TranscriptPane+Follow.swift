@@ -98,4 +98,9 @@ extension TranscriptTextView {
             click(at: point)
         }
     }
+
+    /// The popover of a correction is the key window, so the click that ends it is the first one in this window.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        model?.transcriptCorrection?.popover != nil || super.acceptsFirstMouse(for: event)
+    }
 }

@@ -115,6 +115,35 @@ extension TranscriptCorrectionTests {
         await model.close()
     }
 
+    /// An Undo of the agent edit makes the refused text possible, but the user does not see it.
+    @Test func aClickAppliesNoRefusedTextThatIsHidden() async throws {
+        let (model, studio, window, pane) = try await find.open()
+        var editor = try start("one", typing: "won", model, window, pane)
+        try find.correct("one", to: "agent", studio)
+        await find.settle(model)
+        press("\r", 36, editor)
+        try #require(model.transcriptCorrection?.note == L10n.errorCorrectChanged.text)
+        model.selectInspectorTab(.clip)
+        await until("the pane goes") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return pane.window == nil
+        }
+        try studio.undo()
+
+        clickOutside(window)
+
+        #expect(words(studio)[1] == "one" && model.transcriptCorrection != nil, "the click applied a hidden text")
+        model.showTranscript()
+        await until("the popover comes back") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return model.transcriptCorrection?.popover?.editor.window?.isVisible == true
+        }
+        editor = try self.editor(model)
+        press("\r", 36, editor)
+        #expect(words(studio)[1] == "won" && model.transcriptCorrection == nil)
+        await model.close()
+    }
+
     enum Stopped: CaseIterable { case close, quit, archive }
 
     @Test(arguments: Stopped.allCases) func aRefusedTextStops(_ stopped: Stopped) async throws {

@@ -32,7 +32,7 @@ struct BatchRoleTests {
         "backup_list",
         "backup_revert",
         "clip_split_stereo", "clip_denoise", "clip_repair", "clip_debleed", "clip_level_over_time", "clip_sync",
-        "transcript_import", "transcript_words", "transcript_cut",
+        "transcript_import", "transcript_words", "transcript_cut", "transcript_correct",
         "transcript_export", "transcribe", "take_map", "record", "transport_play", "transport_stop", "transport_locate",
         "loudness", "export", "render", "export_stems", "level", "duck", "import", "silences", "nearest_pause", "meter",
         "chapters_export", "chapters_import", "devices", "apps", "batch",

@@ -41,7 +41,7 @@ extension Session {
     /// stays one unit. The same text changes nothing. Each throw changes nothing: `.unknownWord` for an occurrence that
     /// is not shown now, `.wordsNotTogether`, `.correctionCrossesBorder`, and `.noRoomForWords`.
     @discardableResult
-    mutating func correctWords(_ occurrences: [WordOccurrence], to text: CorrectedText)
+    public mutating func correctWords(_ occurrences: [WordOccurrence], to text: CorrectedText)
         throws(SessionError) -> [SpokenWord]
     {
         let (track, clips, units) = try wordsTogether(occurrences)

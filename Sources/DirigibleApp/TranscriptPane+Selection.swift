@@ -62,6 +62,7 @@ extension TranscriptTextView {
         guard let manager = textLayoutManager else { return }
         if replaced {
             manager.removeRenderingAttribute(.backgroundColor, for: manager.documentRange)
+            redraw(manager.documentRange)
             tinted = []
         }
         var runs: [Range<Int>] = []
@@ -72,15 +73,29 @@ extension TranscriptTextView {
         }
         let (old, new) = (Set(tinted), Set(runs))
         for run in tinted where !new.contains(run) {
-            if let span = textRange(of: run) { manager.removeRenderingAttribute(.backgroundColor, for: span) }
+            guard let span = textRange(of: run) else { continue }
+            manager.removeRenderingAttribute(.backgroundColor, for: span)
+            redraw(span)
         }
         for run in runs where !old.contains(run) {
-            if let span = textRange(of: run) {
-                manager.addRenderingAttribute(
-                    .backgroundColor, value: NSColor.unemphasizedSelectedContentBackgroundColor, for: span)
-            }
+            guard let span = textRange(of: run) else { continue }
+            manager.addRenderingAttribute(
+                .backgroundColor, value: NSColor.unemphasizedSelectedContentBackgroundColor, for: span)
+            redraw(span)
         }
         tinted = runs
+    }
+
+    /// Redraws the views of the paragraphs of `span` that are in view: AppKit does not redraw them when a rendering
+    /// attribute changes. A paragraph that comes into view later is drawn then.
+    private func redraw(_ span: NSTextRange) {
+        guard let manager = textLayoutManager, let visible = manager.textViewportLayoutController.viewportRange,
+            let part = span.intersection(visible)
+        else { return }
+        let views = subviews.flatMap(\.subviews)
+        for frame in segmentFrames(of: part) {
+            for view in views where convert(view.bounds, from: view).intersects(frame) { view.needsDisplay = true }
+        }
     }
 
     /// The text range `range` of the value, as a range of the layout manager.

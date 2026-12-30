@@ -80,6 +80,7 @@ Sources/DirigibleAudio/Transcribe/WhisperModelFile.swift	let descriptor = open(u
 Sources/DirigibleAudio/Transcribe/WhisperModelStore.swift	let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)	the temporary file of a model download (O_CREAT)
 Sources/DirigibleCore/PackageItems.swift	"\(clipsFolderName)/\($0.path)"	checkPoolPaths reads the link kind of a named path, and a missing path passes; it opens nothing
 Sources/DirigibleCore/SessionTemplate.swift	let clips = Set(pool).sorted().map { "\(clipsFolderName)/\($0)" }	the pool paths of a template copy, which TemplateCopy opens; it opens nothing
+Sources/DirigibleCore/SessionWriter.swift	let (wavPath, flacPath) = (clips.appending(path: wav).path, clips.appending(path: flac).path)	the sweep of an empty clip file: it compares both names of one pool file
 Sources/DirigibleCore/SessionWriter.swift	unlink(clips.appending(path: name).path)	a temporary file name from the listing of Clips/
 Sources/DirigibleCore/UnusedFiles.swift	.map { (.stray, $0, "\(clipsFolderName)/\($0)") }	a name from the listing of Clips/
 Sources/DirigibleCore/UnusedFiles.swift	&& lstat(clips.appending(path: name).path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG	a name from the listing of Clips/

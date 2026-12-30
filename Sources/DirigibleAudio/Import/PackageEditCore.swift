@@ -53,7 +53,7 @@ package func editPackageCore<Result, Failure: Error>(
             guard error == .readFailed(errno: ENOENT), let whenMissing else { throw .file(error) }
             session = whenMissing()
         }
-        session.removeTemporaryFiles(in: package)
+        session.removeTemporaryFiles(in: package, under: lock)
         guard session.recording == nil else { throw .pendingTake }
         if lock.isHeld { removeRecordedRawCaptures(of: session, in: package, log: log) }
         if ripple.isNeeded(session), rippleBlocked(in: package)(session) { throw .splitTake }

@@ -51,7 +51,7 @@ package func prunePackage(_ package: URL, dryRun: Bool) throws(EditFailure<Unuse
             lines += scan.items.map { "\($0.path)\t\($0.bytes) bytes" }
             return PruneOutput(lines: lines + ["Unused files: \(total(scan.items))", kept], failed: [])
         }
-        session.removeTemporaryFiles(in: package)
+        session.removeTemporaryFiles(in: package, under: lock)
         let report: PruneReport
         do throws(UnusedFilesError) {
             report = try scan.prune(&session) { session throws(SessionFileError) in try session.write(under: lock) }

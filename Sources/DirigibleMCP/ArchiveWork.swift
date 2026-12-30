@@ -79,7 +79,7 @@ package func runArchiveJob(
         } catch {
             throw .file(error)
         }
-        session.removeTemporaryFiles(in: package)
+        session.removeTemporaryFiles(in: package, under: lock)
         func save(_ session: Session) throws(SessionFileError) -> URL { try session.write(under: lock, backups: .none) }
         func progress(_ fraction: Double) {
             log("\(direction == .archive ? "archive" : "unarchive"): \(Int((fraction * 100).rounded()))%")

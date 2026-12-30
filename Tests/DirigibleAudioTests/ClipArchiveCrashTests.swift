@@ -55,6 +55,26 @@ struct ClipArchiveCrashTests {
         #expect(try wavData(clip.wav) == data)
     }
 
+    /// A crash after the rename can leave the name of the new file in the cache only. The next job
+    /// finds both files and unlinks the source only after a good flush of `Clips/`.
+    @Test(arguments: [true, false])
+    func theNextJobKeepsTheSourceWhenItsFolderDoesNotFlush(archives: Bool) throws {
+        let clip = try ArchiveClip(channels: 2, rate: 48_000)
+        if !archives { #expect(try archiveClip(clip.file, in: clip.package, rate: 48_000)) }
+        let source = archives ? clip.wav : clip.flac
+        let bytes = try Data(contentsOf: source)
+        let job = archives ? archiveClip : unarchiveClip
+        #expect(try !job(clip.file, clip.package, 48_000, { false }, { at, _ in at != .renamed }, { _ in nil }))
+        try #require(try clip.names() == ["a.flac", "a.wav"], "the crash leaves both files")
+
+        #expect(throws: ClipArchiveFault.write(file: source.lastPathComponent, errno: EIO)) {
+            _ = try job(clip.file, clip.package, 48_000, { false }, { _, _ in true }, { _ in EIO })
+        }
+
+        #expect(try clip.names() == ["a.flac", "a.wav"])
+        #expect((try? Data(contentsOf: source)) == bytes, "the source stays")
+    }
+
     @Test func aCrashAfterTheLastFileOfAnUnarchiveKeepsTheAttributeAndTheNextUnarchiveClearsIt() throws {
         let (fixture, saved) = try Self.package()
         var session = saved

@@ -123,4 +123,77 @@ struct SessionArchiveTests {
 
         #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == kept.sorted())
     }
+
+    /// The files of one clip after a crash: the bytes of its WAV and of its FLAC, and the names that
+    /// `removeTemporaryFiles` leaves.
+    struct CrashedPair: CustomTestStringConvertible {
+        var testDescription: String
+        var pool = ["a.wav"]
+        var wav: String?
+        var flac: String?
+        var left: [String]
+
+        static let both = ["a.flac", "a.wav"]
+        static let cases = [
+            CrashedPair(testDescription: "an empty WAV", wav: "", flac: "x", left: ["a.flac"]),
+            CrashedPair(testDescription: "an empty FLAC", wav: "x", flac: "", left: ["a.wav"]),
+            CrashedPair(testDescription: "an empty WAV of no entry", pool: [], wav: "", flac: "x", left: ["a.flac"]),
+            CrashedPair(testDescription: "no FLAC", wav: "", left: ["a.wav"]),
+            CrashedPair(testDescription: "two empty files", wav: "", flac: "", left: both),
+            CrashedPair(testDescription: "two full files", wav: "x", flac: "y", left: both),
+            CrashedPair(testDescription: "two entries", pool: ["a.wav", "a.flac"], wav: "", flac: "x", left: both),
+        ]
+    }
+
+    /// The holder of the lock removes the empty file of a pair, and only that one.
+    @Test(arguments: CrashedPair.cases)
+    func anEmptyFileBesideItsOtherFormGoes(pair: CrashedPair) throws {
+        let clips = try write(pair)
+
+        try sweep(held: true)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == pair.left)
+    }
+
+    /// Only the holder of the lock removes a file with a final name. A package folder with no write
+    /// access and no lock file opens with no lock, and its `Clips/` still takes an unlink.
+    @Test func aPackageWithNoLockKeepsItsEmptyFile() throws {
+        let clips = try write(CrashedPair.cases[0])
+        try #require(chmod(files.package.path, 0o555) == 0)
+        defer { chmod(files.package.path, 0o755) }
+
+        try sweep(held: false)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == CrashedPair.both)
+    }
+
+    /// Opens the package as an edit does, with a lock that is held or not, and removes its leftovers.
+    private func sweep(held: Bool) throws {
+        let lock = try PackageLock(files.package)
+        try withExtendedLifetime(lock) {
+            try #require(lock.isHeld == held)
+            try Session(contentsOf: files.package).removeTemporaryFiles(in: files.package, under: lock)
+        }
+    }
+
+    /// Writes a package with the pool and the files of `pair`. Returns its `Clips/`.
+    private func write(_ pair: CrashedPair) throws -> URL {
+        var session = Session(sampleRate: 48_000)
+        for path in pair.pool {
+            // An edit refuses a pool path at the FLAC name of a pool WAV, and the reader keeps one.
+            let name = path == "a.flac" ? "b.flac" : path
+            try session.addFile(AudioFile(id: FileID(path), path: name, layout: .mono, length: 10))
+        }
+        try session.write(to: files.package)
+        let xml = try String(contentsOf: files.sessionXML, encoding: .utf8)
+        try xml.replacingOccurrences(of: #"path="b.flac""#, with: #"path="a.flac""#)
+            .write(to: files.sessionXML, atomically: true, encoding: .utf8)
+        try #require(Set(Session(contentsOf: files.package).files.values.map(\.path)) == Set(pair.pool))
+        let clips = files.package.appending(path: "Clips")
+        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
+        for (name, text) in [("a.wav", pair.wav), ("a.flac", pair.flac)] {
+            if let text { try Data(text.utf8).write(to: clips.appending(path: name)) }
+        }
+        return clips
+    }
 }

@@ -28,13 +28,13 @@ struct TranscriptCorrectCommandTests {
         let corrected = try await package.run(
             ["transcript", "correct", "PKG"] + Self.words + ["--text", "podcast today"])
 
-        let rows = "1.4.48000@H\t48000\t96000\thost\tpodcast\n1.3.96000@H\t96000\t120000\thost\ttoday\n"
+        let rows = "1.5.48000@H\t48000\t96000\thost\tpodcast\n1.3.96000@H\t96000\t120000\thost\ttoday\n"
         #expect(corrected == CLIResult(status: 0, stdout: rows, stderr: ""))
         #expect(try package.read().words().map(\.text) == ["podcast", "today"])
         let xml = try package.xml()
 
         let same = try await package.run(
-            ["transcript", "correct", "PKG", "1.4.48000@H", "1.3.96000@H", "--text", "podcast today"])
+            ["transcript", "correct", "PKG", "1.5.48000@H", "1.3.96000@H", "--text", "podcast today"])
         #expect(same == CLIResult(status: 0, stdout: rows, stderr: ""))
         #expect(try package.xml() == xml)
 

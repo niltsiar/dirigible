@@ -72,9 +72,9 @@ struct TranscriptCorrectStoreTests {
         try session.write(to: package)
 
         for session in [session, try Session(contentsOf: package)] {
-            #expect(session.anchorRows("s") == ["3 600000 620000 overthere"])
-            #expect(session.anchorRows("s L") == ["3 480000 500000 overthere"])
-            #expect(session.anchorRows("s R") == ["3 480000 500000 overthere"])
+            #expect(session.anchorRows("s") == ["4 600000 620000 overthere"])
+            #expect(session.anchorRows("s L") == ["4 480000 500000 overthere"])
+            #expect(session.anchorRows("s R") == ["4 480000 500000 overthere"])
             #expect(session.words().map(\.text) == ["overthere", "overthere"])
         }
     }

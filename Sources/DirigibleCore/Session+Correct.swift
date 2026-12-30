@@ -155,7 +155,8 @@ extension Session {
     /// of the new words in the clip of the old ones. In each file, the new words share the time of the old ones there,
     /// by the length of their texts. Only the part counts that is in the window of each clip that shows an old word, so
     /// each of these clips shows each new word. A text of an old word keeps its number. Each other text gets a new
-    /// number, so an old occurrence never names another word.
+    /// number, so an old occurrence names no other word, but an undo gives the numbers of its correction free. New
+    /// numbers follow each other only for words that are next to each other: `cutWords` joins such words.
     private mutating func share(_ units: ArraySlice<SpokenWord>, among texts: [String])
         throws(SessionError) -> [WordOccurrence]
     {
@@ -164,12 +165,15 @@ extension Session {
         guard texts.count <= Self.correctionLimit else { throw .noRoomForWords }
         let files = transcripts[transcript]?.words ?? [:]
 
-        var last = files.values.flatMap(\.all).map(\.number).max() ?? 0
-        guard last <= Int.max - texts.count else { throw .noRoomForWords }
+        let largest = files.values.flatMap(\.all).map(\.number).max() ?? 0
+        guard largest < Int.max - texts.count else { throw .noRoomForWords }
+        // One number stays free before the first new word, and one at each kept word after it.
+        var last = largest + 1
         var left = units
         let numbers = texts.map { text -> Int in
             if let same = left.firstIndex(where: { $0.text == text }) {
                 left = left[(same + 1)...]
+                if last > largest + 1 { last += 1 }
                 return units[same].occurrence.word.number
             }
             last += 1

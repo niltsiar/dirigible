@@ -363,10 +363,10 @@ import Observation
     /// The steps of `edit` after its busy check: one undo entry and one autosave when `body`
     /// changes the session, then the pool check. The take marker calls it during a take.
     func recordEdit<Result, Failure: Error>(
-        agent: AgentName?, _ body: (inout Session) throws(Failure) -> Result
+        agent: AgentName?, name: History.Name? = nil, _ body: (inout Session) throws(Failure) -> Result
     ) throws(Failure) -> Result {
         let (before, revision) = (session, sessionRevision)
-        let result = try history.edit(agent: agent, body)
+        let result = try history.edit(agent: agent, name: name, body)
         if session != before { scheduleSave() }
         // A no-op edit keeps the revision, which a level or a duck can have moved with no change.
         if sessionRevision != revision { poolChanged(from: before.files, agent: agent) }

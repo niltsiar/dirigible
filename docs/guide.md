@@ -545,9 +545,9 @@ The word at the playhead has a line under it, in the color of the playhead line 
 
 The pane follows the playhead: the word at the playhead stays about one third from the top. A scroll by you turns the follow off. The **Follow Playhead** box above the text shows the state, and so does the check mark of **View > Follow Playhead in Transcript**. Click the box or choose the item to turn the follow on. A play start or a move of the playhead turns it on too. The item is off while the **Transcript** tab does not show. This follow is apart from **View > Automatic Scroll**, which follows the playhead in the lanes. The text stays where you left it when you change the tab or hide the inspector, and the follow state stays.
 
-Click a word to put the playhead at its start. A stopped play stays stopped, and a play goes on from there. A click on a header, on a track name, or after the end of a line does not move the playhead, and a click does not select a range in the lanes. During a take, a click does nothing. A double-click on a word seeks on its first click, then selects the word. With the text cursor in a header, press Return to put the playhead at the first word of that paragraph. In a word, Return renames the track, as in the lanes.
+Click a word to put the playhead at its start. A stopped play stays stopped, and a play goes on from there. A click on a header, on a track name, or after the end of a line does not move the playhead, and a click does not select a range in the lanes. During a take, a click does nothing. A double-click on a word seeks on its first click, then selects the word. With the text cursor in a header, press Return to put the playhead at the first word of that paragraph. In a word, Return opens [the correction of that word](#correct-words).
 
-VoiceOver reads the text as **Transcript**. Each paragraph header is a heading, so the Headings rotor of VoiceOver jumps from header to header. The action **Go to Word** puts the playhead at the word at the text cursor, or at the first word under a header. The play does not make VoiceOver speak.
+VoiceOver reads the text as **Transcript**. Each paragraph header is a heading, so the Headings rotor of VoiceOver jumps from header to header. The action **Go to Word** puts the playhead at the word at the text cursor, or at the first word under a header. The action **Correct Words** corrects the selected words, or the word at the text cursor. The play does not make VoiceOver speak.
 
 ### Find words in the transcript
 
@@ -562,6 +562,21 @@ Choose **Edit > Find in Transcript...** to put the text cursor in the find field
 - While the text cursor is in the find field, the pane does not follow the playhead, so a match stays in view during a play.
 
 VoiceOver says the number of matches after you stop typing. At each step it says the word and its place.
+
+### Correct words
+
+To correct the text of the transcript, select one or more words in the **Transcript** tab and press Return, or put the text cursor in a word and press Return. **Edit > Correct Words...** does the same, and so does **Correct Words...** in the menu of a Control-click. A small window opens at the words with their text. Type the new text and press Return. The audio does not change.
+
+- With the same number of words, each word keeps its time. With another number of words, the new words share the time of the old ones.
+- With an empty field, Return removes the words from the transcript. The audio stays.
+- Press Esc to close with no change. A click outside applies a changed text, but it never removes words.
+- Each correction is one step of **Edit > Undo**. The new words are selected after it, so press Command-G to go to the next match of a search, then press Return to correct it.
+- The words must be of one track and next to each other, and at most 500. Else the command is off.
+- When a correction is not possible, your text stays and a line under the field says why. For example, a correction with another number of words cannot cross a cut or two subtitles.
+- When a take starts, the tab or the window closes, or you quit, a changed text is saved first. An empty field removes nothing then.
+- When an agent changes the same words while the field is open, Return changes nothing. Your text stays, so you can copy it.
+
+A cut of a word that has a new number of words can keep or lose a part of the pause beside it. In Terminal, `dirigible transcript correct` makes the same correction, and an agent uses the tool `transcript_correct`.
 
 ### Select and cut by words
 
@@ -1082,7 +1097,7 @@ Choose **File > Export Transcript...** to write the transcript as subtitles for 
 - When two or more transcripts have words on the timeline, **Transcript** starts at **All Transcripts**: one file with each person, in timeline order. The speaker is the name of the track, so name the tracks first: the panel shows the names. Clear **Speaker names** for a file with no names. A muted track is not in the file, and with **Solo** on, neither is a track that is not soloed. You can also choose one transcript by its number and name. Its file has no names.
 - A transcript of the whole episode has the words of all people under one track. Choose it alone in **Transcript**, or choose **Tools > Transcribe...** with **All Tracks** and **Replace existing words**. Else the file can have words twice, with a wrong name.
 - After **Split Stereo to Mono**, all words of an old transcript have the name of the first of the two new tracks. Transcribe the new tracks again, so each person has their own words.
-- When two people talk at the same time, their subtitles overlap. When a microphone also hears the other person, their words can be in the file twice. For the voice of a remote guest, use [Reduce Bleed](#reduce-bleed), then transcribe the track again. For two microphones in one room, export one transcript, or correct the words in the file.
+- When two people talk at the same time, their subtitles overlap. When a microphone also hears the other person, their words can be in the file twice. For the voice of a remote guest, use [Reduce Bleed](#reduce-bleed), then transcribe the track again. For two microphones in one room, export one transcript, or [remove the words that are there twice](#correct-words) before the export.
 - The item is off when the session has no transcript, and during a take or another export, or while an agent writes tags to an MP3.
 - When a file with the name exists, the save panel asks before it replaces it.
 - A subtitle with no length is left out of the file, and a banner gives their count, for example "Episode.srt leaves out subtitles with no length (2)." The banner adds how to keep them: give each one an end in the transcript file, then import it again. The banner goes at the next change of the session. A single word with no length stays in the text of its subtitle.
@@ -1725,6 +1740,7 @@ After an edit of an agent, Undo and Redo name the agent, for example "Undo Claud
 | **Find in Transcript** | **Buscar en la transcripción** | Command-F, with the focus in the **Transcript** tab |
 | **Find Next** | **Buscar siguiente** | Command-G |
 | **Find Previous** | **Buscar anterior** | Shift-Command-G |
+| **Correct Words** | **Corregir palabras** | Return, with the focus on words in the **Transcript** tab |
 
 ### View
 
@@ -1780,7 +1796,7 @@ The **Track** menu (**Pista**).
 |---|---|---|
 | **Add Track** | **Añadir pista** | Option-Command-N |
 | **Add Call Tracks** | **Añadir pistas de llamada** | None |
-| **Rename Track** | **Renombrar pista** | Return |
+| **Rename Track** | **Renombrar pista** | Return, with the focus not on words in the **Transcript** tab |
 | **Remove Track** | **Eliminar pista** | Option-Command-Delete |
 | **Mute Track** | **Silenciar pista** | Shift-M |
 | **Solo Track** | **Solo de pista** | Shift-S |

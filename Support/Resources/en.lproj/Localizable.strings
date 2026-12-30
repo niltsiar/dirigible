@@ -847,6 +847,16 @@
 "transcript.find.count" = "%lld matches";
 "transcript.find.count.one" = "1 match";
 "transcript.find.none" = "No matches";
+"transcript.correct.action" = "Correct Words";
+"transcript.correct.label" = "Correction";
+"transcript.correct.help" = "Return applies. The times stay the same.";
+"transcript.correct.removes" = "Return removes the words. The audio stays.";
+"transcript.correct.removed" = "Words removed";
+"error.correct.changed" = "These words changed. Close and select them again.";
+"error.correct.border" = "These words cross a cut or a subtitle. Correct the words on each side apart.";
+"error.correct.room" = "The new words don't fit there. Type as many words as you selected.";
+"error.correct.text" = "Some characters can't be saved. Delete them and try again.";
+"error.correct.busy" = "The session is busy. Press Return again when it's ready.";
 "panel.transcript.track" = "Track:";
 "alert.transcript.badfile" = "%@ isn't a Whisper JSON, WebVTT, or SRT file with timed words.";
 "alert.transcript.take" = "The transcript wasn't imported while a take was in progress.";
@@ -1067,6 +1077,7 @@
 "menu.edit.find.transcript" = "Find in Transcript…";
 "menu.edit.find.next" = "Find Next";
 "menu.edit.find.previous" = "Find Previous";
+"menu.edit.correct.words" = "Correct Words…";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Drag Mode";
@@ -1218,6 +1229,8 @@
 "import.session.left.out.other" = "Left out %lld markers after the session end.";
 "undo.import.session" = "Undo Import Session";
 "redo.import.session" = "Redo Import Session";
+"undo.correct.words" = "Undo Correct Words";
+"redo.correct.words" = "Redo Correct Words";
 "error.import.session.same" = "You can't import a session into itself. Choose a different session.";
 "error.import.session.source" = "The session \U201C%1$@\U201D wasn't imported.";
 "error.import.session.target.rate" = "This session's sample rate of %lld Hz is outside 8000 to 384000 Hz. Import into another session.";

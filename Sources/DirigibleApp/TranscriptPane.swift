@@ -6,7 +6,8 @@ import SwiftUI
 
 /// The text of the Transcript tab (decision 0023): selectable, with no typing in it, TextKit 2 only. Every key
 /// with a menu item does what it does with the focus in the lanes, except Shift-Left and Shift-Right
-/// (they move the end of the selection), Command-F (the find field), and Return in a header (it seeks).
+/// (they move the end of the selection), Command-F (the find field), and Return (it seeks in a header and corrects
+/// words).
 final class TranscriptTextView: NSTextView {
     nonisolated static var headerFont: NSFont { NSFont.systemFont(ofSize: 11, weight: .semibold) }
     nonisolated static var bodyFont: NSFont { NSFont.systemFont(ofSize: NSFont.systemFontSize) }
@@ -63,6 +64,10 @@ final class TranscriptTextView: NSTextView {
     var selfSelecting = false
     /// The unit boundaries of the last key move and the selection that it made (P8).
     var moveEnds: (anchor: Int, active: Int, range: NSRange)?
+    /// The words of the last correction, until the text that shows them comes.
+    var corrected: [WordOccurrence] = []
+    /// Correct Words came before the text of the session: the apply runs it.
+    var correctPending = false
 
     /// Builds the text for `session` off the main actor when `revision` is new (P13), then applies
     /// it. The queue lets one build run at a time.
@@ -112,7 +117,10 @@ final class TranscriptTextView: NSTextView {
     func apply(_ built: Built) {
         guard built.revision == builtRevision else { return }
         shownRevision = built.revision
-        defer { if caretPending { placeCaret() } }
+        defer {
+            if caretPending { placeCaret() }
+            correctionApplied()
+        }
         guard built.shown != shown, let storage = textStorage else {
             model?.findTextApplied(changed: false)
             return
@@ -286,7 +294,10 @@ final class TranscriptTextView: NSTextView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { model?.transcriptFollow.scrollOrigin = scrollOrigin }
+        if newWindow == nil {
+            model?.transcriptFollow.scrollOrigin = scrollOrigin
+            model?.transcriptCorrection?.hidePopover()
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 

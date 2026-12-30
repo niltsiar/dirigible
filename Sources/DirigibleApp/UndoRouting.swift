@@ -12,7 +12,7 @@ enum UndoTarget: Equatable {
 
 /// A focused text field makes the field editor (an `NSText`) the first responder. The read-only
 /// text of the Transcript tab is not text for the keys: each key with a menu item acts as in the
-/// lanes, except Shift-Left, Shift-Right, and Return in a header (0016).
+/// lanes, except Shift-Left, Shift-Right, Command-F, and Return in a header or on words (0016, 0023).
 func undoTarget(firstResponder: NSResponder?) -> UndoTarget {
     firstResponder is NSText && !(firstResponder is TranscriptTextView) ? .text : .session
 }
@@ -57,11 +57,12 @@ func undoTarget(firstResponder: NSResponder?) -> UndoTarget {
     }
 
     /// "Undo <name> Edit" after an agent edit (C11), "Undo Agent Edit" for an agent with no valid
-    /// name, "Undo Import Session" after a window session import (decision 0075), else the plain
-    /// title of the system.
+    /// name, "Undo Import Session" after a window session import (decision 0075), "Undo Correct Words" after a
+    /// correction of the window, else the plain title of the system.
     private func title(_ agent: AgentName?, _ name: History.Name?, redo: Bool) -> String {
         switch (agent, agent?.name) {
         case (nil, _) where name == .importSession: (redo ? L10n.redoImportSession : L10n.undoImportSession).text
+        case (nil, _) where name == .correctWords: (redo ? L10n.redoCorrectWords : L10n.undoCorrectWords).text
         case (nil, _): redo ? UndoManager().redoMenuItemTitle : UndoManager().undoMenuItemTitle
         case (_, let name?): (redo ? L10n.redoAgent : L10n.undoAgent).format(name)
         case (_, nil): (redo ? L10n.redoAgentUnnamed : L10n.undoAgentUnnamed).text
@@ -128,6 +129,12 @@ final class UndoRoutingWindow: NSWindow {
             }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    /// A mouse-down in the window is a click outside the popover of a correction: typed text applies first.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown { model?.saveCorrection(keepRefused: true) }
+        super.sendEvent(event)
     }
 
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

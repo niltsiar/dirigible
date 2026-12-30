@@ -847,6 +847,16 @@
 "transcript.find.count" = "%lld résultats";
 "transcript.find.count.one" = "1 résultat";
 "transcript.find.none" = "Aucun résultat";
+"transcript.correct.action" = "Corriger les mots";
+"transcript.correct.label" = "Correction";
+"transcript.correct.help" = "Retour applique la correction. Les temps ne changent pas.";
+"transcript.correct.removes" = "Retour supprime les mots. L’audio reste.";
+"transcript.correct.removed" = "Mots supprimés";
+"error.correct.changed" = "Ces mots ont changé. Fermez, puis sélectionnez-les à nouveau.";
+"error.correct.border" = "Ces mots traversent une coupe ou un sous-titre. Corrigez chaque côté séparément.";
+"error.correct.room" = "Les nouveaux mots ne tiennent pas. Saisissez autant de mots que vous en avez sélectionné.";
+"error.correct.text" = "Certains caractères ne peuvent pas être enregistrés. Supprimez-les et réessayez.";
+"error.correct.busy" = "La session est occupée. Appuyez de nouveau sur Retour quand elle est prête.";
 "panel.transcript.track" = "Piste\U00A0:";
 "alert.transcript.badfile" = "%@ n\U2019est pas un fichier JSON Whisper, WebVTT ou SRT avec des mots horodatés.";
 "alert.transcript.take" = "La transcription n\U2019a pas été importée pendant qu\U2019une prise était en cours.";
@@ -1067,6 +1077,7 @@
 "menu.edit.find.transcript" = "Rechercher dans la transcription…";
 "menu.edit.find.next" = "Rechercher le suivant";
 "menu.edit.find.previous" = "Rechercher le précédent";
+"menu.edit.correct.words" = "Corriger les mots…";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Mode de glissement";
@@ -1218,6 +1229,8 @@
 "import.session.left.out.other" = "%lld marqueurs après la fin de la session ont été omis.";
 "undo.import.session" = "Annuler l’importation de session";
 "redo.import.session" = "Rétablir l’importation de session";
+"undo.correct.words" = "Annuler la correction des mots";
+"redo.correct.words" = "Rétablir la correction des mots";
 "error.import.session.same" = "Vous ne pouvez pas importer une session dans elle-même. Choisissez une autre session.";
 "error.import.session.source" = "La session \U00AB\U00A0%1$@\U00A0\U00BB n’a pas été importée.";
 "error.import.session.target.rate" = "La fréquence d\U2019échantillonnage de cette session, %lld Hz, n\U2019est pas comprise entre 8000 et 384000 Hz. Importez dans une autre session.";

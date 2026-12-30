@@ -78,6 +78,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "fr": [
+        "transcript.correct.label",
         "track.eq.title", "track.eq.q", "track.fx.compressor.dial",
         "track.balance.label", "track.pan.short.center",
         "panel.export.rate.session", "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",

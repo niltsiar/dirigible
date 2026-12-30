@@ -847,6 +847,16 @@
 "transcript.find.count" = "%lld resultados";
 "transcript.find.count.one" = "1 resultado";
 "transcript.find.none" = "Nenhum resultado";
+"transcript.correct.action" = "Corrigir Palavras";
+"transcript.correct.label" = "Correção";
+"transcript.correct.help" = "Return aplica a correção. Os tempos não mudam.";
+"transcript.correct.removes" = "Return remove as palavras. O áudio permanece.";
+"transcript.correct.removed" = "Palavras removidas";
+"error.correct.changed" = "Estas palavras mudaram. Feche e selecione-as novamente.";
+"error.correct.border" = "Estas palavras cruzam um corte ou uma legenda. Corrija cada lado separadamente.";
+"error.correct.room" = "As novas palavras não cabem ali. Digite tantas palavras quantas você selecionou.";
+"error.correct.text" = "Alguns caracteres não podem ser salvos. Apague-os e tente novamente.";
+"error.correct.busy" = "A sessão está ocupada. Pressione Return novamente quando ela terminar.";
 "panel.transcript.track" = "Pista:";
 "alert.transcript.badfile" = "%@ não é um arquivo JSON do Whisper, WebVTT ou SRT com palavras temporizadas.";
 "alert.transcript.take" = "A transcrição não foi importada enquanto uma tomada estava em andamento.";
@@ -1067,6 +1077,7 @@
 "menu.edit.find.transcript" = "Buscar na Transcrição…";
 "menu.edit.find.next" = "Buscar Seguinte";
 "menu.edit.find.previous" = "Buscar Anterior";
+"menu.edit.correct.words" = "Corrigir Palavras…";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Modo de Arrasto";
@@ -1218,6 +1229,8 @@
 "import.session.left.out.other" = "%lld marcadores depois do fim da sessão foram omitidos.";
 "undo.import.session" = "Desfazer Importação de Sessão";
 "redo.import.session" = "Refazer Importação de Sessão";
+"undo.correct.words" = "Desfazer Correção de Palavras";
+"redo.correct.words" = "Refazer Correção de Palavras";
 "error.import.session.same" = "Não é possível importar uma sessão nela mesma. Escolha outra sessão.";
 "error.import.session.source" = "A sessão \U201C%1$@\U201D não foi importada.";
 "error.import.session.target.rate" = "A taxa de amostragem desta sessão, %lld Hz, não está entre 8000 e 384000 Hz. Importe em outra sessão.";

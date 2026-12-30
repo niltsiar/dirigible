@@ -847,6 +847,16 @@
 "transcript.find.count" = "%lld risultati";
 "transcript.find.count.one" = "1 risultato";
 "transcript.find.none" = "Nessun risultato";
+"transcript.correct.action" = "Correggi parole";
+"transcript.correct.label" = "Correzione";
+"transcript.correct.help" = "Invio applica la correzione. I tempi non cambiano.";
+"transcript.correct.removes" = "Invio rimuove le parole. L’audio resta.";
+"transcript.correct.removed" = "Parole rimosse";
+"error.correct.changed" = "Queste parole sono cambiate. Chiudi e selezionale di nuovo.";
+"error.correct.border" = "Queste parole attraversano un taglio o un sottotitolo. Correggi ogni lato separatamente.";
+"error.correct.room" = "Le nuove parole non ci stanno. Digita tante parole quante ne hai selezionate.";
+"error.correct.text" = "Alcuni caratteri non possono essere salvati. Eliminali e riprova.";
+"error.correct.busy" = "La sessione è occupata. Premi di nuovo Invio quando è pronta.";
 "panel.transcript.track" = "Traccia:";
 "alert.transcript.badfile" = "%@ non è un file JSON di Whisper, WebVTT o SRT con parole temporizzate.";
 "alert.transcript.take" = "La trascrizione non è stata importata mentre un take era in corso.";
@@ -1067,6 +1077,7 @@
 "menu.edit.find.transcript" = "Cerca nella trascrizione…";
 "menu.edit.find.next" = "Trova successivo";
 "menu.edit.find.previous" = "Trova precedente";
+"menu.edit.correct.words" = "Correggi parole…";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Trascinamento";
@@ -1218,6 +1229,8 @@
 "import.session.left.out.other" = "%lld marcatori dopo la fine della sessione sono stati esclusi.";
 "undo.import.session" = "Annulla importazione sessione";
 "redo.import.session" = "Ripristina importazione sessione";
+"undo.correct.words" = "Annulla correzione parole";
+"redo.correct.words" = "Ripristina correzione parole";
 "error.import.session.same" = "Non puoi importare una sessione in se stessa. Scegli un’altra sessione.";
 "error.import.session.source" = "La sessione \U201C%1$@\U201D non è stata importata.";
 "error.import.session.target.rate" = "La frequenza di campionamento di questa sessione, %lld Hz, non è tra 8000 e 384000 Hz. Importa in un\U2019altra sessione.";

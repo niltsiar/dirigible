@@ -337,8 +337,7 @@ extension L10n {
             .crossfadeOutsideFile,
             .crossfadeWithoutJoin, .crossfadeAtSeamlessJoin, .crossfadeAtEqualGains, .fadeAtCrossfade, .laneOutOfRange,
             .foreignFile, .emptyExcerpt,
-            .otherSampleRate, .unknownWord, .wordsNotTogether, .correctionCrossesBorder, .noRoomForWords,
-            .noWordOnTrack, .noTakeAudio,
+            .otherSampleRate, .noWordOnTrack, .noTakeAudio,
             .wordOutsideFile, .nothingToCut, .chapterOutOfRange, .chapterImageNotKept, .nothingToHeal, .notStereo,
             .noJoin, .followOverlap, .pendingTake, .invalidPreset, .unknownPreset, .unknownBin, .unknownBinItem,
             .deessCornerTooHigh,
@@ -346,6 +345,8 @@ extension L10n {
             // The window keeps the prefilled name when a rename field is empty.
             .emptyName:
             return errorSessionOther.text
+        case .unknownWord, .wordsNotTogether, .correctionCrossesBorder, .noRoomForWords:
+            return correctionMessage(for: error)
         case .invalidPresetName: return errorPresetName.format(PresetName.maximumLength)
         case .presetNameTaken(let name): return errorPresetNameTaken.format(name)
         case .noRippleTrack: return errorRippleFollowOnly.text

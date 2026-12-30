@@ -187,6 +187,7 @@ HOOK_TESTS = \
 	scripts/evals-for.test.sh \
 	scripts/wiki.test.sh \
 	scripts/eval/agent-tasks.test.sh \
+	scripts/eval/run.test.sh \
 	scripts/test-filter.test.sh \
 	scripts/run-checks.test.sh \
 	scripts/check-plan.test.sh \

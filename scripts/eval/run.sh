@@ -117,20 +117,21 @@ runs_newest_first() {
         printf '%s\t%s\n' "${start:-$r}" "$r"
     done < <(ls -1 "$runs_dir" 2>/dev/null) | LC_ALL=C sort -r | cut -f2
 }
-# run_folder_key <ID>: sets found and prints the path of the first keys.md that has the ID.
+# run_folder_key <ID>: sets found and prints the path of the first keys.md that has the ID. The loops read text and no
+# <(...): bash 3.2 keeps each such pipe open until the function returns, and it breaks at 256 open files.
 run_folder_key() {
     local r ev f line
     while IFS= read -r r; do
         while IFS= read -r ev; do
             f="$runs_dir/$r/$ev/keys.md"
-            [[ -f $f ]] || continue
+            [[ -n $ev && -f $f ]] || continue
             line="$(key_line "$1" "$f")"
             [[ -n $line ]] || continue
             found="$line"
             echo "run.sh: the key of $1 comes from $f"
             return 0
-        done < <(ls -1 "$runs_dir/$r" 2>/dev/null | grep '^eval' | LC_ALL=C sort -r)
-    done < <(runs_newest_first)
+        done <<<"$(ls -1 "$runs_dir/$r" 2>/dev/null | grep '^eval' | LC_ALL=C sort -r)"
+    done <<<"$(runs_newest_first)"
 }
 doc_ids=() doc_keys=() agent_id="" agent_key="" agent_prompt="" deferred=()
 while IFS=$'\037' read -r id type key prompt; do

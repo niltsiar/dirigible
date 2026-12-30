@@ -104,7 +104,7 @@ struct SessionView: View {
                     .frame(width: model.leadingPane.width.points, alignment: .leading)
                     .zIndex(1)
                 }
-                lanes(studio)
+                SessionLanes(model: model, studio: studio)
                 // Not in the tree when hidden, so a hidden pane runs no body (run 11b-2).
                 if model.showsInspector {
                     HStack(spacing: 0) {
@@ -132,7 +132,7 @@ struct SessionView: View {
             .background {
                 Color.clear.sheet(isPresented: Binding(get: { model.duckDraft != nil }, set: { _ in })) {
                     if let draft = model.duckDraft {
-                        DuckSheet(model: model, tracks: studio.session.tracks, draft: draft)
+                        DuckSheet(model: model, studio: studio, draft: draft)
                     }
                 }
                 syncSheet(studio)
@@ -178,6 +178,13 @@ struct SessionView: View {
             if let draft = model.syncDraft { SyncSheet(model: model, studio: studio, draft: draft) }
         }
     }
+}
+
+/// The banners, the lanes, and the loudness strip of an open session. A view of its own, so an edit runs its body and
+/// not the body of the window.
+private struct SessionLanes: View {
+    let model: SessionWindow
+    let studio: Studio
 
     /// The text and the buttons of a session with no tracks. The first action has its button
     /// (ux-decisions 14): Add Track is the one prominent action, above Add Call Tracks, at one
@@ -209,8 +216,8 @@ struct SessionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The banners, the lanes, and the loudness strip of an open session.
-    private func lanes(_ studio: Studio) -> some View {
+    var body: some View {
+        let _ = model.countLanes()
         VStack(alignment: .leading, spacing: 0) {
             if let app = model.app, let window = model.window, app.uncleanNotice.shows(in: window) {
                 UncleanNoticeBanner(app: app)
@@ -281,7 +288,9 @@ let removeQuestionButtons: [(title: L10n, role: ButtonRole?)] = [
 
 extension SessionWindow {
     /// Counts a run of a SwiftUI body of the window content, for the tests (ui-shell A21).
-    func countBody() { bodyRuns += 1 }
+    func countBody() { bodyRuns.window += 1 }
+    /// Counts a body run of the lanes of the window, for the tests.
+    func countLanes() { bodyRuns.lanes += 1 }
     /// Counts a body run of the record-over chip that shows the warning, for the tests.
     func countOverlay() { overlayShows += 1 }
     /// Counts a run of the periodic content of the take banner, for the tests.

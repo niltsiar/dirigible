@@ -231,8 +231,8 @@ import SwiftUI
     @ObservationIgnored private(set) var chrome: SessionChrome?
     /// Written by the chrome loop on a change; SwiftUI reads it in place of `Studio.play`.
     var shown = ShownChrome()
-    /// The SwiftUI body runs of the window content, for the tests.
-    @ObservationIgnored var bodyRuns = 0
+    /// The SwiftUI body runs of the window content and of its lanes, for the tests.
+    @ObservationIgnored var bodyRuns = (window: 0, lanes: 0)
     /// The body runs of the track headers and of their rows, for the tests: a header width change
     /// that keeps the layout and a range drag over the same tracks run none (code gate 3, C16).
     @ObservationIgnored var headerRuns = (headers: 0, rows: 0)

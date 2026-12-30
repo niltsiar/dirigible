@@ -72,7 +72,7 @@ import Testing
                 try #require(view.lanes.draws == draws, "\(zoom): a drag event drew the lanes")
             }
             let inspector = model.inspectorRuns - inspectorRuns
-            let content = model.bodyRuns - contentRuns
+            let content = model.bodyRuns.window + model.bodyRuns.lanes - contentRuns.window - contentRuns.lanes
             // The one-off event: the up at 400 pt lays out and draws the lanes at the new width.
             _ = try await Self.timed(window) {
                 handle.mouseDragged(with: try paneMouse(.leftMouseDragged, x - 130, window))

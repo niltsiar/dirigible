@@ -34,6 +34,16 @@ extension Session {
     /// A word of a unit: the index of the unit in the call, and its parts between white space.
     private typealias UnitWord = (unit: Int, parts: [String])
 
+    /// The texts of `occurrences` on `track`, or nil when one of them does not show.
+    package func texts(of occurrences: [WordOccurrence], on track: TrackID) -> [String]? {
+        guard let track = tracks.first(where: { $0.id == track }) else { return nil }
+        let words = Dictionary(
+            shownWords(on: track, only: Set(occurrences)).map { ($0.occurrence, $0.text) },
+            uniquingKeysWith: { first, _ in first })
+        let texts = occurrences.compactMap { words[$0] }
+        return texts.count == occurrences.count ? texts : nil
+    }
+
     /// Corrects the text of `occurrences` to `text`, and returns the words that show in their place, in timeline order.
     /// The words that are equal at the two ends stay as they are, and the words between them are the one place that
     /// changes. With the same count of words, each word keeps its number and its range. No new word removes the words,
@@ -71,7 +81,7 @@ extension Session {
         } else {
             shown.subtract(touched.map(\.occurrence))
             shown.formUnion(try share(touched, among: typed.map { $0.joined(separator: " ") }))
-            return shownWords(on: track, clips: clips).filter { shown.contains($0.occurrence) }
+            return shownWords(on: track, clips: clips, only: shown)
         }
 
         var parts = [[String]](repeating: [], count: units.count)
@@ -83,7 +93,7 @@ extension Session {
             texts[number] = text
         }
         setTexts(texts, in: transcript)
-        return shownWords(on: track, clips: clips).filter { shown.contains($0.occurrence) }
+        return shownWords(on: track, clips: clips, only: shown)
     }
 
     /// The words of `occurrences` in timeline order, with their track and the range of its clips from the first named
@@ -98,9 +108,9 @@ extension Session {
             else { return nil }
             return (track, first..<(last + 1), shownWords(on: track, clips: first..<(last + 1)))
         }
-        let present = Set(lanes.flatMap { $0.words.map(\.occurrence) })
-        if let missing = occurrences.first(where: { !present.contains($0) }) { throw .unknownWord(missing) }
         let named = Set(occurrences)
+        let present = Set(lanes.flatMap { $0.words.lazy.map(\.occurrence).filter(named.contains) })
+        if let missing = occurrences.first(where: { !present.contains($0) }) { throw .unknownWord(missing) }
         guard lanes.count == 1, named.count <= Self.correctionLimit, Set(named.map(\.word.transcript)).count == 1
         else { throw .wordsNotTogether }
         let words = lanes[0].words.filter { $0.occurrence.word.transcript == occurrences[0].word.transcript }

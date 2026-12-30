@@ -44,11 +44,11 @@ struct DuckDraft: Equatable {
 /// the lists are not valid. Cancel takes Esc, and Apply takes Return.
 struct DuckSheet: View {
     let model: SessionWindow
-    let tracks: [Track]
+    let studio: Studio
     @State private var draft: DuckDraft
 
-    init(model: SessionWindow, tracks: [Track], draft: DuckDraft) {
-        (self.model, self.tracks) = (model, tracks)
+    init(model: SessionWindow, studio: Studio, draft: DuckDraft) {
+        (self.model, self.studio) = (model, studio)
         _draft = State(initialValue: draft)
     }
 
@@ -89,7 +89,7 @@ struct DuckSheet: View {
             Text(title.key).gridColumnAlignment(.trailing)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(tracks, id: \.id) { track in
+                    ForEach(studio.session.tracks, id: \.id) { track in
                         Toggle(
                             isOn: Binding(
                                 get: { draft[keyPath: list].contains(track.id) },
@@ -106,7 +106,7 @@ struct DuckSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(height: min(120, CGFloat(tracks.count) * 20))
+            .frame(height: min(120, CGFloat(studio.session.tracks.count) * 20))
             // Both lists name the same tracks, so VoiceOver reads the list title on entry.
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(title.key))

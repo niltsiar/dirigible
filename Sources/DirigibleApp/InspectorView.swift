@@ -70,7 +70,9 @@ struct InspectorView: View {
             case .episode: EpisodeInspector(model: model, studio: studio)
             case .marker: MarkerInspector(model: model, studio: studio)
             case .silences: SilencesInspector(model: model, studio: studio)
-            case .transcript: TranscriptPane(model: model, studio: studio)
+            case .transcript:
+                // An overlay does not change the size of its view, so a new text measures no view around the pane.
+                Color.clear.overlay { TranscriptPane(model: model, studio: studio) }
             }
         }
         .padding(12)

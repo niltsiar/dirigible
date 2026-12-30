@@ -18,7 +18,7 @@ The red-first log of each slice and each fix is its control (tdd steps 4 and 7),
 - The build command is `scripts/with-lock.sh swift build --build-tests`, with no pipe. The test command is `scripts/test-filter.sh --skip-build --exact <name>`.
 - Never apply an edit with a script in the build or test command: one mutate.py call takes the edits of several places and files (its docstring).
 - After `NO TESTS` or `BUILD FAILED`, correct the filter or the mutant and run it again.
-- Warnings are errors, so mutate the source of a value, not the place that uses it.
+- Warnings are errors, so mutate the source of a value, or keep each binding in use (`x && false`).
 - Pass the assertion message of the killing test with `--expect <text>`, not a test name. A guard and its refusal message read the limit from one variable.
 - Pass `--timeout <seconds>`, a few times the green test time: a hang gives `killed (hang)`, with `--expect` only when the text came before the kill. A mutant on a wait puts `WAIT_LIMIT=<n>` in front of its test command (`WAIT_LIMIT=<n> scripts/test-filter.sh ...`), with n below the `--timeout` seconds, and passes `--expect '<message> (hang bound <n>.0 seconds)'`. A crash or a throw before the assert gives `WRONG FAILURE`: the mutant keeps the shape of the data that later code reads, and the test reads its input with `try?`. When a product guard threw the error, run the mutant again with `--expect` set to its printed text.
 - mutate.py restores only the source file, from a hash-checked copy, never from git. So the build command first deletes or builds again each shared output that its test reads, also for a survivor that runs again. A `BUILD FAILED` right after another mutant can come from its outputs.

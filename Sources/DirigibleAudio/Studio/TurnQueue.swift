@@ -1,3 +1,5 @@
+import DirigibleCore
+
 /// A chain of turns on the main actor: each caller takes the next ticket and runs when `serving`
 /// reaches it, so the turns run one at a time in ticket order.
 @MainActor final class TurnQueue {

@@ -213,6 +213,7 @@ HOOK_TESTS = \
 	scripts/fetch-whisper-test-model.test.sh \
 	scripts/detach.test.sh \
 	scripts/at-commit.test.sh \
+	scripts/check-async-frames.test.sh \
 	scripts/test-hooks.test.sh
 
 test-hooks:

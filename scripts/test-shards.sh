@@ -2,7 +2,7 @@
 # Run all tests except AppBundleTests and DiskImageTests (make test) in shards after one build. A
 # shard is one test process. One queue holds the shards, and each of TEST_SHARDS processes takes the
 # next one when its last one ends, so no core waits while a shard is left.
-# Steps: swift build --build-tests; --list-tests of the bundle; the tests split by their key (the
+# Steps: swift build --build-tests; check-async-frames.py; --list-tests of the bundle; the tests split by their key (the
 # ID up to the first slash: a suite, or a free function) into the shards; the queue.
 # Shard cli has the CLI tests, because their fixture I/O slows the main actor of other tests (in one
 # process, the stall tripped the 60 s DeviceEventTests watchdog in 3 of 40 runs). Shard swap has the
@@ -115,6 +115,7 @@ end_bound=$((bound / 2))
 if [[ $limit -gt 0 ]]; then echo "test-shards: the shards have a limit of $limit s"; else echo "test-shards: no shard limit (TEST_SHARD_LIMIT=0)"; fi
 
 swift build --build-tests || { echo "test-shards: the build failed" >&2; exit 1; }
+"$(dirname "$0")/check-async-frames.py" .build/debug || exit 1
 mkdir -p "$logs"
 rm -f "$logs"/shard-*.log "$logs"/limit-* "$logs"/left-*
 : > "$steps"

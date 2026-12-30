@@ -1,5 +1,6 @@
 import AppKit
 import DirigibleAudio
+import DirigibleCore
 import Foundation
 
 /// An entry of the Model pop-up of the Transcribe sheet (UI council U15, U16).

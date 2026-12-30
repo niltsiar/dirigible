@@ -1,4 +1,5 @@
 import AppKit
+import DirigibleCore
 import SwiftUI
 
 extension AppDelegate {

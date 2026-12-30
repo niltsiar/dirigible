@@ -32,6 +32,8 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 root="$tmp/root"
 mkdir -p "$root/scripts" "$tmp/bin"
 cp "$here/test-shards.sh" "$here/with-lock.sh" "$here/lock-words.sh" "$root/scripts/"
+printf '#!/bin/bash\n[[ -z "${FAKE_MIXED_FRAMES:-}" ]] || { echo "check-async-frames: mixed"; exit 1; }\n' > "$root/scripts/check-async-frames.py"
+chmod +x "$root/scripts/check-async-frames.py"
 export FAKE_DIR="$tmp" FAKE_PID_FILE="$root/.git/dirigible-build.lock/pid"
 # The fake swift logs its arguments and the lock hold; FAKE_BUILD_FAIL makes the build fail.
 cat > "$tmp/bin/swift" <<'EOF'
@@ -279,6 +281,11 @@ run TEST_SHARDS=3
 run TEST_SHARDS=3 FAKE_BUILD_FAIL=1
 [[ $code -ne 0 ]] || fail "build: exit 0"
 grep -q '^runner' "$tmp/args.log" && fail "build: a runner ran: $(cat "$tmp/args.log")"
+
+# A build that mixes the frame sizes of a shared async function runs no shard.
+run TEST_SHARDS=3 FAKE_MIXED_FRAMES=1
+[[ $code -eq 1 ]] || fail "mixed frames: exit $code"
+grep -q '^runner' "$tmp/args.log" && fail "mixed frames: a runner ran: $(cat "$tmp/args.log")"
 
 # The shard limit L (C7): TEST_SHARD_LIMIT, else max(2400, 1.5 x the largest of the last 10 push-check holds of the
 # holds log in the git common dir, a line with no fifth column limit and a hold x 1.5 over 2400 s). Each step (the list, each

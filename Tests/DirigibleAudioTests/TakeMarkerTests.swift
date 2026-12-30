@@ -207,8 +207,7 @@ struct TakeMarkerTests {
         chmod(clips.path, 0o500)
         defer { chmod(clips.path, 0o755) }
 
-        // -54 is permErr, the ExtAudioFile status for a folder with no write access.
-        await #expect(throws: StudioError.finalize(.writeFailed(file: "Clips/take1-1-1.wav", status: -54))) {
+        await #expect(throws: StudioError.finalize(.writeFailed(file: "Clips/take1-1-1.wav", status: EACCES))) {
             try await studio.stopRecording()
         }
 

@@ -106,6 +106,15 @@ import Testing
         await model.close()
     }
 
+    /// A full disk has the text that says so, with no code. Another disk fault keeps its file and code.
+    @Test func aFullDiskGetsItsOwnText() {
+        let full = L10n.message(for: ArchiveFault.clip(.write(file: "a.wav", errno: ENOSPC)))
+        let lost = L10n.message(for: ArchiveFault.clip(.write(file: "a.wav", errno: EIO)))
+
+        #expect(full == L10n.errorSplitSpace.text)
+        #expect(lost == L10n.errorArchiveClip.format("a.wav", 5))
+    }
+
     /// C20 (d): Unarchive refuses at the need minus 1 with an alert that names both numbers, and runs
     /// at the need.
     @Test func unarchiveRefusesUnderTheNeed() async throws {

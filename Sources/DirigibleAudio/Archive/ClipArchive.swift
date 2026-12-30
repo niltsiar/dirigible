@@ -26,7 +26,8 @@ public enum ClipArchiveFault: Error, Hashable, Sendable {
     /// A file at the target name holds other audio.
     case nameTaken(path: String)
     /// A decode fault of the source or of the new file, frames or an MD5 that differ, a source
-    /// with fewer frames than its pool entry, or a status of the codec at a write of the new file.
+    /// with fewer frames than its pool entry, or a status of the codec, with no errno, at a write of
+    /// the new file.
     case mismatch(path: String)
     /// The errno of a write, a flush, a rename, or an unlink.
     case write(file: String, errno: Int32)
@@ -315,17 +316,21 @@ private func decode(
     guard input.fileFormat.sampleRate == Double(rate), Int(input.fileFormat.channelCount) == channels,
         let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: blockFrames)
     else { throw .mismatch(path: name) }
-    // A status of the clip writer has no errno, so the FLAC stays and the job goes on.
-    let writer: ClipWriter
-    do { writer = try ClipWriter(url: target, file: targetName, format: input.processingFormat) } catch {
-        throw .mismatch(path: name)
+    func writing<Value>(_ body: () throws(FinalizeError) -> Value) throws(ClipArchiveFault) -> Value {
+        do throws(FinalizeError) { return try body() } catch {
+            guard case .writeFailed(_, let code) = error else { throw .mismatch(path: name) }
+            throw writerFault(code, file: targetName, source: name)
+        }
+    }
+    let writer = try writing { () throws(FinalizeError) in
+        try ClipWriter(url: target, file: targetName, format: input.processingFormat)
     }
     while input.framePosition < input.length {
         if isCancelled() { return false }
         do { try input.read(into: buffer, frameCount: blockFrames) } catch { throw fault(error) }
         guard buffer.frameLength > 0 else { throw .mismatch(path: name) }
-        do { try writer.write(buffer) } catch { throw .mismatch(path: name) }
+        try writing { () throws(FinalizeError) in try writer.write(buffer) }
     }
-    do { try writer.close() } catch { throw .mismatch(path: name) }
+    try writing { () throws(FinalizeError) in try writer.close() }
     return true
 }

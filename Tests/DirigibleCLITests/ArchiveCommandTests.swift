@@ -46,20 +46,21 @@ struct ArchiveCommandTests {
         FileManager.default.createFile(atPath: url.appending(path: ".lock").path, contents: nil)
     }
 
-    /// 30,000 frames of mono noise from `seed`, 24-bit through the clip writer. Returns its entry.
-    static func writeWAV(_ url: URL, seed: Int) throws -> AudioFile {
+    /// `frames` frames of mono noise from `seed`, 24-bit through the clip writer. Returns its entry.
+    static func writeWAV(_ url: URL, seed: Int, frames: Int = 30_000) throws -> AudioFile {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 30_000))
-        buffer.frameLength = 30_000
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        buffer.frameLength = AVAudioFrameCount(frames)
         var state = UInt64(seed + 1)
-        for frame in 0..<30_000 {
+        for frame in 0..<frames {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             buffer.floatChannelData![0][frame] = Float(Int32(truncatingIfNeeded: state >> 40) - 8_388_608) / 8_388_608
         }
         let writer = try ClipWriter(url: url, file: url.lastPathComponent, format: format)
         try writer.write(buffer)
         try writer.close()
-        return AudioFile(id: FileID(url.lastPathComponent), path: url.lastPathComponent, layout: .mono, length: 30_000)
+        return AudioFile(
+            id: FileID(url.lastPathComponent), path: url.lastPathComponent, layout: .mono, length: Frames(frames))
     }
 
     func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() }

@@ -27,7 +27,7 @@ public enum KeptReason: Hashable, Sendable {
     case flacNameTaken
     /// A decode fault of the source, frames or an MD5 that differ, fewer frames than the pool
     /// entry, or a status of the codec at a write of the new file. `frames` decoded before the
-    /// fault. A POSIX I/O fault is never this: it stops the job.
+    /// fault. A fault of the disk at a read or a write is never this: it stops the job.
     case damaged(frames: Frames)
 }
 
@@ -57,8 +57,10 @@ public func needsUnarchive(_ session: Session) -> Bool { session.archive != nil 
 /// (`archiveSources`), it saves the session with `archive = .flac` through `save` before the first
 /// file, so an older build refuses the package before a WAV goes, and sets `session` to the saved
 /// value. A damaged source stays, and the job goes on. When no file converts, it saves the session
-/// with no attribute again. After each file, it writes the peak cache file of the new file in `cache` from the
-/// file of the source (`PeakFile.rekey`); with no `cache`, the next pass computes the peaks again.
+/// with no attribute again, also when a fault stops the job while the WAV of the fault is there; when
+/// that save fails, the job throws the first fault and the attribute stays. After each file, it writes
+/// the peak cache file of the new file in `cache` from the file of the source (`PeakFile.rekey`); with
+/// no `cache`, the next pass computes the peaks again.
 /// It never reads or writes `session.xml` itself. Call it off the main actor, under the package
 /// lock.
 public func archivePackage(
@@ -139,6 +141,14 @@ func archivePackage(
     }
     guard seams.after(.saved) else { throw .cancelled }
 
+    // While no file converted, no FLAC needs the attribute that this job saved.
+    func unmark() throws(ArchiveFault) {
+        guard marks, report.converted.isEmpty else { return }
+        var working = session
+        working.archive = nil
+        try saved(working, save)
+        session = working
+    }
     let clips = package.appending(path: clipsFolderName)
     for (index, source) in sources.enumerated() {
         if isStopped() { throw .cancelled }
@@ -151,7 +161,10 @@ func archivePackage(
             switch error {
             case .notArchivable: report.kept[path] = .notArchivable
             case .mismatch: report.kept[path] = .damaged(frames: decodedFrames(of: clips.appending(path: path)))
-            default: throw .clip(error)
+            default:
+                // A fault after the unlink of the WAV leaves a FLAC that needs the attribute.
+                if exists(clips.appending(path: path)) { try? unmark() }
+                throw .clip(error)
             }
             continue
         }
@@ -163,13 +176,7 @@ func archivePackage(
             of: source.file, from: stamp, to: clips.appending(path: source.flac), rate: session.sampleRate, in: cache)
         progress(Double(index + 1) / Double(sources.count))
     }
-    // No file converted, so no FLAC needs the attribute that this job saved.
-    if marks, report.converted.isEmpty {
-        var working = session
-        working.archive = nil
-        try saved(working, save)
-        session = working
-    }
+    try unmark()
     return report
 }
 

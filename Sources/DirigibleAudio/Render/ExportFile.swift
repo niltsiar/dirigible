@@ -84,6 +84,17 @@ func writeFault(status: OSStatus, errno code: Int32) -> ExportError {
     status == -40 && code == ENOSPC ? .diskFull : .writeFailed(status)
 }
 
+/// Runs one `ExtAudioFile` call on a new clip file. Nil for `noErr`. For a status of -40 with an
+/// errno, a fault of the disk (ENOSPC, EIO, EFBIG), the errno; else the status. No errno (1 to
+/// `ELAST`) is a status of Core Audio.
+func clipWriteFault(_ call: () -> OSStatus) -> Int32? {
+    errno = 0
+    let status = call()
+    let code = errno
+    guard status != noErr else { return nil }
+    return status == -40 && code != 0 ? code : status
+}
+
 /// Sets `kAudioConverterEncodeBitRate` of the converter of `file`, then a nil converter
 /// configuration, so the file takes the change.
 private func setBitRate(_ bitRate: BitRate, of file: ExtAudioFileRef) throws(ExportError) {

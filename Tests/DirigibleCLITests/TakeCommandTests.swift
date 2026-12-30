@@ -102,7 +102,7 @@ struct TakeCommandTests {
             try await package.run("take", "finalize", "PKG")
                 == CLIResult(
                     status: 2, stdout: "",
-                    stderr: "Error: cannot write \(package.path)/Clips/take1-1-1.wav (status -54). "
+                    stderr: "Error: cannot write \(package.path)/Clips/take1-1-1.wav (status 13). "
                         + "The take is still pending.\n"))
         #expect(try await info().take == 1)
     }

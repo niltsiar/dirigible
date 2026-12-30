@@ -87,6 +87,50 @@ extension PackageArchiveTests {
         #expect(try fixture.stored().archive == nil)
     }
 
+    /// Where a disk fault stops an archive of `a.wav` and `b.wav`, and if the attribute stays.
+    enum StoppedArchive: CaseIterable {
+        case noFileConverted, oneFileConverted, theWAVIsGone, markedBefore, theSaveFails
+
+        var keepsTheAttribute: Bool { self != .noFileConverted }
+    }
+
+    /// An archive that a fault stops with no FLAC saves the session with no attribute, so the user can
+    /// start the archive again. The job always throws the first fault.
+    @Test(arguments: StoppedArchive.allCases)
+    func aStoppedArchiveWithNoFLACHasNoAttribute(stop: StoppedArchive) throws {
+        let fixture = try ArchiveFixture()
+        var session = Session(sampleRate: ArchiveFixture.rate)
+        for name in ["a.wav", "b.wav"] { try session.addFile(try fixture.addWAV(name, seed: 1)) }
+        if stop == .markedBefore { session.archive = .flac }
+        _ = try fixture.save(session)
+        let failing = stop == .oneFileConverted ? "b.wav" : "a.wav"
+        var seams = ArchiveSeams()
+        seams.archive = { file, package, rate, isStopped throws(ClipArchiveFault) in
+            guard file.path == failing else {
+                return try archiveClip(file, in: package, rate: rate, isCancelled: isStopped)
+            }
+            if stop == .theWAVIsGone {
+                _ = try archiveClip(file, in: package, rate: rate, isCancelled: isStopped)
+            }
+            throw .write(file: file.path, errno: EIO)
+        }
+        var saves = 0
+
+        #expect(throws: ArchiveFault.clip(.write(file: failing, errno: EIO))) {
+            try archivePackage(
+                &session, in: fixture.package, progress: { _ in }, isStopped: { false },
+                save: { value throws(SessionFileError) in
+                    saves += 1
+                    if stop == .theSaveFails, saves == 2 { throw .writeFailed(step: "test", errno: EIO) }
+                    return try fixture.save(value)
+                }, seams: seams)
+        }
+
+        #expect((try fixture.stored().archive == .flac) == stop.keepsTheAttribute)
+        #expect((session.archive == .flac) == stop.keepsTheAttribute, "the session in memory is the saved one")
+        #expect(stop != .theSaveFails || saves == 2, "the job tries the save")
+    }
+
     /// The Apple FLAC encoder refuses a rate over the FLAC limit of 655,350 Hz ('fmt?', probe
     /// `probes/fix-codec-rate` of run 2026-11-04-flac-archive). A codec status is no POSIX I/O
     /// fault: each WAV stays as damaged, and the job goes on to the next file. Fail value: the job

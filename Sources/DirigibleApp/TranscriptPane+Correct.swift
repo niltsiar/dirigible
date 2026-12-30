@@ -84,6 +84,7 @@ extension TranscriptTextView {
         {
             pick(text.unitIndexes(touching: unit.text))
         }
+        model?.clickOutsideCorrection()
         let menu = super.menu(for: event) ?? NSMenu()
         let action = #selector(correctSelectedWords(_:))
         if !menu.items.contains(where: { $0.action == action }) {

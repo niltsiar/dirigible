@@ -112,13 +112,20 @@ final class UndoRoutingWindow: NSWindow {
 
     /// Command-= zooms in as Command-plus does (U1): on a US keyboard the item of Command-"+"
     /// needs Shift (probe K1). The Spanish Shift-0 gives "=" too, so an "=" with Shift does not zoom.
+    /// Command-F with the focus in the Transcript tab goes to its find field: the key is also the key of Edit > Fade.
     /// Only the four modifier keys count: Caps Lock and the keypad flag do not change the key.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, event.charactersIgnoringModifiers == String(MenuKeys.zoomInEquals.key.character),
-            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, let model
+        if event.type == .keyDown, let model, let key = event.charactersIgnoringModifiers?.lowercased(),
+            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
         {
-            model.run(TimelineCommand.zoomIn)
-            return true
+            if key == String(MenuKeys.zoomInEquals.key.character) {
+                model.run(TimelineCommand.zoomIn)
+                return true
+            }
+            if key == String(MenuKeys.findInTranscript.key.character), model.transcriptHasFocus {
+                model.focusFind()
+                return true
+            }
         }
         return super.performKeyEquivalent(with: event)
     }

@@ -14,6 +14,7 @@ struct TranscriptPane: View {
             empty
         } else {
             VStack(spacing: 0) {
+                TranscriptFindRow(model: model)
                 followToggle
                 // The values are read here, so a new revision, a focus request, or a timeline change
                 // runs `updateNSView`.

@@ -42,6 +42,11 @@ enum MenuKeys {
     static let showIndex = KeyboardShortcut("2", modifiers: [.command, .shift])
     /// Edit > Find in Session Index: shows the pane and focuses its search field.
     static let findInIndex = KeyboardShortcut("f", modifiers: [.command, .shift])
+    /// The find field of the Transcript tab. The window takes it, only with the focus in that tab
+    /// (`UndoRoutingWindow`). It is not in `all`: with the focus elsewhere, the key is Edit > Fade.
+    static let findInTranscript = KeyboardShortcut("f")
+    static let findNext = KeyboardShortcut("g")
+    static let findPrevious = KeyboardShortcut("g", modifiers: [.command, .shift])
     /// View > Show Bins, the Bins segment of the leading pane (F22): the Clipboard key of Hindenburg.
     static let showBins = KeyboardShortcut("c", modifiers: [.command, .option])
     /// View > Show Transcript (landing 2 of the transcript run).
@@ -85,8 +90,8 @@ enum MenuKeys {
             stopAndReturn,
             reverse, pause,
             forward, slowReverse, slowForward, start, end, previousClip, nextClip, takeTime, zoomInEquals,
-            loudnessMeter, inspector, showIndex, findInIndex, showBins, transcript, snap, grid, variSpeed, faster,
-            slower,
+            loudnessMeter, inspector, showIndex, findInIndex, findNext, findPrevious, showBins, transcript, snap,
+            grid, variSpeed, faster, slower,
         ] + system
 }
 

@@ -11,6 +11,7 @@ extension TranscriptTextView {
     /// the track of each selected unit (decision 0073); with no unit in it, it clears the range. A
     /// caret and a selection that the pane sets itself write nothing.
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        defer { model?.updateFindPlace() }
         let spans = ranges.map(\.rangeValue)
         let (lower, upper) = (spans.map(\.location).min() ?? 0, spans.map(NSMaxRange).max() ?? 0)
         guard !selfSelecting, upper > lower, let text = currentText, let session = model?.studio?.session else {

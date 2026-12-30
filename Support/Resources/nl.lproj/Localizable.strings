@@ -842,6 +842,11 @@
 "transcript.gotoword" = "Ga naar woord";
 "transcript.selected" = "%lld woorden geselecteerd";
 "transcript.selected.one" = "1 woord geselecteerd";
+"transcript.find.label" = "Zoek in transcript";
+"transcript.find.place" = "%lld van %lld";
+"transcript.find.count" = "%lld resultaten";
+"transcript.find.count.one" = "1 resultaat";
+"transcript.find.none" = "Geen resultaten";
 "panel.transcript.track" = "Spoor:";
 "alert.transcript.badfile" = "%@ is geen Whisper-JSON-, WebVTT- of SRT-bestand met woorden met tijden.";
 "alert.transcript.take" = "Het transcript is niet geïmporteerd terwijl een take bezig was.";
@@ -1059,6 +1064,9 @@
 
 /* Edit > Find in Session Index */
 "menu.edit.find.index" = "Zoek in sessie-index…";
+"menu.edit.find.transcript" = "Zoek in transcript…";
+"menu.edit.find.next" = "Zoek volgende";
+"menu.edit.find.previous" = "Zoek vorige";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Sleepmodus";

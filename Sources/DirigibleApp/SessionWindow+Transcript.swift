@@ -22,11 +22,16 @@ extension SessionWindow {
     /// View > Show Transcript (P1, Shift-Command-T): shows the inspector at the Transcript tab and
     /// gives the focus to the pane. A refused Episode draft keeps the Episode tab.
     func showTranscript() {
-        guard studio != nil else { return }
+        if openTranscriptTab() { transcriptFollow.focusRequest = true }
+    }
+
+    /// Shows the inspector at the Transcript tab. False when a refused Episode draft keeps the Episode tab.
+    func openTranscriptTab() -> Bool {
+        guard studio != nil else { return false }
         selectInspectorTab(.transcript)
-        guard inspectorTab == .transcript else { return }
+        guard inspectorTab == .transcript else { return false }
         if !showsInspector { toggleInspector() }
-        transcriptFollow.focusRequest = true
+        return true
     }
 
     /// The display tick: marks the units that hold `frame` in the pane, when it shows (P4).

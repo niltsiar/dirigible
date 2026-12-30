@@ -842,6 +842,11 @@
 "transcript.gotoword" = "Aller au mot";
 "transcript.selected" = "%lld mots sélectionnés";
 "transcript.selected.one" = "1 mot sélectionné";
+"transcript.find.label" = "Rechercher dans la transcription";
+"transcript.find.place" = "%lld sur %lld";
+"transcript.find.count" = "%lld résultats";
+"transcript.find.count.one" = "1 résultat";
+"transcript.find.none" = "Aucun résultat";
 "panel.transcript.track" = "Piste\U00A0:";
 "alert.transcript.badfile" = "%@ n\U2019est pas un fichier JSON Whisper, WebVTT ou SRT avec des mots horodatés.";
 "alert.transcript.take" = "La transcription n\U2019a pas été importée pendant qu\U2019une prise était en cours.";
@@ -1059,6 +1064,9 @@
 
 /* Edit > Find in Session Index */
 "menu.edit.find.index" = "Rechercher dans l’index de la session…";
+"menu.edit.find.transcript" = "Rechercher dans la transcription…";
+"menu.edit.find.next" = "Rechercher le suivant";
+"menu.edit.find.previous" = "Rechercher le précédent";
 
 /* Edit > Drag Mode and its cue in the window subtitle (decision 0020) */
 "menu.edit.drag.mode" = "Mode de glissement";

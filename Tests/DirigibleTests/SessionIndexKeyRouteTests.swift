@@ -159,14 +159,14 @@ import Testing
         await model.close()
     }
 
-    /// A main menu whose items are the plain keys of the transport and the Snap item, each with no modifier.
+    /// A main menu whose items are the plain keys of the transport, Snap, Rename Track, and Delete, each with no modifier.
     @MainActor final class PlainKeyMenu: NSObject {
         var hits: [String] = []
         let menu = NSMenu()
 
         override init() {
             super.init()
-            for character in [" ", "j", "k", "l", "n", "h"] {
+            for character in [" ", "j", "k", "l", "n", "h", "\r", "\u{8}"] {
                 let item = NSMenuItem(title: character, action: #selector(hit(_:)), keyEquivalent: character)
                 item.keyEquivalentModifierMask = []
                 item.target = self

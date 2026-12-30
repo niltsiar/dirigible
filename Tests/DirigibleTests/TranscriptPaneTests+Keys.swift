@@ -67,6 +67,21 @@ extension TranscriptPaneTests {
         return (model, studio, window, view, pane)
     }
 
+    /// AppKit gives a key press to the first responder before the menu.
+    @Test func plainKeysInTheTextRunTheirMenuItems() async throws {
+        let (model, _, window, _, pane) = try await keyWindow("Keys", focus: true)
+        let spy = SessionIndexKeyRouteTests.PlainKeyMenu()
+        let previous = NSApp.mainMenu
+        NSApp.mainMenu = spy.menu
+        defer { NSApp.mainMenu = previous }
+        let keys: [(String, UInt16)] = [(" ", 49), ("j", 38), ("k", 40), ("l", 37), ("\r", 36), ("\u{8}", 51)]
+
+        for (character, code) in keys { window.sendEvent(key(.keyDown, character, code: code, in: window)) }
+
+        #expect(spy.hits == keys.map(\.0) && window.firstResponder === pane, "the text ran \(spy.hits)")
+        await model.close()
+    }
+
     /// The commands that open a panel, an alert, or another tab, or that move the focus. They
     /// would leave the pane, so the table cannot compare them.
     static let notComparable: Set<TimelineCommand> = [

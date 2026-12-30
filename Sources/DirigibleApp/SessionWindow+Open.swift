@@ -2,8 +2,10 @@ import DirigibleAudio
 
 /// The open of a session window.
 extension SessionWindow {
-    /// Opens the package off the main actor (`Studio.open` runs the recovery).
+    /// Opens the package off the main actor (`Studio.open` runs the recovery). A window that closed before its open
+    /// started opens nothing.
     func open(recovering: Bool) {
+        if case .closed = phase { return }
         self.recovering = recovering
         phase = .opening
         opening = Task {

@@ -129,10 +129,10 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F115 | A taller automatic track height | Hindenburg PRO; tester 2026-10-04 | Dropped (covered by View > Taller Tracks) | R1 |
 | F116 | Record (input) gain for each device track | user 2026-10-14 | Later | R3 |
 | F117 | The agent log of a session in the app | user 2026-10-14 | Later | R16 |
-| F118 | Transcript import of SRT and Podcasting 2.0 JSON | Podcasting 2.0 | done, Release 4 run 11; Later: Podcasting 2.0 JSON, VTT word time tags | R7 |
+| F118 | Transcript import of SRT and Podcasting 2.0 JSON | Podcasting 2.0 | done, Release 10 run 6 (SRT came in Release 4 run 11; the import does not keep the names of the speakers, and the report says so); Later: VTT word time tags | R7 |
 | F119 | Transcript speakers: names, and a speaker-to-track map | Descript | done, Release 10 run 3 (File > Export Transcript, `dirigible transcript export`, and the tool `transcript_export`: the transcripts of all tracks in one file, in timeline order, with the track name as the speaker; the names are an option); Later: a speaker-to-track map | R7 |
 | F120 | Transcript text corrections, shown cut words, and find | Hindenburg PRO, Descript | done, Release 10 run 5 (find in the Transcript tab, Edit > Correct Words as one undo step with the times kept, `dirigible transcript correct`, and the tool `transcript_correct`); Later: shown cut words, a correction of all matches | R7 |
-| F121 | Transcript export: VTT, SRT, and JSON | Podcasting 2.0, Apple Podcasts, Spotify | done, Release 4 run 11; Later: JSON | R10 |
+| F121 | Transcript export: VTT, SRT, and JSON | Podcasting 2.0, Apple Podcasts, Spotify | done, Release 10 run 6 (Podcasting 2.0 JSON, with the speaker of each segment; WebVTT and SRT came in Release 4 run 11) | R10 |
 | F122 | Chapters import from chapters.json | Podcasting 2.0 | done, Release 4 run 4 | R10 |
 | F123 | Cue point import from recorder files, and the marker number keys | Hindenburg PRO | Later | R7 |
 | F124 | A second copy of each take on a second disk | Reaper; tester 2026-10-11 | done, Release 8 runs 2 and 3 (Dirigible > Settings > Second copy sets a folder; each take also goes to a package there, on its own queue, and a fault of that disk stops no take; `dirigible record --second-copy`; Settings shows a folder that is not available, and each fault line and the Quit alert give a next step); Later: a copy off the Mac, a live indicator of the copy, a fill of a session gap from the copy | R6 |

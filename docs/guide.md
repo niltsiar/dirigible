@@ -539,7 +539,7 @@ Choose **View > Show Transcript** (Shift-Command-T) to show the inspector at the
 
 The command moves the keyboard focus to the text, with the text cursor at the first word of the paragraph at the playhead, so VoiceOver reads from there. The **Transcript** tab makes the inspector at least 320 pt wide, and the window gets wider if it needs to. The width that you set does not change, and the other tabs use it. A drag to 320 pt or less saves the lower of your width and 320 pt, and a drag above 320 pt saves that width. A click on the **Transcript** tab shows the tab and keeps the focus where it was. With the tab shown, the menu item reads **Hide Transcript**, and it hides the inspector. A selection in the lanes does not change the tab.
 
-The keys work as they do in the lanes: Space plays, and Command-Z undoes the session. Only Command-F is different: it goes to the find field over the text. If a transcript file is missing or damaged, a line above the text names the transcript, and the words of the other transcripts still show.
+The keys work as they do in the lanes: Space plays, and Command-Z undoes the session. Some keys are different. Command-F goes to the find field over the text, and Return [corrects words](#correct-words). Delete and the Shift-arrow keys act on the words, as [Select and cut by words](#select-and-cut-by-words) says. If a transcript file is missing or damaged, a line above the text names the transcript, and the words of the other transcripts still show.
 
 The word at the playhead has a line under it, in the color of the playhead line of the lanes. It moves with the playhead during play and after a seek. Two words that overlap on two tracks both have the line. With **Increase Contrast** on in System Settings, the line is thicker.
 
@@ -558,7 +558,7 @@ Choose **Edit > Find in Transcript...** to put the text cursor in the find field
 - Press Return to put the playhead at the match. Press Return again to go to the next match, and press Shift-Return to go to the one before. The arrow buttons, **Edit > Find Next** (Command-G), and **Edit > Find Previous** (Shift-Command-G) do the same with the focus in the text. After the last match, the search starts again at the first one.
 - A match is a selection: the lanes select its time, and Cut, Copy, and Delete act on it. While a match is selected, its place shows beside the field, for example "3 of 17".
 - Press Esc to go back to the text. The search stays, so Command-G still goes to the next match.
-- When no word matches, the field says "No matches", and the selection stays. After an edit, the matches are those of the new text.
+- When no word matches, "No matches" shows beside the field, and the selection stays. After an edit, the matches are those of the new text.
 - While the text cursor is in the find field, the pane does not follow the playhead, so a match stays in view during a play.
 
 VoiceOver says the number of matches after you stop typing. At each step it says the word and its place.
@@ -1519,7 +1519,7 @@ By default, an agent edits only sessions that are closed in the app. To let an a
 
 - An edit of an agent on an open session runs in the app, and the window shows it at once. It does not move the playhead, the selection, the scroll, or the zoom.
 - Each edit of an agent is one Undo step. The Edit menu names the agent, for example "Undo Claude Code Edit". Command-Z undoes it.
-- An agent can change a name or a text while you type in its field. The text that you type stays, and it is saved when you leave the field. One Undo then gives the value of the agent.
+- An agent can change a name or a text while you type in its field. The text that you type stays, and it is saved when you leave the field. One Undo then gives the value of the agent. A [correction of words](#correct-words) is different: when the agent changed the same words, your text is not saved.
 - A `batch` call is one Undo step for all its edits. A step of a batch is a call to a tool that edits `session.xml` only and has no file argument. These are not steps: `marker_set` with `image`, `episode_set` with `artwork`, `track_match_voice` with `reference`, `transcript_cut`, `transcript_correct`, `clip_split_stereo`, `clip_denoise`, `clip_repair`, `clip_debleed`, `clip_level_over_time`, `clip_sync`, `import`, `import_session`, `preset_set`, `preset_remove`, the `bin` tools, and `favorites_add`. Each edit of a batch sees the session after the edits before it, so a ripple moves the frames of the later edits.
 - The title bar of each session window shows "Agent" with a sparkles symbol while an agent tool is connected to Dirigible. The mark does not tell which session the agent edits.
 - The app refuses an edit of an agent during a take, an import, or a level, during a drag, while the window closes, during Quit, and while the window shows an alert, a sheet, or a panel. The agent gets the error "`<path>` is busy in Dirigible", with the cause and what to do next.

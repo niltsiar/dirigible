@@ -119,6 +119,16 @@ struct ReadableSubtitlesTests {
         #expect(ReadableSubtitles.lines(of: run + "Swift" + run, width: 32) == [run, "Swift" + run.dropLast(3), "あああ"])
     }
 
+    /// A dash starts the words of a speaker, so it stays with the word after it.
+    @Test func aMarkStaysOnTheLineOfItsWord() {
+        func lines(_ text: String) -> [String] { ReadableSubtitles.lines(of: text, width: 32) }
+
+        #expect(lines("Est-ce que tu vas bien ou est-ce ?") == ["Est-ce que tu vas bien ou", "est-ce ?"])
+        let run = String(repeating: "あ", count: 31)
+        #expect(lines("\(run)あ ?") == [run, "あ ?"])
+        #expect(lines("Did you see the game last night? - Yes") == ["Did you see the game last night?", "- Yes"])
+    }
+
     /// A text with one unit for each character has no spaces, so a subtitle holds 64 characters. A longer text is
     /// cut at its middle.
     @Test func aUnitForEachCharacterFillsTheTwoLines() {

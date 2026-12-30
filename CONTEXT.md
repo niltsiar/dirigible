@@ -22,6 +22,10 @@ _Avoid_: token, segment
 One place of a word on the timeline: the word under one clip. A duplicated clip shows its words as two occurrences.
 _Avoid_: instance, hit
 
+**Correction**:
+A change of the text of words that are next to each other on one track. The audio stays (decision 0055).
+_Avoid_: text edit, replacement
+
 **Subtitle file**:
 The SRT, WebVTT, or Podcasting 2.0 JSON file that a transcript export writes, of one or more transcripts. It has subtitles, not cues: a subtitle can join several words.
 _Avoid_: captions file

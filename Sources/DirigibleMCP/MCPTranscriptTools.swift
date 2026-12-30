@@ -146,8 +146,9 @@ let transcriptTools = [
             + "it can leave the pause beside it.",
         [correctOccurrences, correctText], batch: .alone
     ) { a throws(ToolError) in
-        let words = try TranscriptWork.occurrences(try a[correctOccurrences])
+        let occurrences = try a[correctOccurrences]
         let text = try a[correctText]
+        let words = try TranscriptWork.occurrences(occurrences)
         return .edit(ripple: false) { session throws(SessionError) in
             try TranscriptWork.correct(&session, words, to: text)
         }

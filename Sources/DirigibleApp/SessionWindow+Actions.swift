@@ -113,7 +113,7 @@ extension SessionWindow {
             return
         }
         endCheckingConsent()
-        saveCorrection(keepRefused: true)
+        saveCorrection()
         if await startTake(armed: tracks, playhead: nil, preRoll: preRoll).isBusy { beep() }
     }
 

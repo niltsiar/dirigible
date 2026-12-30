@@ -232,7 +232,7 @@ extension SessionWindow {
         }
         // A second guard of the click delay, after the disabled button (C8).
         guard canPressRecord(consent) else { return }
-        saveCorrection(keepRefused: true)
+        saveCorrection()
         consent.begin()
         // Also after the microphone prompt: a take that differs from the one on the sheet does not start. The
         // click is a Record of the user, so the window rules of an agent take do not run.

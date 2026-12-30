@@ -4,7 +4,7 @@ import DirigibleAudio
 extension AppDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// During a take, one question. A refused episode or marker draft stops Quit, as it stops Close. Then the
+    /// During a take, one question. A refused draft or correction stops Quit, as it stops Close. Then the
     /// takes of all windows end. Quit saves the typed texts, and it waits for the Favorites edits for
     /// `copyWaitLimit` at most (decision 0081). The windows take input in that wait, so they settle after
     /// it. While a copy writer of the app writes, also with no window open, Quit asks again after each Wait
@@ -21,9 +21,13 @@ extension AppDelegate {
             cancelQuit()
             return .terminateCancel
         }
-        if let held = windows.values.first(where: { $0.holdsRefusedEpisode() || $0.holdsRefusedMarker() }) {
+        let held = windows.values.first {
+            $0.holdsRefusedEpisode() || $0.holdsRefusedMarker() || $0.holdsRefusedCorrection()
+        }
+        if let held {
             cancelQuit()
             held.window?.makeKeyAndOrderFront(nil)
+            held.transcriptCorrection?.popover?.focus()
             return .terminateCancel
         }
         // After the cancel gates and before the settle: no agent edit can come after its window

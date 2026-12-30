@@ -58,11 +58,7 @@ extension SessionWindow {
     func correctWords() {
         guard canEdit, let studio, let pane = transcriptFollow.pane else { return beep() }
         if studio.isArchived { return unarchiveFirst { [weak self] in self?.correctWords() } }
-        if let open = transcriptCorrection {
-            pane.showCorrection()
-            open.popover?.focus()
-            return
-        }
+        if transcriptCorrection != nil { return focusCorrection() }
         guard let text = pane.currentText else {
             pane.correctPending = true
             return
@@ -102,17 +98,33 @@ extension SessionWindow {
         focusTranscript()
     }
 
-    /// Applies a changed text and closes the popover. An empty text and a refused one change no word, so they go; with
-    /// `keepRefused` (a click outside, Record), a refused text stays open. A busy session takes no edit, so a changed
-    /// text waits for the next call. `commitDrafts()` and `startTake` do not call it: a job or a take of an agent must
-    /// not apply a half-typed text.
-    func saveCorrection(keepRefused: Bool = false) {
+    /// Applies a changed text and closes the popover. An empty text changes no word, so it goes. A refused text stays,
+    /// and a busy session takes no edit, so a changed text waits for the next call. `commitDrafts()` and `startTake` do
+    /// not call it: a job or a take of an agent must not apply a half-typed text.
+    func saveCorrection() {
         guard let correction = transcriptCorrection else { return }
         if correction.isChanged, !correction.isRemoval {
-            guard idleStudio != nil else { return }
-            if apply(correction) == nil, keepRefused { return }
+            guard idleStudio != nil, apply(correction) != nil else { return }
         }
         endCorrection()
+    }
+
+    /// The rule of `holdsRefusedMarker()` for a refused correction: the Transcript tab shows with the focus in the
+    /// popover. Archive Session, Close, and Quit call it. A busy session holds nothing, so Stop and Close and Stop and
+    /// Quit always go on. Nor does a session with no transcript left, because no pane can show the popover.
+    func holdsRefusedCorrection() -> Bool {
+        let wasRefused = transcriptCorrection?.refusal != nil
+        saveCorrection()
+        guard transcriptCorrection != nil, idleStudio != nil, canFindInTranscript else { return false }
+        if wasRefused { beep() }
+        if openTranscriptTab() { focusCorrection() }
+        return true
+    }
+
+    /// Shows the popover with the focus in its field. A pane that is not there yet does it when it has its text.
+    private func focusCorrection() {
+        transcriptFollow.pane?.showCorrection()
+        transcriptCorrection?.popover?.focus()
     }
 
     /// The words that show in the place of the corrected ones, or nil after a refusal.
@@ -272,7 +284,7 @@ extension SessionWindow {
 
     /// File > Close with the focus in the popover acts as a click outside.
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        model?.saveCorrection(keepRefused: true)
+        model?.saveCorrection()
         return false
     }
 }

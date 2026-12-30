@@ -178,6 +178,7 @@ extension SessionWindow {
     private let note = NSTextField(wrappingLabelWithString: "")
     private let height: NSLayoutConstraint
     private static let width: CGFloat = 280
+    private static let margin: CGFloat = 10
     private static let maximumLines: CGFloat = 6
 
     init(model: SessionWindow, correction: TranscriptCorrection) {
@@ -194,17 +195,19 @@ extension SessionWindow {
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.isAutomaticTextReplacementEnabled = false
         editor.textContainerInset = NSSize(width: 2, height: 4)
-        editor.frame.size.width = Self.width
         editor.isVerticallyResizable = true
         editor.autoresizingMask = [.width]
         editor.textContainer?.widthTracksTextView = true
         editor.delegate = self
         editor.setAccessibilityLabel(L10n.transcriptCorrectLabel.text)
         editor.setAccessibilityIdentifier("transcript.correction")
-        scroll.documentView = editor
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        // The editor grows by what the scroll view grows, so it starts with the final width.
+        scroll.frame.size = NSSize(width: Self.width, height: 100)
+        editor.frame.size.width = scroll.contentSize.width
+        scroll.documentView = editor
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.setAccessibilityIdentifier("transcript.correction.note")
@@ -212,13 +215,18 @@ extension SessionWindow {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let content = NSViewController()
+        content.view = NSView()
+        content.view.addSubview(stack)
         NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: content.view.topAnchor, constant: Self.margin),
+            stack.bottomAnchor.constraint(equalTo: content.view.bottomAnchor, constant: -Self.margin),
+            stack.leadingAnchor.constraint(equalTo: content.view.leadingAnchor, constant: Self.margin),
+            stack.trailingAnchor.constraint(equalTo: content.view.trailingAnchor, constant: -Self.margin),
             height, scroll.widthAnchor.constraint(equalToConstant: Self.width),
             note.widthAnchor.constraint(equalToConstant: Self.width),
         ])
-        let content = NSViewController()
-        content.view = stack
         popover.contentViewController = content
         popover.behavior = .applicationDefined
         popover.animates = false
@@ -258,6 +266,13 @@ extension SessionWindow {
     func showNote() {
         note.stringValue = correction.note
         editor.setAccessibilityHelp(correction.note)
+        fitPopover()
+    }
+
+    /// A popover grows with its content, but it does not shrink with it.
+    private func fitPopover() {
+        guard let content = popover.contentViewController?.view else { return }
+        popover.contentSize = content.fittingSize
     }
 
     private func fitHeight() {
@@ -268,6 +283,7 @@ extension SessionWindow {
         let line = manager.defaultLineHeight(for: font)
         let text = min(max(manager.usedRect(for: container).height, line), line * Self.maximumLines)
         height.constant = ceil(text) + editor.textContainerInset.height * 2 + 2
+        fitPopover()
     }
 
     func textDidChange(_ notification: Notification) {

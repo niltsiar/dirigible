@@ -109,12 +109,12 @@ let transcriptTools = [
                 TranscriptWork.importLines(
                     try session.importTranscript(
                         file, name: title, track: track, at: frame, time: .take(takeNumber, map)),
-                    cues: file.cues, speakers: file.speakers, take: takeNumber)
+                    kind: file.kind, speakers: file.speakers, take: takeNumber)
             }
         }
         return .edit(ripple: false) { session throws(SessionError) in
             TranscriptWork.importLines(
-                try session.importTranscript(file, name: title, track: track, at: frame), cues: file.cues,
+                try session.importTranscript(file, name: title, track: track, at: frame), kind: file.kind,
                 speakers: file.speakers)
         }
     },

@@ -68,14 +68,14 @@ struct TranscriptCommand: ParsableCommand {
                         TranscriptWork.importLines(
                             try session.importTranscript(
                                 transcript, name: title, track: TrackID(track), at: Frames(at), time: .take(take, map)),
-                            cues: transcript.cues, speakers: transcript.speakers, take: take)
+                            kind: transcript.kind, speakers: transcript.speakers, take: take)
                     }
                 }
             } else {
                 lines = try editPackage(package, ripple: false, touchesClips: false) { session throws(SessionError) in
                     TranscriptWork.importLines(
                         try session.importTranscript(transcript, name: title, track: TrackID(track), at: Frames(at)),
-                        cues: transcript.cues, speakers: transcript.speakers)
+                        kind: transcript.kind, speakers: transcript.speakers)
                 }
             }
             print(lines.prefix(2).joined(separator: "\n"))

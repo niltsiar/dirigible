@@ -861,6 +861,7 @@
 "error.correct.busy" = "Die Session ist beschäftigt. Drücke Return erneut, wenn sie bereit ist.";
 "panel.transcript.track" = "Spur:";
 "alert.transcript.badfile" = "%@ ist kein JSON-, WebVTT- oder SRT-Transkript mit zeitlich festgelegten Wörtern.";
+"alert.transcript.encoding" = "%@ ist kein UTF-8-Text. Sichere die Datei als UTF-8 und importiere sie erneut.";
 "alert.transcript.take" = "Das Transkript wurde nicht importiert, während ein Take lief.";
 "alert.transcript.unreadable" = "%@ konnte nicht gelesen werden. %@";
 "alert.transcript.busy" = "Das Transkript wurde nicht importiert, während die Session beschäftigt war.";

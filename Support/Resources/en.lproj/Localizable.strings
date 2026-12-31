@@ -861,6 +861,7 @@
 "error.correct.busy" = "The session is busy. Press Return again when it's ready.";
 "panel.transcript.track" = "Track:";
 "alert.transcript.badfile" = "%@ isn't a JSON, WebVTT, or SRT transcript with timed words.";
+"alert.transcript.encoding" = "%@ isn't UTF-8 text. Save it as UTF-8, then import it again.";
 "alert.transcript.take" = "The transcript wasn't imported while a take was in progress.";
 "alert.transcript.unreadable" = "%@ couldn't be read. %@";
 "alert.transcript.busy" = "The transcript wasn't imported while the session was busy.";

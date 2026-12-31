@@ -71,6 +71,29 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
+    /// H5 of run release-10-hardening: the alert of a file in another encoding is not the one of a text that is no
+    /// transcript, and neither file changes the session.
+    @Test func aFileThatIsNotUTF8SaysSo() async throws {
+        let (model, studio, _, _) = try await open(try await package(spoken: false))
+        let before = studio.session
+        let latin = try #require("1\n00:00:01,000 --> 00:00:02,000\nOlé".data(using: .windowsCP1252))
+        let files: [(name: String, data: Data, alert: L10n)] = [
+            ("latin.srt", latin, .alertTranscriptEncoding),
+            ("notes.txt", Data("not a transcript".utf8), .alertTranscriptBadFile),
+        ]
+        for file in files {
+            let url = folder.url.appending(path: file.name)
+            try file.data.write(to: url)
+            model.importTranscript(from: url, track: "t1")
+            await finishImport(model)
+            #expect(model.alert == .transcriptImport(file.alert.format(file.name)), "\(file.name)")
+            model.alert = nil
+        }
+        let isUnchanged = studio.session == before && !studio.canUndo
+        #expect(isUnchanged, "no file changes the session")
+        await model.close()
+    }
+
     enum ImportedFile: CaseIterable {
         case clean, twoSpeakers, wordLeftOut
 

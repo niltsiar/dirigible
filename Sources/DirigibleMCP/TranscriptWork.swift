@@ -31,24 +31,30 @@ package enum TranscriptWork {
     /// The lines of an import: the ID and the count of kept words, then a line for each kind of
     /// skipped word. `transcript import` prints the first two on stdout and the others on stderr.
     /// With no ID (no kept word, so the session did not change), the ID line is left out.
-    /// With `cues`, each line names cues, because a cut removes a cue with no word times whole.
+    /// For a file of `.cues`, each line names cues, because a cut removes a cue with no word times whole. For a
+    /// `.mixed` file, the lines name words, and the line of the count says that some are cues.
     /// With `take`, the second line names the take and the placed and skipped counts, and holds
     /// the skipped units that had no clip under them.
     /// With two `speakers` or more in the file, the last line says that their names are not kept.
     package static func importLines(
         _ report: (id: TranscriptID?, kept: Int, skipped: Int, untimed: Int, repeated: Int, dropped: [String]),
-        cues: Bool, speakers: Int, take: Int? = nil
+        kind: TranscriptFile.Kind, speakers: Int, take: Int? = nil
     ) -> [String] {
-        let noun = cues ? "cue" : "word"
+        let noun = kind == .cues ? "cue" : "word"
         func units(_ count: Int) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
-        let note = cues ? ": a cut removes a whole cue when it has no word times." : "."
+        let note =
+            switch kind {
+            case .words: ""
+            case .cues: ": a cut removes a whole cue when it has no word times."
+            case .mixed: ": some are cues, and a cut removes a whole cue."
+            }
         var lines = report.id.map { [$0.description] } ?? []
         if let take {
             let removed = report.skipped > 0 ? " (audio removed by an edit)" : ""
             lines.append(
-                "take \(take): \(units(report.kept)) placed, \(report.skipped) skipped\(removed)" + (cues ? note : ""))
+                "take \(take): \(units(report.kept)) placed, \(report.skipped) skipped\(removed)" + note)
         } else {
-            lines.append("Imported \(units(report.kept))" + note)
+            lines.append("Imported \(units(report.kept))" + (note.isEmpty ? "." : note))
             if report.skipped > 0 {
                 lines.append(
                     "Skipped \(units(report.skipped)) with no clip under \(report.skipped == 1 ? "it" : "them").")

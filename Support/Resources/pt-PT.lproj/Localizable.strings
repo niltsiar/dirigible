@@ -861,6 +861,7 @@
 "error.correct.busy" = "A sessão está ocupada. Prima Return novamente quando terminar.";
 "panel.transcript.track" = "Faixa:";
 "alert.transcript.badfile" = "%@ não é uma transcrição JSON, WebVTT ou SRT com palavras temporizadas.";
+"alert.transcript.encoding" = "%@ não é texto UTF-8. Guarde o ficheiro como UTF-8 e importe-o novamente.";
 "alert.transcript.take" = "A transcrição não foi importada enquanto um excerto estava em curso.";
 "alert.transcript.unreadable" = "Não foi possível ler %@. %@";
 "alert.transcript.busy" = "A transcrição não foi importada enquanto a sessão estava ocupada.";

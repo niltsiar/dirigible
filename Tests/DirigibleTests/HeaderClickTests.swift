@@ -168,4 +168,27 @@ import Testing
         #expect(model.renamingTrack == "t1", "a double-click renames")
         await model.close()
     }
+
+    /// C4: Esc in a track name keeps the saved name, makes no undo entry, and gives the lanes the focus.
+    @Test func escapeDropsTheTypedName() async throws {
+        let (model, studio, window, view) = try await open()
+        model.startRename("t2")
+        await until("the name field has the focus") { editsName(1, in: view) }
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("Guest", replacementRange: editor.selectedRange())
+        await until("the typed name is a draft") { model.drafts["t2"] == "Guest" }
+
+        window.sendEvent(key(.keyDown, "\u{1b}", code: 53, in: window))
+        #expect(window.firstResponder === view.lanes, "Esc gives the focus to the lanes")
+        // The commit at the focus loss comes in a later update.
+        await runLoopPass()
+        drawNow(window)
+        model.commitDrafts()
+
+        #expect(studio.session.track("t2")?.name == "T2" && !studio.canUndo, "the typed name is saved")
+        #expect(model.renamingTrack == nil, "the rename goes on")
+        await until("the field shows the saved name") { nameFields(view).last?.stringValue == "T2" }
+        await model.close()
+    }
 }

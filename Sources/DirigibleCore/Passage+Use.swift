@@ -38,9 +38,7 @@ extension Session {
         var copy = self
         let index = try trackIndex(track)
         let present = presentReading(of: passage, on: tracks[index], in: range)
-        copy.passages[at] = try Passage(
-            id: id, layout: passage.layout, playing: number,
-            readings: passage.readings.map { $0.number == present.number ? present : $0 }, files: files)
+        copy.passages[at] = try passage.replacing(present, playing: number, files: files)
         copy.tracks[index].clips.remove(ids: Set(tracks[index].clips.filter { $0.link?.passage == id }.map(\.id)))
         // The visible range is empty on this track now, so its other clips move and none is cut.
         // The passages beside this one keep their places, so a swap back gives them back as they were.
@@ -115,7 +113,7 @@ extension Session {
     func coveredClips(
         of passage: Passage, on track: Track, in range: PassageRange, taken: inout Set<ClipID>
     ) -> [Clip] {
-        let listed = passage.readings.first { $0.number == passage.playing }!
+        let listed = passage.playingReading
         let linked = track.clips.filter { $0.link?.passage == passage.id }
         var used = Set(linked.map(\.id))
         func covered(_ frames: Range<Frames>, movedBy offset: Frames, beside neighbor: Clip) -> [Clip] {

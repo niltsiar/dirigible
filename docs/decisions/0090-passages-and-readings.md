@@ -93,7 +93,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - **Covered frames.** They stay covered: the other reading loses the same frames at each end. The covered part of the reading that plays is in no clip of the timeline, so the list keeps it from before. When the neighbor goes, a swap and a swap back bring the part back as a clip of its own.
 - **Level of a covered part.** It gets the gain, the envelope, and the ride of the linked clip beside it when both play one file. When an effect gave that clip another file, the part keeps its file and gets the gain without the added gain of the effect (0057). When the two files come from different recordings, it keeps its level. A drift-corrected file counts as another recording.
 - **Clip IDs.** A stored clip whose ID a clip of a track has gets a new one, "<id>@<frame>".
-- **The edges.** The list has no crossfade at an edge, so a swap back does not bring back a crossfade with another length, or a hard cut. An edge with a fade keeps the fade.
+- **The edges.** The list has no crossfade at an edge, so a swap back does not bring back a crossfade with another length, or a hard cut. An edge with a fade keeps the fade. The automatic crossfade is shorter, or 0, when the fade at the other edge of one of the two clips leaves less room, so a swap changes no fade.
 - A swap to the reading that plays changes nothing.
 
 `SessionError.readingRefused` gives the reason of a refusal, and a refused swap changes nothing. A swap is refused when:

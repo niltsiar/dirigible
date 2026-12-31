@@ -7,7 +7,7 @@ import Foundation
 public enum RawVerdict: Hashable, Sendable {
     /// The segment is in the pending take.
     case pendingTake
-    /// No clip of the session uses a pool file `<stem>.wav` that refers to the capture.
+    /// No clip of a track or of a reading uses a pool file `<stem>.wav` that refers to the capture.
     case notPlaced
     /// Every clause holds. A CAF that stays waits for the next sweep.
     case removable
@@ -59,8 +59,8 @@ func rawVerdict(
 
 /// The verdict of each segment whose CAF is in `Capture/`. A segment is placed when it is not in
 /// the pending take, its pool file has the path `<stem>.wav` and refers to its capture, and a clip
-/// of `session` uses that pool file; only a placed segment gets the gate. It reads file headers
-/// and sidecars and writes nothing, so call it off the main actor.
+/// of a track or of a reading (decision 0090) uses that pool file; only a placed segment gets the
+/// gate. It reads file headers and sidecars and writes nothing, so call it off the main actor.
 public func rawCaptures(of session: Session, in package: URL) -> [SegmentName: RawVerdict] {
     var verdicts: [SegmentName: RawVerdict] = [:]
     for name in (try? captureSegments(in: package)) ?? [] {
@@ -75,6 +75,9 @@ func verdict(of name: SegmentName, session: Session, in package: URL) -> RawVerd
     guard let file = session.files[FileID(name.stem)], file.path == "\(name.stem).wav",
         file.capture == CaptureID(name.stem),
         session.tracks.contains(where: { $0.clips.contains { $0.file == file.id } })
+            || session.passages.contains(where: { passage in
+                passage.readings.contains { $0.clips.contains { $0.file == file.id } }
+            })
     else { return .notPlaced }
     return rawVerdict(of: name, file: file, session: session, in: package)
 }

@@ -5,6 +5,7 @@
 - Amends: 0003 (a package can be the source of a new package), 0027 (the app also makes `Templates/` in its default folder; the start window has a Template pop-up; a name with a template has 193 UTF-8 bytes at most), 0042 (the template copy uses its file steps, with a regular-file check in front), 0056 (a copy of a whole package is not a new clip file), 0011 (`dirigible create --template`), 0041 (the `template` argument of the `session_create` tool).
 - Amended: 2026-11-22, run `2026-10-28-import-session` (see 0075). `openChecked`, the `openat` and `fstat` check of the first pass, is in `DirigibleAudio/Import/CheckedOpen.swift`, shared with the session import.
 - Amended: 2026-11-25, run `2026-11-04-flac-archive` (see 0072). `TemplateCopy` resolves each `Clips/` path of the source through `poolFileName` and converts a FLAC, so a copy of an archived session, for Save as Template or for a new session, holds WAVs. `newEpisode()` also sets `archive` to nil, so the copy is a working session. The source does not change, so Save as Template runs on an archived window with no unarchive.
+- Amended: 2026-12-31, run `2026-12-31-record-over-range` (see [0090](0090-passages-and-readings.md)). `newEpisode()` also removes the passages and the links to them.
 
 ## Context
 
@@ -49,6 +50,7 @@ extension Session {
 
 - `<recording>`: a session with a pending take throws `.pendingTake` (no copy of a take that is not finalized).
 - The transcripts (0055): the words are of one episode.
+- The passages, and the link of each clip to one (0090): the readings are of one episode. They go before the pool files, so a file that only an old reading uses goes too.
 - The episode fields of one episode: `title`, `number`, `date`, `summary`, `notes`, `episodeURL`, `guid`. It keeps the show fields: `show`, `author`, `composer`, `season`, `language`, `copyright`, `explicit`, `feedURL`, `artwork` (Hindenburg show and episode metadata, inference from [HM]).
 - The pool files `Set(files.keys).subtracting(filesInUse)`, through `removeFiles` (0057), and then each capture that no kept file names. `Session.filesInUse` is the one rule of the files that a session holds (Remove Unused Files, 0047 and 0057). A later data kind that references a file extends `filesInUse` (favorites-bins: a bin clip), so the template keeps its file with no change here.
 

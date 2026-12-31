@@ -112,10 +112,12 @@ extension Session {
             transcripts: transcripts(copiedFor: named))
     }
 
-    /// The files of the clips of the tracks and of the bins: a file that one of them names is in use.
+    /// The files of the clips of the tracks, of the bins, and of the readings (decision 0090): a file that one
+    /// of them names is in use.
     var clipFiles: Set<FileID> {
         var used = Set(tracks.flatMap { $0.clips.map(\.file) })
         for lane in bins.lazy.flatMap(\.items).flatMap(\.lanes) { used.formUnion(lane.clips.lazy.map(\.file)) }
+        for reading in passages.lazy.flatMap(\.readings) { used.formUnion(reading.clips.lazy.map(\.file)) }
         return used
     }
 

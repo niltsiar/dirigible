@@ -127,8 +127,8 @@ public struct Session: Hashable, Sendable {
     }
 
     /// Removes the file record and the transcript words of the file, and a transcript with no word
-    /// left (decision 0055). It refuses a file that a clip of a track or of a bin uses, or that an
-    /// origin, a drift link, or a debleed level names (decisions 0057, 0077, and 0087).
+    /// left (decision 0055). It refuses a file that a clip of a track, of a bin, or of a reading uses,
+    /// or that an origin, a drift link, or a debleed level names (decisions 0057, 0077, and 0087).
     public mutating func removeFile(_ id: FileID) throws(SessionError) {
         try removeFile(id, clipFiles: clipFiles)
     }

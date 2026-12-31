@@ -71,6 +71,13 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - The raw cleanup (0071) reads the capture of a reading as placed. The CAF goes only after its WAV passes the gate.
 - A new episode from a template (0079) has no passage, no link, and no file that only a reading uses.
 
+**A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
+
+- The reader, at its end. A file with such a passage opens without it, and the next edit adds no Undo step for it.
+- `History.edit` and `History.amend`, after the edit.
+- `Session.checkedData()`, so each write of `session.xml`. The read-back must equal the session without the passage.
+- The finalize of a take and the placement of a segment, before the write. They return the session that they wrote, and `History.init` does not apply the rule.
+
 ## Consequences
 
 - A build whose newest version is 29 refuses a session with a passage, and does not change it (0024 P3 and P4).
@@ -79,4 +86,5 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 
 - **A `ClipLane` in a reading.** Rejected: the lane refuses a crossfade with no partner (0036), and the partner of a clip at an edge of a reading is not in the reading.
 - **The ID of the passage alone as the link.** Rejected: a slip changes the file offset of a clip and not its place, so the offsets do not give the start of the passage. The position does.
+- **A `didSet` on the tracks that removes the passage.** Rejected: a move takes the clip out of a track and puts it in again, so the passage would go between the two steps.
 - **The present length as a field.** Rejected: a drag, a nudge, a trim, and a drift correction change the range on the timeline, so each of them would have to write the field too.

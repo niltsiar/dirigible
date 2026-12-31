@@ -106,6 +106,7 @@ public struct History: Hashable, Sendable {
     ) throws(Failure) -> Result {
         var copy = session
         let result = try body(&copy)
+        copy = copy.withoutEmptyPassages
         var withOldRecording = copy
         withOldRecording.recording = session.recording
         withOldRecording.archive = session.archive
@@ -125,6 +126,7 @@ public struct History: Hashable, Sendable {
         guard let before = last?.session else { return try edit(body) }
         var copy = session
         try body(&copy)
+        copy = copy.withoutEmptyPassages
         // As in `edit`, a change of only the recording or the archive state is no change of the entry.
         var withCurrentRecording = copy
         withCurrentRecording.recording = session.recording

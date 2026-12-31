@@ -133,12 +133,14 @@ let transcriptTools = [
         "transcript_cut",
         "Cut the words with these occurrences from all tracks, and close each gap, in one edit. Words next to each "
             + "other cut as one range. The last chapter at a join stays a chapter, and each other one there becomes "
-            + "a marker. Give the frames of each cut range.",
+            + "a marker. Give the frames of each cut range. When the cut also removes other words, the last line names "
+            + "them: \"Also cut <track> (<count>): <words>\".",
         [occurrences], batch: .alone
     ) { a throws(ToolError) in
         let words = try TranscriptWork.occurrences(try a[occurrences])
         return .edit(ripple: true) { session throws(SessionError) in
-            TranscriptWork.cutLines(try session.cutWords(words))
+            let cut = try TranscriptWork.cut(&session, words)
+            return cut.ranges + (cut.also.map { [$0] } ?? [])
         }
     },
     Tool(

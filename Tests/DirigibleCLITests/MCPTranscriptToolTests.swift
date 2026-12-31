@@ -54,6 +54,16 @@ struct MCPTranscriptToolTests {
         #expect(ofTake.map(\.text) == ["1\ntake 1: 2 words placed, 0 skipped\n" + names])
     }
 
+    /// C25 of run ui-polish-release-10: the line with the other words comes after the ranges.
+    @Test func aCutToolNamesTheWordsOfOtherTracks() async throws {
+        let package = try package()
+        let named = try await TranscriptCommandTests.hostOverGuest(in: package)
+
+        let cut = try await call([("transcript_cut", ["occurrences": named])], on: package)
+
+        #expect(cut[0].text == "480000 672000\nAlso cut guest (4): yes and then we" && !cut[0].isError, "\(cut)")
+    }
+
     /// C10: `transcript_import` with `take` puts the words where the audio of the take is now. A ripple
     /// delete of the first 2 s skips the first word and moves the second 2 s earlier. A track with no
     /// audio of the take, and a take under 1, are refused with the session unchanged.

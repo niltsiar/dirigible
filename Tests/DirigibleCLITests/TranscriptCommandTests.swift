@@ -54,6 +54,33 @@ struct TranscriptCommandTests {
         #expect(try await package.run("transcript", "words", "PKG", "--match", "let me say").stdout == "No words.\n")
     }
 
+    /// Imports a host word of 4 s and four guest words under it, and gives the occurrence of the host word.
+    static func hostOverGuest(in package: TemporaryPackage) async throws -> [String] {
+        let host = #"{"words":[{"word":"well","start":10,"end":14}]}"#
+        let guest =
+            #"{"words":[{"word":"yes","start":10.5,"end":11},{"word":"and","start":11.5,"end":12},"#
+            + #"{"word":"then","start":12.5,"end":13},{"word":"we","start":13.2,"end":13.6}]}"#
+        for (track, words) in [("host", host), ("guest", guest)] {
+            let file = try TranscriptTakeImportTests.write(words, in: package, name: "\(track).json")
+            let imported = try await package.run("transcript", "import", "PKG", file, "--track", track)
+            try #require(imported.status == 0, "\(imported)")
+        }
+        return occurrences(try await package.run("transcript", "words", "PKG", "--track", "host"))
+    }
+
+    /// C25 of run ui-polish-release-10: the ranges stay alone on stdout, and one line on stderr has all the other words.
+    @Test func aCutNamesTheWordsOfOtherTracks() async throws {
+        let named = try await Self.hostOverGuest(in: package)
+
+        let cut = try await package.run(["transcript", "cut", "PKG"] + named)
+
+        #expect(
+            cut
+                == CLIResult(
+                    status: 0, stdout: "480000 672000\n", stderr: "Also cut guest (4): yes and then we\n"))
+        #expect(try package.read().words().isEmpty)
+    }
+
     /// T21: `-` reads stdin, with the name `transcript` or `--name`.
     @Test func importReadsStdin() async throws {
         let result = try await dirigible(

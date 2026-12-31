@@ -26,7 +26,7 @@ struct PassageRippleTests {
         case trimEnd, trimStart, trimEndOut, trimStartOut, trimNeighbor
         case deleteOverStart, deleteOverEnd, deleteInside, deleteTwoRanges, deleteUnderNeighbor
         case insertInside, insertBesideCover, insertAtStart, insertAtEnd, insertAtCoveredFrame
-        case ownTrackOnly, otherTrackOnly, followTrack
+        case ownTrackOnly, otherTrackOnly, followTrack, trimOtherTrack
 
         /// The linked clips after the edit, and the clips and the length of reading 2 in the list. Then a swap to
         /// reading 1: the covered frames at each end and the move, and the starts of "Y" and "W" and the marker.
@@ -61,6 +61,7 @@ struct PassageRippleTests {
             case .ownTrackOnly: ([[100, 108, 0]], [[0, 500, 8]], 8, [0, 0, 2], [110, 302, 300])
             case .otherTrackOnly: ([[100, 110, 0]], [[0, 500, 10]], 10, [0, 0, 0], [110, 298, 298])
             case .followTrack: ([[100, 107, 0]], [[0, 500, 10]], 10, [0, 2, 0], [108, 298, 298])
+            case .trimOtherTrack: ([[100, 108, 0]], [[0, 502, 8]], 8, [0, 0, 2], [110, 300, 300])
             }
         }
 
@@ -92,6 +93,9 @@ struct PassageRippleTests {
                 try session.trim("A", to: 100..<107)
                 try session.setFollowTrack(true, tracks: ["t"])
                 try session.rippleDelete(107..<109, on: both, naming: [])
+            case .trimOtherTrack:
+                try session.place(Clip(id: "V", file: "g", start: 90, offset: 100, length: 12), on: "u")
+                try session.rippleTrim("V", edge: .end, by: -2, on: both, naming: [])
             }
         }
     }

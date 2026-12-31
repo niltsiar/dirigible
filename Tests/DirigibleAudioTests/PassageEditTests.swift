@@ -5,7 +5,7 @@ import Testing
 @testable import DirigibleCore
 
 /// Each path that takes the last clip of a passage off the timeline and writes `session.xml` leaves no
-/// passage in the file and none in memory (decision 0090, C6).
+/// passage in the file and none in memory (decision 0090, C6). An Insert paste inside a passage changes its length.
 @MainActor
 struct PassageEditTests {
     /// `session` with the passage "take-9-1" of its one clip on "t1". Both readings play the file of the clip.
@@ -145,5 +145,25 @@ struct PassageEditTests {
 
         #expect(outcome.error == nil && outcome.session.track("t1")?.clips.map(\.id) == ["take1-1-1"])
         try Self.expectNoPassage(in: outcome.session, url)
+    }
+
+    /// Control: a ripple insert changes no passage.
+    @Test func anInsertPasteInsideAPassageMakesItLonger() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addFile(AudioFile(id: "f1", path: "f1.wav", layout: .mono, length: 48_000))
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 24_000), on: "t1")
+        session = try Self.linked(session)
+        try session.place(Clip(id: "c2", file: "f1", start: 30_000, offset: 30_000, length: 4_000), on: "t1")
+        let excerpt = try session.excerpt(of: 30_000..<34_000, on: ["t1"])
+
+        _ = try session.paste(excerpt, mode: .insert(at: 10_000), on: ["t1"])
+
+        let lane = try #require(session.track("t1")).clips
+        #expect(lane.map(\.start) == [0, 10_000, 14_000, 34_000])
+        #expect(lane.map(\.link?.position) == [0, nil, 14_000, nil])
+        let readings = try #require(session.passages.first).readings
+        #expect(readings.map(\.length) == [24_000, 28_000])
+        #expect(readings.map { $0.clips.map(\.start) } == [[0], [0, 14_000]])
     }
 }

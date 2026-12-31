@@ -53,7 +53,7 @@ package enum AgentManual {
             steps: RecordRequest.loudnessRule + " The transcript is of an `export` of the current session from "
                 + "frame 0 with each track heard, or of one take: give `take`; time 0 is its record start. "
                 + "`transcribe` all tracks and skip the import, or `export` a .wav for Whisper with word "
-                + "timestamps; if the export says that a track is muted or not soloed, stop and ask the user. For a transcript "
+                + "timestamps; if either says that a track is muted or not soloed, stop and ask the user. For a transcript "
                 + "of the user, ask which it is. Run `transcript_import` with `path` "
                 + "and `track`; give `text` only for a short transcript. Many skipped words mean a wrong `take`. "
                 + "Import the transcript once, on one track. When `transcript_import` reports cues, stop and ask the "
@@ -97,8 +97,8 @@ package enum AgentManual {
             steps: "read `session_info` (use `compact`) and `episode_get`; ask for a missing title or show and set "
                 + "them with `episode_set`; when the session has chapters, make sure one is at frame 0; run "
                 + "`level`, then `export` with `out` an .mp3 file and `loudness` podcast; `chapters_export` with "
-                + "a .txt `out` gives the show-notes chapters; `transcript_export` writes subtitles; `file_prune` "
-                + "with `dry_run` lists "
+                + "a .txt `out` gives the show-notes chapters; with a transcript, "
+                + "`transcript_export` writes subtitles; `file_prune` with `dry_run` lists "
                 + "the unused files of a closed package (the app: File > Remove Unused Files); "
                 + "report the loudness line and the file path."),
     ]

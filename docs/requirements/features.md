@@ -46,7 +46,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F24 | Group or link tracks; merge clips | Hindenburg PRO | Later | R7 |
 | F25 | Split a stereo clip into two mono clips | Hindenburg PRO | done, Release 4 run 17 | R7 |
 | F26 | Silence removal | Logic Pro | done, Release 5 run 4 (Shorten in Tools > Find Silences, `dirigible silence-edit`, and the agent tool `silence_edit`) | R10 |
-| F27 | Transcript and text-based editing | Hindenburg PRO | done, Release 5 run 1 (the Transcript tab: read, follow, select, and cut by words; the import and the cut by words came in Release 3 run 10, v0.3.10) | R7 |
+| F27 | Transcript and text-based editing | Hindenburg PRO | done, Release 5 run 1 and Release 10 run 8 (run 1: the Transcript tab: read, follow, select, and cut by words; the import and the cut by words came in Release 3 run 10, v0.3.10; run 8: paragraphs in a long speech, the color of a found word, and a line with the words of other people that a cut also removes) | R7 |
 | F28 | Time stretch | Hindenburg PRO | Later | R7 |
 | F30 | Auto level per clip on record and import | Hindenburg PRO | done, Release 2 run 8 | R9 |
 | F31 | Clip gain | GarageBand, Logic Pro | done, Release 2 run 11b-1 | R7 |
@@ -188,5 +188,5 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 13 | R3 |
 | F175 | Live de-ess on the track stage | Hindenburg PRO, Logic Pro | done, Release 9 runs 4 and 7 (a De-ess section in the FX popover with Amount, Frequency, and Reduction, after the EQ and before the compressor, in playback, export, and the record monitor; `dirigible track deess` and the tool `track_deess`; Repair Sound has no de-ess row; run 7: Frequency has no Details row) | R8 |
 | F176 | Readable subtitles and a plain-text transcript: the export joins the words into cues and paragraphs | Hindenburg PRO, Descript | done, Release 10 run 1 (File > Export Transcript, `dirigible transcript export`, and the tool `transcript_export`: subtitles of at most 2 lines in SRT and WebVTT, or paragraphs in a .txt file; one subtitle for each word is an option) | R10 |
-| F177 | Transcribe all tracks in one job | Hindenburg PRO | done, Release 10 run 4 (**All Tracks** in the Transcribe sheet, `dirigible transcribe` with no `--track`, and the tool `transcribe` with no `track`; one undo step for each track) | R7 |
+| F177 | Transcribe all tracks in one job | Hindenburg PRO | done, Release 10 run 4 and Release 10 run 8 (run 4: **All Tracks** in the Transcribe sheet, `dirigible transcribe` with no `--track`, and the tool `transcribe` with no `track`; one undo step for each track; run 8: a banner with the count of tracks that got words) | R7 |
 | F178 | Composer and encoder tags, and the episode tags on a finished MP3 | tester 2026-11-02 | done, Release 10 run 2 (a Composer field in the Episode tab; the MP3 and M4A exports write the composer and the encoder; `dirigible episode tag` and the tool `episode_tag`, with a title and a track number for one file) | R10 |

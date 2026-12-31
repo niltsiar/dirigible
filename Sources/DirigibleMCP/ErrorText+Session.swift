@@ -124,7 +124,7 @@ extension SessionError {
         case .clipPastItemEnd(let id): "clip \"\(id)\" ends after the end of its bin item."
         case .unknownPassage(let id): "no passage \"\(id)\"."
         case .invalidPassage(let id, .number(let number)):
-            "passage \"\(id)\" has the reading number \(number), which is less than 1 or is used two times."
+            "passage \"\(id)\" has the reading number \(number), which is not in 1...999999999 or is used two times."
         case .invalidPassage(let id, .length(let reading)):
             "reading \(reading) of passage \"\(id)\" has a length that is not in 1...2^40."
         case .invalidPassage(let id, .noClip(let reading)): "reading \(reading) of passage \"\(id)\" has no clip."

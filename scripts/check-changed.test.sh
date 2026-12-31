@@ -181,9 +181,10 @@ expect 'app bundle test' "$(out bundle check no)" <<<'Tests/DirigibleTests/AppBu
 expect 'guide converter' "$(out bundle check no)" <<<'scripts/guide-html.swift'
 expect 'unknown top-level file' "$(out build check no)" <<<'unknown.txt'
 expect 'coding standards' "$(out docs check-docs no)" --push <<<'CODING_STANDARDS.md'
-# C4: the root REVIEW.md is text for a review agent, class docs; another root .md file stays build.
+# C4: the root REVIEW.md and CONTEXT.md are text, class docs; another root .md file stays build.
 expect 'review guide' "$(out docs check-docs no)" --push <<<'REVIEW.md'
 expect 'review guide local' "$(out docs check-docs no)" <<<'REVIEW.md'
+expect 'glossary local' "$(out docs check-docs no)" <<<'CONTEXT.md'
 expect 'other root md file' "$(out build check no)" --push <<<'OTHER.md'
 expect 'docs and sources' "$(out 'docs sources' 'check-docs test' no)" \
   <<<$'docs/guide.md\nSources/DirigibleApp/AppDelegate.swift'

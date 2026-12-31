@@ -19,7 +19,7 @@
 # marked call waits for it, a file of a reused pid, two marked calls that start together, the load wait, and the refusal of a
 # lock-class command). Each case uses a temporary repo with a worktree, so the lock of an outer
 # with-lock.sh call is not touched.
-# Run by scripts/bench-pairs.test.sh, which make test-hooks runs.
+# Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/with-lock.sh"
 failures=0

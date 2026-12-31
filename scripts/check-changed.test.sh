@@ -130,11 +130,6 @@ hw() {
         grep -qxF -- "$p" <<<"$r" && found+=" $t"
       elif grep -qF -- "$b" "$repo/$t" 2> /dev/null; then found+=" $t"; fi
     done
-    # An unlisted test on disk that names the basename: each listed test that runs it by its name.
-    while IFS= read -r u; do
-      [[ -n $u ]] && ! grep -qxF -- "$u" <<<"$hook_list" && grep -qF -- "$b" "$repo/$u" || continue
-      for t in $hook_list; do grep -qE "bash \".*/${u##*/}\"" "$repo/$t" 2> /dev/null && found+=" $t"; done
-    done < <(cd "$repo" && find scripts .claude -name '*.test.sh' -type f 2> /dev/null | sort)
     [[ -n $found ]] || return 0
     all+="$found"
   done
@@ -316,7 +311,7 @@ grep -qxF -- "$docs_test" <<<"$hook_list" || fail "HOOK_TESTS of the Makefile la
 expect 'the check-docs script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs.test.sh' no)" <<<"$docs_script"
 expect 'the check-docs code-rules script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs.test.sh' no)" <<<"$docs_code_script"
 expect 'the check-docs script before the push' "$(out tooling check-fast no)" --push <<<"$docs_script"
-# plus_docs <hw word>: the tests of the word and the check-docs test, in the order of HOOK_TESTS.
+# plus_docs <hw word or test>: the tests of the word and the check-docs test, in the order of HOOK_TESTS.
 plus_docs() {
   local t want=""
   for t in $hook_list; do [[ ",${1# HOOK_TESTS=},$docs_test," == *",$t,"* ]] && want+=",$t"; done
@@ -325,7 +320,7 @@ plus_docs() {
 expect 'the check-docs script and a script with a test' "$(out tooling "check-fast HOOK_TESTS=$(plus_docs "$(hw scripts/probe.sh)")" no)" \
   <<<"$docs_script"$'\nscripts/probe.sh'
 drift_script="scripts/check-docs-drift"'.py' words_script="scripts/workflow-"'words.sh'
-expect 'the check-docs drift script alone' "$(out tooling "check-fast HOOK_TESTS=scripts/check-docs-drift.test.sh,$docs_test" no)" <<<"$drift_script"
+expect 'the check-docs drift script alone' "$(out tooling "check-fast HOOK_TESTS=$(plus_docs scripts/check-docs-drift.test.sh)" no)" <<<"$drift_script"
 expect 'the words script alone' "$(out tooling "check-fast HOOK_TESTS=$(plus_docs "$(hw "$words_script")")" no)" <<<"$words_script"
 FILTER=ClipTests expect 'the guide converter with FILTER' \
   "$(out bundle "check-fast test-filter test-app HOOK_TESTS=$(plus_docs "$(hw scripts/guide-html.swift)")" no)" <<<'scripts/guide-html.swift'
@@ -333,11 +328,9 @@ FILTER=ClipTests expect 'the guide converter with FILTER' \
 # The HOOK_TESTS word. A local run with check-fast names the hook tests that the changed paths
 # need, so make runs those and not the whole list: the entry itself, the <name>.test.sh of a
 # <name>.sh or <name>.py, the guardrails test for a hook, settings, or .githooks path, each entry
-# whose Runs list names a changed tooling path, each entry with no Runs list whose text names the
-# basename of a changed tooling path, and each entry that runs, with a
-# bash "<path>/<file>.test.sh" call, a test that is not in the list and names that basename. A
-# changed path of class tooling or build with no test gives the word DIRIGIBLE_HOOKS_ALL=1: test-hooks.sh refuses the whole
-# list with no word. A path of class comments, or of class bundle with no test, needs none. The HOOK_TESTS word never comes before the push.
+# whose Runs list names a changed tooling path, and each entry with no Runs list whose text names the
+# basename of a changed tooling path. A changed path of class tooling or build with no test gives the
+# word DIRIGIBLE_HOOKS_ALL=1: test-hooks.sh refuses the whole list with no word. A path of class comments, or of class bundle with no test, needs none. The HOOK_TESTS word never comes before the push.
 # word_of [--push]: the HOOK_TESTS word of the paths on stdin, or nothing.
 word_of() { (cd "$e" && "$script" --paths "$@") | sed -n 's/^targets: .*HOOK_TESTS=\([^ ]*\).*/\1/p'; }
 # has_test <path> <test>: the word for the path holds the test.
@@ -364,34 +357,6 @@ floor_files() {
     echo x > "$1/$p"
   done
 }
-# Nested runners: a listed test runs an unlisted test with bash "<path>/<file>.test.sh", and the
-# unlisted test names the changed path, so the listed test is the one that make can run. Three path
-# forms of the repo: the dirname of $0, a here variable, and the dirname of a script variable. The
-# fixture lists r, s, and t; u, v, w, and q are not in the list; q is run by no listed test.
-nested_word() { # <path>: the targets line of the fixture for one changed path
-  (cd "$tmp/n" && "$tmp/n/scripts/check-changed.sh" --paths <<<"$1") | sed -n 's/^targets: //p'
-}
-rm -rf "$tmp/n"
-mkdir -p "$tmp/n/scripts"
-git -C "$tmp/n" init -q
-cp "$script" "$repo/scripts/swift-suites.sh" "$tmp/n/scripts/"
-floor_files "$tmp/n"
-printf 'HOOK_TESTS = \\\n\tscripts/r.test.sh \\\n\tscripts/s.test.sh \\\n\tscripts/t.test.sh\n' > "$tmp/n/Makefile"
-printf '#!/bin/bash\nbash "$(dirname "$0")/u.test.sh"\n' > "$tmp/n/scripts/r.test.sh"
-printf '#!/bin/bash\nhere="$(cd "$(dirname "$0")" && pwd)"\nbash "$here/v.test.sh"\n' > "$tmp/n/scripts/s.test.sh"
-printf '#!/bin/bash\nscript=scripts/x\nout="$(bash "$(dirname "$script")/w.test.sh" 2>&1)"\n' > "$tmp/n/scripts/t.test.sh"
-printf '#!/bin/bash\necho xu.sh\n' > "$tmp/n/scripts/u.test.sh"
-printf '#!/bin/bash\necho xv.sh\n' > "$tmp/n/scripts/v.test.sh"
-printf '#!/bin/bash\necho xw.sh\n' > "$tmp/n/scripts/w.test.sh"
-printf '#!/bin/bash\necho xq.sh\n' > "$tmp/n/scripts/q.test.sh"
-for pair in 'xu.sh:r' 'xv.sh:s' 'xw.sh:t'; do
-  [[ "$(nested_word "scripts/${pair%%:*}")" == "check-fast HOOK_TESTS=scripts/${pair##*:}.test.sh" ]] \
-    || fail "a nested runner: scripts/${pair%%:*} gives [$(nested_word "scripts/${pair%%:*}")], want HOOK_TESTS=scripts/${pair##*:}.test.sh"
-done
-# Near cases: an unlisted test that no listed test runs adds nothing, and a path that no test names
-# still gives the whole-list word.
-[[ "$(nested_word scripts/xq.sh)" == "check-fast${all_hooks}" ]] || fail "an unlisted test that no listed test runs: got [$(nested_word scripts/xq.sh)]"
-[[ "$(nested_word scripts/nothing.sh)" == "check-fast${all_hooks}" ]] || fail "a path that no test names: got [$(nested_word scripts/nothing.sh)]"
 # The Runs list (C1). The fixture lists t1, t2, and t3. t1 has two Runs lines in its header, one Runs
 # line after its first command, and names b.sh as data; t2 has no Runs line; t3 has a Runs line only
 # after its first command. Each names b.sh, and t2 and t3 keep the basename match.
@@ -414,6 +379,8 @@ runs_case '(b) a Runs word' a.sh scripts/t1.test.sh
 runs_case '(c) a word of the second Runs line' c.py scripts/t1.test.sh
 runs_case '(d) the <name>.test.sh of a test with a Runs list' t1.sh scripts/t1.test.sh
 runs_case '(e) a Runs line after the first command adds no word' d.sh scripts/t3.test.sh
+got="$( (cd "$tmp/k" && scripts/check-changed.sh --paths <<<scripts/nothing.sh) | sed -n 's/^targets: //p')"
+[[ "$got" == "check-fast${all_hooks}" ]] || fail "a path that no test names: got [$got]"
 # (f) A Runs word matches a whole path: t2 names a.sh, and scripts/sub/a.sh is no word of t1.
 printf '#!/bin/bash\necho "a.sh"\n' > "$tmp/k/scripts/t2.test.sh"
 runs_case '(f) a path with the basename of a Runs word' sub/a.sh scripts/t2.test.sh
@@ -485,7 +452,8 @@ plan_test="scripts/check-pl""an.test.sh"
 expect 'a hook test maps to itself' "$(out tooling "check-fast HOOK_TESTS=$plan_test" no)" <<<"$plan_test"
 # Two paths give both tests in the order of the list, joined with commas, whatever the order of the paths.
 hid_test="scripts/hi""d.test.sh" ax_test="scripts/a""x.test.sh"
-expect 'two hook tests' "$(out tooling "check-fast HOOK_TESTS=$hid_test,$ax_test" no)" <<<"$ax_test"$'\n'"$hid_test"
+hid_ax="$(grep -xF -e "$hid_test" -e "$ax_test" <<<"$hook_list" | paste -sd, -)"
+expect 'two hook tests' "$(out tooling "check-fast HOOK_TESTS=$hid_ax" no)" <<<"$ax_test"$'\n'"$hid_test"
 # Old value of 'scripts/with-lock.sh': no word. New value: each test of the list that names it.
 w="$(word_of <<<'scripts/with-lock.sh')"
 want=""
@@ -1598,7 +1566,7 @@ hook_repo() {
 }
 hook_repo
 PATH="$tmp/bin:$PATH" make_case 'make check-changed with two changed hook tests' ''
-[[ "$output" == *"targets: check-fast HOOK_TESTS=$hid_test,$ax_test"* ]] || fail "two changed hook tests: no word: $output"
+[[ "$output" == *"targets: check-fast HOOK_TESTS=$hid_ax"* ]] || fail "two changed hook tests: no word: $output"
 [[ "$(sort "$tmp/hooks.log" | tr '\n' ' ')" == 'ax hid ' ]] || fail "two changed hook tests: the log [$(tr '\n' ' ' < "$tmp/hooks.log")] holds not both tests: $output"
 hook_repo
 printf '#!/bin/bash\ncase "$1" in\n  --floor) echo Sources/DirigibleCore/SessionWriter.swift ;;\n  --wait-load) exit 0 ;;\n  *) printf "classes: tooling\\ntargets: check-fast HOOK_TESTS=%%s %%s\\nrisk: no\\n" "'$hid_test'" "'$ax_test'" ;;\nesac\n' > "$tmp/r/scripts/check-changed.sh"
@@ -1642,7 +1610,7 @@ since_repo
 put "$hid_test" x
 put "$ax_test" x
 got="$(SINCE=$sref run_in 2>&1)" || fail "SINCE with a tooling commit: exit $?"
-[[ "$got" == "$(out tooling "check-fast HOOK_TESTS=$hid_test,$ax_test" no)" ]] || fail "SINCE with a tooling commit: got [$got]"
+[[ "$got" == "$(out tooling "check-fast HOOK_TESTS=$hid_ax" no)" ]] || fail "SINCE with a tooling commit: got [$got]"
 # Control: the push form of the same commits keeps the full hook list (no word).
 got="$(run_in "$sref" 2>&1)" || fail "the push form after SINCE cases: exit $?"
 [[ "$got" == "$(out tooling check-fast no)" ]] || fail "the push form: got [$got]"
@@ -1698,7 +1666,7 @@ done
 g add -A
 g commit -q -m faketests
 PATH="$tmp/bin:$PATH" make_case 'make check-changed with SINCE' '' SINCE="$sref"
-[[ "$output" == "check-changed: commit $(g rev-parse HEAD) tree clean base none targets check-fast HOOK_TESTS=$hid_test,$ax_test"$'\n'* ]] ||
+[[ "$output" == "check-changed: commit $(g rev-parse HEAD) tree clean base none targets check-fast HOOK_TESTS=$hid_ax"$'\n'* ]] ||
   fail "make check-changed with SINCE: first line: $output"
 [[ "$(cat "$tmp/since.log")" == $'unset\nunset' ]] || fail "make check-changed with SINCE: the hook tests saw [$(tr '\n' ' ' < "$tmp/since.log")]: $output"
 [[ "$(cd "$tmp/r" && scripts/check-stamp.sh read "$sref")" == 'no stamp' ]] || fail 'make check-changed with SINCE: a stamp exists'

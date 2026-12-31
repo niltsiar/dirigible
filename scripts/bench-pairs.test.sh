@@ -636,10 +636,5 @@ judged 'a negative pane value' 0 'VERIFIED SessionIndexBenchmark pane delete add
 lines_of '◇ Suite SessionIndexBenchmark started.' "$neg"
 [[ $code -eq 0 && -z "$out" ]] || fail "--lines on a negative pane value: exit $code: $out"
 
-# bench.sh has no Makefile line of its own: its test runs here.
-bash "$(dirname "$0")/bench.test.sh" || failures=$((failures + 1))
-# with-lock.sh has no Makefile line of its own either (a Makefile change makes the push class bundle).
-bash "$(dirname "$0")/with-lock.test.sh" || failures=$((failures + 1))
-
 [[ $failures -eq 0 ]] && echo "bench-pairs tests: all passed"
 exit $((failures > 0))

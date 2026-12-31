@@ -157,65 +157,70 @@ test-dmg: dmg
 
 # Each hook and script test. scripts/test-hooks.sh runs them and reuses a pass with the same input
 # key: read its header. It writes a pass stamp only for this whole list.
+# Order: git-guardrails, then the others by their seconds in the last pass log, the longest first.
 HOOK_TESTS = \
 	.claude/hooks/git-guardrails.test.sh \
-	.claude/hooks/skill-guard.test.sh \
-	scripts/probe.test.sh \
-	scripts/hid.test.sh \
-	scripts/ax.test.sh \
-	scripts/screenshot.test.sh \
-	scripts/screenshots.test.sh \
-	scripts/verify-copy.test.sh \
-	.claude/skills/deliver/scripts/mutate.test.sh \
-	.claude/skills/deliver/scripts/run-files.test.sh \
-	.claude/skills/reflect/scripts/seen.test.sh \
-	.claude/skills/ui-audit/scripts/text-tells.test.sh \
-	scripts/bench-pairs.test.sh \
-	scripts/test-helper.test.sh \
-	scripts/ram-temp.test.sh \
-	scripts/sweep-test-temp.test.sh \
-	scripts/test-shards.test.sh \
-	scripts/trace-top.test.sh \
-	scripts/sanitize.test.sh \
-	scripts/icon.test.sh \
-	scripts/bundle.test.sh \
-	scripts/guide-html.test.sh \
-	scripts/check-docs-drift.test.sh \
-	scripts/check-docs.test.sh \
+	scripts/land.test.sh \
+	scripts/check-governance.test.sh \
 	scripts/check-changed.test.sh \
-	scripts/check-stamp.test.sh \
-	scripts/evals-for.test.sh \
+	scripts/check-plan.test.sh \
+	scripts/test-hooks.test.sh \
+	.claude/skills/deliver/scripts/run-files.test.sh \
+	scripts/with-lock.test.sh \
+	scripts/bench.test.sh \
+	scripts/check-docs.test.sh \
+	scripts/test-shards.test.sh \
+	scripts/verify-copy.test.sh \
+	scripts/test-filter.test.sh \
+	scripts/check-waits.test.sh \
+	scripts/teardown-run.test.sh \
 	scripts/wiki.test.sh \
 	scripts/eval/agent-tasks.test.sh \
-	scripts/eval/run.test.sh \
-	scripts/test-filter.test.sh \
-	scripts/run-checks.test.sh \
-	scripts/check-plan.test.sh \
-	scripts/check-waits.test.sh \
-	scripts/check-test-temp.test.sh \
-	scripts/check-string-swap.test.sh \
-	scripts/check-clip-paths.test.sh \
-	.claude/skills/deliver/scripts/mutation-pass.test.sh \
-	.claude/skills/reflect/scripts/cost.test.sh \
-	.claude/skills/interrogate/scripts/free-lens-reads.test.sh \
-	.claude/skills/deliver/scripts/usage-mode.test.sh \
-	scripts/check-governance.test.sh \
-	scripts/check-eval-keys.test.sh \
-	scripts/pr-terms.test.sh \
-	scripts/provider-limit.test.sh \
-	scripts/land.test.sh \
-	scripts/old-runs.test.sh \
-	scripts/teardown-run.test.sh \
-	.claude/workflows/review-panel.test.sh \
-	scripts/flake-monitor/sample-threads.test.sh \
-	scripts/flake-monitor/loop.test.sh \
-	scripts/test-stress.test.sh \
-	scripts/flake-stats.test.sh \
-	scripts/fetch-whisper-test-model.test.sh \
+	scripts/evals-for.test.sh \
 	scripts/detach.test.sh \
+	scripts/ram-temp.test.sh \
+	scripts/bench-pairs.test.sh \
+	scripts/run-checks.test.sh \
+	.claude/skills/deliver/scripts/mutate.test.sh \
+	scripts/check-eval-keys.test.sh \
+	scripts/test-stress.test.sh \
+	scripts/old-runs.test.sh \
+	scripts/tag-release.test.sh \
+	scripts/icon.test.sh \
+	.claude/skills/reflect/scripts/cost.test.sh \
 	scripts/at-commit.test.sh \
+	scripts/check-stamp.test.sh \
+	.claude/skills/interrogate/scripts/free-lens-reads.test.sh \
+	scripts/guide-html.test.sh \
+	.claude/skills/deliver/scripts/mutation-pass.test.sh \
+	scripts/flake-monitor/loop.test.sh \
+	scripts/hid.test.sh \
+	scripts/ax.test.sh \
+	scripts/check-docs-drift.test.sh \
+	scripts/bundle.test.sh \
+	scripts/check-test-temp.test.sh \
+	scripts/eval/run.test.sh \
+	.claude/skills/reflect/scripts/seen.test.sh \
+	scripts/sanitize.test.sh \
+	scripts/workflow-words.test.sh \
+	scripts/check-clip-paths.test.sh \
+	scripts/flake-stats.test.sh \
+	scripts/probe.test.sh \
+	scripts/screenshot.test.sh \
+	scripts/sweep-test-temp.test.sh \
 	scripts/check-async-frames.test.sh \
-	scripts/test-hooks.test.sh
+	.claude/workflows/review-panel.test.sh \
+	scripts/pr-terms.test.sh \
+	scripts/check-string-swap.test.sh \
+	scripts/test-helper.test.sh \
+	.claude/hooks/skill-guard.test.sh \
+	.claude/skills/deliver/scripts/usage-mode.test.sh \
+	.claude/skills/ui-audit/scripts/text-tells.test.sh \
+	scripts/fetch-whisper-test-model.test.sh \
+	scripts/provider-limit.test.sh \
+	scripts/trace-top.test.sh \
+	scripts/flake-monitor/sample-threads.test.sh \
+	scripts/screenshots.test.sh
 
 test-hooks:
 	scripts/test-hooks.sh $(HOOK_TESTS)

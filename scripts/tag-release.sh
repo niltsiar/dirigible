@@ -19,7 +19,7 @@
 #   four numbers needs no row. After each tag, it prints one reminder: post the DMG to the
 #   testers, and after the last run of a release, run the docs coherence pass, post the release
 #   summary, and close the release (docs/workflow/release-cycle.md, End of a release).
-# scripts/tag-release.test.sh tests it (scripts/bundle.test.sh runs the test).
+# scripts/tag-release.test.sh tests it.
 set -euo pipefail
 
 [[ $# -eq 3 ]] || { echo "usage: scripts/tag-release.sh <version> <commit> <message>" >&2; exit 2; }

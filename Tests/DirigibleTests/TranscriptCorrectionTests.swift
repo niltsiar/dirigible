@@ -216,6 +216,28 @@ import Testing
         await model.close()
     }
 
+    /// The menu is on while the popover has the focus.
+    @Test func exportTranscriptSavesTheTypedTextFirst() async throws {
+        let (model, studio, window, pane) = try await find.open()
+        var panels: [String] = []
+        app.chooseTranscriptExport = { _, _, _, _, done in
+            panels.append(words(studio)[1])
+            done(nil)
+        }
+
+        _ = try start("one", typing: "won", model, window, pane)
+        model.run(.exportTranscript)
+        #expect(panels == ["won"] && model.transcriptCorrection == nil)
+
+        await find.settle(model)
+        let editor = try refuse(model, window, pane)
+        model.run(.exportTranscript)
+        #expect(panels.count == 1, "a refused text does not stop the export")
+        #expect(model.transcriptCorrection != nil && editor.string == "a\u{1}b")
+        press("\u{1b}", 53, editor)
+        await model.close()
+    }
+
     @Test func theMenuOfAnotherWordSavesFirst() async throws {
         let (model, studio, window, pane) = try await find.open()
         _ = try start("one", typing: "won", model, window, pane)

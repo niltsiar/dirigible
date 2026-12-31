@@ -108,8 +108,9 @@ extension SessionWindow {
     }
 
     /// The rule of `holdsRefusedMarker()` for a refused correction: the Transcript tab shows with the focus in the
-    /// popover. Archive Session, Close, and Quit call it. A busy session holds nothing, so Stop and Close and Stop and
-    /// Quit always go on. Nor does a session with no transcript left, because no pane can show the popover.
+    /// popover. Export Transcript, Archive Session, Close, and Quit call it. A busy session holds nothing, so Stop and
+    /// Close and Stop and Quit always go on. Nor does a session with no transcript left, because no pane can show the
+    /// popover.
     func holdsRefusedCorrection() -> Bool {
         let wasRefused = transcriptCorrection?.refusal != nil
         saveCorrection()

@@ -80,6 +80,8 @@ extension SessionName.Refusal {
     /// The folder of new sessions, for example "Music › Dirigible".
     private(set) var folderText = ""
     var focus: StartField? = .name
+    /// The count of the `pin(_:)` calls: the view moves the focus also to a value that did not change.
+    private(set) var focusPins = 0
     /// True from a Create until its error: a second Create does nothing.
     private(set) var creating = false
     /// The folder of new sessions. Change… sets it.
@@ -284,6 +286,7 @@ extension SessionName.Refusal {
     /// Moves the focus, and no later result moves it.
     func pin(_ field: StartField) {
         focus = field
+        focusPins += 1
         focusPinned = true
     }
 

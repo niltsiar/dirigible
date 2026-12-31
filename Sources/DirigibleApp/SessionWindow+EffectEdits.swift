@@ -5,6 +5,10 @@ import SwiftUI
 /// The edits that the effect sliders of the popover share (decision 0083 D7). Each one ends the Details
 /// edit of the EQ first (`endDetailsEdit`), so a typed value is an edit of its own before it.
 extension SessionWindow {
+    /// The effect controls of a track act on an idle studio with no archive: a take turns them off, and
+    /// so does an archived session, which refuses each edit (decision 0072).
+    func canChangeEffects(_ track: TrackID) -> Bool { canType && studio?.session.track(track) != nil }
+
     /// The edits of a slider that changes `value` of `track` with `slide`. A drag step and a release read
     /// the session, so an edit of an agent stays. `before` gets the value of just before a release, for the
     /// reset of a double-click.

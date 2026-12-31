@@ -181,9 +181,6 @@ extension EQBand {
 /// The EQ of the effects popover and the Option-click of the `FX` button (decision 0083 D7). Each
 /// change is one studio edit, as a match edit, so a take refuses it.
 extension SessionWindow {
-    /// The EQ controls act on an idle studio that is not archived: a take turns them off.
-    func canChangeEQ(_ track: TrackID) -> Bool { canType && studio?.session.track(track) != nil }
-
     /// Ends the Details field edit of `track`: its typed value is one edit, and the field loses the
     /// focus. Each EQ control edit calls it first, so the control edit comes after the typed value.
     func endDetailsEdit(_ track: TrackID) {
@@ -256,9 +253,11 @@ extension SessionWindow {
         }
     }
 
-    /// The chain switch of the popover needs a stage, and no take.
+    /// The chain switch of the popover needs a stage, and effect controls that are on.
     func canBypassFX(_ track: TrackID) -> Bool {
-        guard let session = idleStudio?.session, let current = session.track(track) else { return false }
+        guard canChangeEffects(track), let session = studio?.session, let current = session.track(track) else {
+            return false
+        }
         return FXState(current, sampleRate: session.sampleRate) != .off
     }
 

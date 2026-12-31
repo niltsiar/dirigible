@@ -29,9 +29,6 @@ extension TrackCompressor {
 /// The compressor dial and power switch of the effects popover (decision 0084 D7). Each change is
 /// one studio edit, as an EQ edit, so a take refuses it.
 extension SessionWindow {
-    /// The compressor controls act on an idle studio, as the EQ controls: a take turns them off.
-    func canChangeCompressor(_ track: TrackID) -> Bool { idleStudio?.session.track(track) != nil }
-
     /// One edit. A value equal to the session compressor makes no edit. Returns true for an edit.
     @discardableResult func setCompressor(_ compressor: TrackCompressor, track: TrackID) -> Bool {
         guard let old = idleStudio?.session.track(track)?.compressor, old != compressor else { return false }

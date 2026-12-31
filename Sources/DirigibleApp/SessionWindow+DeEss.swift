@@ -19,9 +19,6 @@ extension TrackDeEss {
 /// The De-ess controls of the effects popover (decision 0086). Each change is one studio edit, as an
 /// EQ edit, so a take refuses it.
 extension SessionWindow {
-    /// The de-ess controls act on an idle studio, as the EQ controls: a take turns them off.
-    func canChangeDeEss(_ track: TrackID) -> Bool { idleStudio?.session.track(track) != nil }
-
     /// One edit. A value equal to the session de-ess makes no edit. Returns true for an edit.
     @discardableResult func setDeEss(_ deess: TrackDeEss, track: TrackID) -> Bool {
         guard let old = idleStudio?.session.track(track)?.deess, old != deess else { return false }

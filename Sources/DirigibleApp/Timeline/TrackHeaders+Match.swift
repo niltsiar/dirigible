@@ -98,7 +98,7 @@ struct MatchSection: View {
     }
 
     private func matched(_ match: VoiceMatch) -> some View {
-        let enabled = model.canEdit
+        let enabled = model.canChangeEffects(track.id)
         return VStack(alignment: .leading, spacing: 8) {
             EffectHead(effect: .match, power: playing(match), folds: folds, enabled: enabled) {
                 Menu {
@@ -110,6 +110,8 @@ struct MatchSection: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .accessibilityLabel(Text(TrackEffect.match.title.key))
+                // Also on in an archived session: an item that edits gives the alert with Unarchive.
+                .disabled(!model.canEdit)
             }
             if folds?.wrappedValue.isFolded(.match) != true {
                 VStack(alignment: .leading, spacing: 8) {

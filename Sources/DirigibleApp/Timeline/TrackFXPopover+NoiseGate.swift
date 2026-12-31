@@ -21,7 +21,7 @@ struct NoiseGateSection: View {
     private var shown: NoiseGate { track.noiseGate.value ?? .standard }
 
     var body: some View {
-        let enabled = model.canChangeNoiseGate(track.id)
+        let enabled = model.canChangeEffects(track.id)
         VStack(alignment: .leading, spacing: 8) {
             EffectHead(effect: .noiseGate, power: playing, folds: folds, enabled: enabled)
             if folds?.wrappedValue.isFolded(.noiseGate) != true {

@@ -215,7 +215,7 @@ extension TypedTextTests {
         let episodeOn = try controls(.episode, model, studio)
         let markerOn = try controls(.marker, model, studio)
         #expect(clipOn.fields >= 3 && episodeOn.fields >= 10 && markerOn.fields == 2)
-        #expect(try trackNameFields(model, studio) == 2 && model.canChangeEQ("t1"))
+        #expect(try trackNameFields(model, studio) == 2 && model.canChangeEffects("t1"))
         let pointOn = try pointFields()
         #expect(pointOn == 1)
 
@@ -227,7 +227,7 @@ extension TypedTextTests {
         #expect(clipOff.fields == 0 && episodeOff.fields == 0 && markerOff.fields == 0)
         #expect(episodeOn.buttons - episodeOff.buttons == 2, "Explicit or Choose of the artwork is on")
         #expect(markerOn.buttons - markerOff.buttons == 1, "Choose of the chapter image is on")
-        #expect(try trackNameFields(model, studio) == 0 && !model.canChangeEQ("t1"))
+        #expect(try trackNameFields(model, studio) == 0 && !model.canChangeEffects("t1"))
         let pointOff = try pointFields()
         #expect(pointOff == 0)
         model.showMarkerInfo()

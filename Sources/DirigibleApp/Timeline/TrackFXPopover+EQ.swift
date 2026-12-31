@@ -16,7 +16,7 @@ struct EQSection: View {
     @State private var details = false
 
     var body: some View {
-        let enabled = model.canChangeEQ(track.id)
+        let enabled = model.canChangeEffects(track.id)
         VStack(alignment: .leading, spacing: 8) {
             header(enabled: enabled)
             if folds?.wrappedValue.isFolded(.eq) != true {
@@ -66,6 +66,7 @@ struct EQSection: View {
             }
             .labelsHidden()
             .fixedSize()
+            .disabled(!enabled)
         }
     }
 

@@ -27,7 +27,7 @@ struct DeEssSection: View {
     }
 
     var body: some View {
-        let enabled = model.canChangeDeEss(track.id) && top != nil
+        let enabled = model.canChangeEffects(track.id) && top != nil
         VStack(alignment: .leading, spacing: 8) {
             EffectHead(effect: .deess, power: playing, folds: folds, enabled: enabled)
             if folds?.wrappedValue.isFolded(.deess) != true {

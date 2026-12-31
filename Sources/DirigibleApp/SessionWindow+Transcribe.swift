@@ -4,12 +4,11 @@ import DirigibleCore
 import Foundation
 import Observation
 
-/// The running transcription job of a window: its request, its stage, its start, and the host of
-/// the firewall hint.
+/// The running transcription job of a window: its request, its stage, and the host of the firewall
+/// hint.
 struct TranscribeJobShown: Equatable {
     let request: TranscribeRequest
     var stage: TranscribeProgress?
-    let since: ContinuousClock.Instant
     /// The host that the firewall hint names, while the download gets no byte; else nil.
     var hint: String?
 
@@ -17,7 +16,7 @@ struct TranscribeJobShown: Equatable {
     var hintText: String? { hint.map { L10n.transcribeBannerFirewall.format($0) } }
 
     func row(table: (L10n) -> String = { $0.text }) -> TranscribeRow {
-        TranscribeRow(names: request.tracks.map(\.name), stage: stage, since: since, hint: hintText, table: table)
+        TranscribeRow(names: request.tracks.map(\.name), stage: stage, hint: hintText, table: table)
     }
 }
 
@@ -25,20 +24,16 @@ struct TranscribeJobShown: Equatable {
 struct TranscribeRow {
     let text: String
     let fraction: Double
-    let since: ContinuousClock.Instant
     let hint: String?
 
-    init(
-        names: [String], stage: TranscribeProgress?, since: ContinuousClock.Instant, hint: String?,
-        table: (L10n) -> String
-    ) {
+    init(names: [String], stage: TranscribeProgress?, hint: String?, table: (L10n) -> String) {
         text = Self.text(names, stage, table: table)
         fraction =
             switch stage {
             case .download(let fraction), .transcribe(let fraction, _, _, _): min(1, max(0, fraction))
             case .check, .checked, nil: 0
             }
-        (self.since, self.hint) = (since, hint)
+        self.hint = hint
     }
 
     /// "Downloading the speech model... 42 %", "Transcribing Host... 42 %", or, for a job over several
@@ -239,7 +234,7 @@ extension SessionWindow {
     func transcribeRow(table: (L10n) -> String = { $0.text }) -> TranscribeRow? {
         if let job = transcribe.job { return job.row(table: table) }
         return studio?.transcriptionShown.map {
-            TranscribeRow(names: $0.names, stage: $0.stage, since: $0.since, hint: nil, table: table)
+            TranscribeRow(names: $0.names, stage: $0.stage, hint: nil, table: table)
         }
     }
 
@@ -262,7 +257,7 @@ extension SessionWindow {
             missing = !FileManager.default.fileExists(
                 atPath: transcribe.modelFolder().appending(path: model.fileName).path)
         }
-        transcribe.job = TranscribeJobShown(request: request, stage: missing ? .download(0) : nil, since: .now)
+        transcribe.job = TranscribeJobShown(request: request, stage: missing ? .download(0) : nil)
         let download = DownloadActivity()
         transcribe.download = download
         transcribe.task = Task { [weak self] in

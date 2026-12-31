@@ -234,8 +234,9 @@ extension SessionWindow {
     }
 
     /// Starts the rename of `track`: its name field takes the text focus. During a take the name
-    /// is read-only, so it beeps. An archived session unarchives first.
+    /// is read-only, so it does nothing. An archived session unarchives first.
     func startRename(_ track: TrackID) {
+        if holdsTake { return }
         guard canEdit, let studio else { return beep() }
         guard let row = studio.session.tracks.firstIndex(where: { $0.id == track }) else { return }
         if studio.isArchived { return unarchiveFirst { [weak self] in self?.startRename(track) } }

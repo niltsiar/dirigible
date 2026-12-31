@@ -104,12 +104,16 @@ extension TranscriptText {
         }
     }
 
-    /// The text ranges of the tint of a range: one range for each run of adjacent tinted units on
-    /// one line, with the spaces between them.
+    /// The text ranges of the tint of a range.
     public func tintRuns(_ frames: Range<Frames>, tracks: Set<TrackID>) -> [Range<Int>] {
+        runs(of: tinted(frames, tracks: tracks))
+    }
+
+    /// One text range for each run of adjacent units of `indexes` on one line, with the spaces between them.
+    public func runs(of indexes: some Sequence<Int>) -> [Range<Int>] {
         var runs: [Range<Int>] = []
         var previous: Int?
-        for index in tinted(frames, tracks: tracks) {
+        for index in indexes {
             let text = units[index].text
             if let last = runs.last, previous == index - 1, sameLine(index - 1, index) {
                 runs[runs.count - 1] = last.lowerBound..<text.upperBound

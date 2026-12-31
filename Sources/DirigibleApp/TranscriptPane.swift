@@ -63,6 +63,10 @@ final class TranscriptTextView: NSTextView {
     var shownSelection: Selection?
     /// The text ranges that carry the tint now, in the text of the value.
     var tinted: [Range<Int>] = []
+    /// The text ranges that carry the find color now, in the text of the value.
+    var matchMarks: [Range<Int>] = []
+    /// The colors that AppKit gives to a selection.
+    static let plainSelection = NSTextView().selectedTextAttributes
     /// True while the pane sets its own selection: it writes no timeline selection then.
     var selfSelecting = false
     /// The unit boundaries of the last key move and the selection that it made (P8).

@@ -196,6 +196,12 @@ struct TrackRow: View {
             // Return ends a rename: the lanes take the focus, so a later key is not a draft. A field
             // that has the focus with no rename keeps it, so the field keeps the keys it uses.
             .onSubmit { if renaming { model.endNameEdit() } else { model.commitName(track.id) } }
+            .onExitCommand {
+                // First the draft: the focus loss commits it.
+                model.drafts[track.id] = nil
+                model.renamingTrack = nil
+                model.focusLanes()
+            }
             .onChange(of: focused) { if !focused { model.commitName(track.id) } }
             .disabled(!model.canEdit)
             // After an unarchive, `startRename` runs before the row has this field.

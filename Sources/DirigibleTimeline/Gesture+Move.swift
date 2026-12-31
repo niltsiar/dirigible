@@ -130,7 +130,8 @@ extension TimelineGesture {
         return [
             .commit(
                 GestureCommit(
-                    base: press.base, result: group.preview, selection: .clips(set), marker: nil, ripple: false))
+                    base: press.base, result: group.preview, selection: .clips(set), marker: nil, ripple: false,
+                    name: .move))
         ]
     }
 
@@ -277,7 +278,7 @@ extension TimelineGesture {
             .commit(
                 GestureCommit(
                     base: press.base, result: move.preview, selection: .clips(ClipSet(move.clip.id)), marker: nil,
-                    ripple: move.mode == .shuffle))
+                    ripple: move.mode == .shuffle, name: .move))
         ]
     }
 }

@@ -67,9 +67,15 @@ public struct GestureCommit: Equatable, Sendable {
     public let marker: MarkerID?
     /// True for a ripple trim (decision 0037): the window passes it to `Studio.edit(ripple:)`.
     public let ripple: Bool
+    /// The name of the edit in Undo and Redo, or nil for the plain title.
+    public let name: History.Name?
 
-    init(base: Session, result: Session, selection: Selection?, marker: MarkerID?, ripple: Bool) {
+    init(
+        base: Session, result: Session, selection: Selection?, marker: MarkerID?, ripple: Bool,
+        name: History.Name? = nil
+    ) {
         (self.base, self.result, self.selection, self.marker, self.ripple) = (base, result, selection, marker, ripple)
+        self.name = name
     }
 
     /// Sets `session` to the result when it is still `base` and returns true; else changes nothing

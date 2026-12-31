@@ -30,7 +30,7 @@ extension SessionWindow {
         let rate = studio.session.sampleRate
         let time = rulerLabel(Double(start.count) / Double(rate), tenths: false)
         let name = excerpt.lanes.first.map { "\($0.name) \(time)" } ?? time
-        let added = edit(ripple: false) { session throws(SessionError) -> BinItemID in
+        let added = edit(ripple: false, name: .addToBin) { session throws(SessionError) -> BinItemID in
             let target: BinID
             if let bin { target = bin } else { target = try session.addBin(named: Self.newBinName(session)) }
             return try session.addItem(excerpt, named: name, to: target)
@@ -43,7 +43,9 @@ extension SessionWindow {
 
     /// The New Bin button of the empty segment and of the footer: an empty bin with the next number.
     func newBin() {
-        edit(ripple: false) { session throws(SessionError) in try session.addBin(named: Self.newBinName(session)) }
+        edit(ripple: false, name: .newBin) { session throws(SessionError) in
+            try session.addBin(named: Self.newBinName(session))
+        }
     }
 
     /// The name of the first number from 1 that no bin has. Of the numbers to count + 1, one is free when
@@ -114,9 +116,9 @@ extension SessionWindow {
         let favorites = app?.favorites.bins ?? []
         switch target {
         case .bin(let id):
-            edit(ripple: false) { session throws(SessionError) in try session.renameBin(id, to: text) }
+            edit(ripple: false, name: .rename) { session throws(SessionError) in try session.renameBin(id, to: text) }
         case .item(let id):
-            edit(ripple: false) { session throws(SessionError) in try session.renameItem(id, to: text) }
+            edit(ripple: false, name: .rename) { session throws(SessionError) in try session.renameItem(id, to: text) }
         case .favoriteBin(let id):
             guard favorites.first(where: { $0.id == id })?.name != text else { return }
             editFavorites { session throws(SessionError) in try session.renameBin(id, to: text) }
@@ -128,12 +130,12 @@ extension SessionWindow {
 
     /// Delete on an item: one undo entry, and Undo brings it back with its ID and name.
     func removeBinItem(_ id: BinItemID) {
-        edit(ripple: false) { session throws(SessionError) in try session.removeItem(id) }
+        edit(ripple: false, name: .delete) { session throws(SessionError) in try session.removeItem(id) }
         if leadingPane.selectedBinItem == .session(id) { leadingPane.selectedBinItem = nil }
     }
 
     /// Delete on a bin: the bin and its items, one undo entry.
     func removeBin(_ id: BinID) {
-        edit(ripple: false) { session throws(SessionError) in try session.removeBin(id) }
+        edit(ripple: false, name: .delete) { session throws(SessionError) in try session.removeBin(id) }
     }
 }

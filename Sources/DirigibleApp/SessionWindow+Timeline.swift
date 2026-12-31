@@ -52,7 +52,8 @@ extension SessionWindow {
             case .beep: beep()
             case .stopAnnouncement: postAnnouncement(L10n.timelineReadoutStopped.text, priority: .high)
             case .commit(let commit):
-                guard edit(ripple: commit.ripple, { session in commit.apply(to: &session) }) == true else { continue }
+                let applied = edit(ripple: commit.ripple, name: commit.name) { session in commit.apply(to: &session) }
+                guard applied == true else { continue }
                 if let selection = commit.selection { timeline.selection = selection }
                 if let marker = commit.marker { timeline.marker = marker }
             }

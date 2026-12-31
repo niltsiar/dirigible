@@ -1234,6 +1234,7 @@
 "redo.import.session" = "Rehacer importación de sesión";
 "undo.correct.words" = "Deshacer corrección de palabras";
 "redo.correct.words" = "Rehacer corrección de palabras";
+"undo.name.move" = "Mover";
 "error.import.session.same" = "No puedes importar una sesión en sí misma. Elige otra sesión.";
 "error.import.session.source" = "La sesión \U00AB%1$@\U00BB no se importó.";
 "error.import.session.target.rate" = "La frecuencia de muestreo de esta sesión, %lld Hz, no está entre 8000 y 384000 Hz. Importa en otra sesión.";

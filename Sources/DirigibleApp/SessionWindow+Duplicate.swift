@@ -15,7 +15,9 @@ extension SessionWindow {
     /// copy after it. VoiceOver says "Duplicated.". With no source, nothing.
     func runDuplicate() {
         guard let source = duplicateSource else { return }
-        let copy = edit(ripple: false) { session throws(SessionError) in try source.duplicate(&session) }
+        let copy = edit(ripple: false, name: .duplicate) { session throws(SessionError) in
+            try source.duplicate(&session)
+        }
         guard let copy else { return }
         timeline.selection = copy
         chrome?.announce(L10n.duplicateDone.text, .high)

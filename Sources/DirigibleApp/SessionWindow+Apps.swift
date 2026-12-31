@@ -54,7 +54,7 @@ extension SessionWindow {
         let names = (host: L10n.trackNameHost.text, guest: L10n.trackNameGuest.text)
         guard
             let added = edit(
-                ripple: false,
+                ripple: false, name: .addCallTracks,
                 { s throws(SessionError) -> [TrackID] in
                     let (host, guest) = (TrackID(), TrackID())
                     try s.addCallTracks(

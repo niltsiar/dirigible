@@ -33,7 +33,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F11 | Select, cut, copy, paste, delete clip | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4c; Later: progress and cancel for an agent paste with `source` | R7 |
 | F12 | Split clip at the playhead or at the selection edges | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4c | R7 |
 | F13 | Move and trim clip | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 runs 4c and 4d | R7 |
-| F14 | Undo and redo | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 1 | R7 |
+| F14 | Undo and redo | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 1 and Release 10 run 7 (run 7: the Undo and Redo items name the edit) | R7 |
 | F15 | Zoom and go to the previous or next clip | Hindenburg PRO | done, Release 1 runs 4a and 4b | R7 |
 | F16 | Base keyboard shortcuts: each command has a menu item with a key | Hindenburg PRO | done, Release 1 run 4c | R7 |
 | F17 | JKL shuttle | Hindenburg PRO | done, Release 1 run 4a | R7 |
@@ -182,7 +182,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F168 | Agent batch: many edit calls as one undo step in the app and one save on the files | tester 2026-10-16 | done, Release 4 run 20 | R16 |
 | F169 | European Portuguese UI (pt-PT) beside Brazilian Portuguese | user 2026-10-16 | done, Release 4 run 28 | R13 |
 | F170 | Remove the raw CAF of a take after its WAV passes the frame, rate, and alignment checks | user 2026-10-17 | done, Release 6 run 4 | R6 |
-| F171 | UI texts in the macOS voice, a banner only for a failure or an effect that does not show, and a ui-audit skill with a score | tester 2026-11-24 | done, Release 7 run 9 | R13 |
+| F171 | UI texts in the macOS voice, a banner only for a failure or an effect that does not show, and a ui-audit skill with a score | tester 2026-11-24 | done, Release 7 run 9 and Release 10 run 7 (run 7: alerts, banners, and track headers name the track, the file, the app, and the channel) | R13 |
 | F172 | Duck Selection: one key (Shift-D) lowers the selected range by the duck depth | Hindenburg PRO | done, Release 7 run 10 | R7 |
 | F173 | The record monitor follows the track fader, mute, and solo, also during a take | Logic Pro | done, Release 7 run 12 | R3 |
 | F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 13 | R3 |

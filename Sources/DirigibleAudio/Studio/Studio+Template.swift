@@ -94,14 +94,9 @@ extension Studio {
         guard pendingTake == nil, exportJob == nil, !settling else { throw .busy }
         let episode: NewEpisode
         do { episode = try session.newEpisode() } catch { throw .session(error) }
-        exportNumber += 1
-        exportStop = nil
-        let number = exportNumber
-        let hop: @Sendable (Double) -> Void = { [weak self] fraction in
-            Task { @MainActor in self?.exportProgressed(number, fraction) }
-        }
         let (canClone, written) = (environment.templateCanClone, environment.templateWritten)
-        let task = jobTask { package, isCancelled -> Result<Void, TemplateError> in
+        let (result, yielded) = await runExportJob(url: url, kind: .template) {
+            package, isCancelled, hop -> Result<Void, TemplateError> in
             withoutActuallyEscaping(isCancelled) { isCancelled -> Result<Void, TemplateError> in
                 let source: URL
                 do throws(SessionFileError) { source = try package() } catch { return .failure(.source(error)) }
@@ -110,22 +105,15 @@ extension Studio {
                 seams.written = written
                 do throws(TemplateError) {
                     try copyNewEpisode(
-                        episode, files: source, to: url, progress: hop, isCancelled: isCancelled, seams: seams)
+                        episode, files: source, to: url, progress: { hop($0, nil) }, isCancelled: isCancelled,
+                        seams: seams)
                     return .success(())
                 } catch {
                     return .failure(error)
                 }
             }
         }
-        exportJob = ExportJob(
-            number: number, url: url, progress: 0, report: { _ in }, task: Self.handle(task), kind: .template)
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if exportJob?.number == number { exportJob = nil }
-        if case .failure(.cancelled) = result, yieldedExport == number { throw .templateYielded }
+        if yielded, case .failure(.cancelled) = result { throw .templateYielded }
         do { try result.get() } catch { throw .template(error) }
     }
 }

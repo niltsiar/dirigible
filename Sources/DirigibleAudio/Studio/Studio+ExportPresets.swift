@@ -29,30 +29,17 @@ extension Studio {
             throw .exportPresets(error)
         }
         guard let first = targets.first else { return [] }
-        exportNumber += 1
-        exportStop = nil
-        let number = exportNumber
         let session = session
-        let hop: @Sendable (ExportPartsProgress) -> Void = { [weak self] file in
-            Task { @MainActor in self?.exportProgressed(number, file.fraction, file: file) }
-        }
-        let task = jobTask { package, isCancelled in
+        let (result, _) = await runExportJob(
+            url: first.url, presets: targets.map(\.preset), report: progress
+        ) { package, isCancelled, hop in
             Result { () throws(ExportPresetsError) in
                 try exportPresets(
                     session, source: source, presets: presets, folder: folder, prefix: prefix, introTitle: introTitle,
                     replacing: replacing,
-                    package: package, progress: hop, isCancelled: isCancelled)
+                    package: package, progress: { hop($0.fraction, $0) }, isCancelled: isCancelled)
             }
         }
-        exportJob = ExportJob(
-            number: number, url: first.url, progress: 0, report: progress, task: Self.handle(task),
-            presets: targets.map(\.preset))
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if exportJob?.number == number { exportJob = nil }
         do { return try result.get() } catch { throw .exportPresets(error) }
     }
 }

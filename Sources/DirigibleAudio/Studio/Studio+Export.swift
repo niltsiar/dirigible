@@ -66,28 +66,15 @@ extension Studio {
         try checkNotBusy()
         try checkReadable()
         guard pendingTake == nil, exportJob == nil, !settling else { throw .busy }
-        exportNumber += 1
-        exportStop = nil
-        let number = exportNumber
         let session = session
-        let hop: @Sendable (Double) -> Void = { [weak self] fraction in
-            Task { @MainActor in self?.exportProgressed(number, fraction) }
-        }
-        let task = jobTask { package, isCancelled in
+        let (result, yielded) = await runExportJob(url: url, report: progress) { package, isCancelled, hop in
             Result { () throws(ExportError) in
                 try exportMix(
                     session, source: source, options: options, to: url, replacing: replacing, package: package,
-                    progress: hop, isCancelled: isCancelled)
+                    progress: { hop($0, nil) }, isCancelled: isCancelled)
             }
         }
-        exportJob = ExportJob(number: number, url: url, progress: 0, report: progress, task: Self.handle(task))
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if exportJob?.number == number { exportJob = nil }
-        if case .failure(.cancelled) = result, yieldedExport == number { throw .exportYielded }
+        if yielded, case .failure(.cancelled) = result { throw .exportYielded }
         do { return try result.get() } catch { throw .export(error) }
     }
 
@@ -175,11 +162,42 @@ extension Studio {
         job.report(fraction)
     }
 
+    /// Runs `work` as the job in the export slot, and returns its result and whether a take of another studio
+    /// ended it. The guards of the caller hold only until an `await`, so the slot is full before the first one.
+    /// `endExport` can free the slot for a new job before this call goes on, so the end clears only its own number.
+    func runExportJob<Value: Sendable, Failure: Error>(
+        url: URL, kind: ExportJob.Kind = .export, presets: [PresetRef]? = nil,
+        report: @escaping @MainActor @Sendable (Double) -> Void = { _ in },
+        work:
+            @escaping @Sendable (
+                _ package: () throws(SessionFileError) -> URL, _ isCancelled: () -> Bool,
+                _ hop: @escaping @Sendable (Double, ExportPartsProgress?) -> Void
+            ) -> Result<Value, Failure>
+    ) async -> (result: Result<Value, Failure>, yielded: Bool) {
+        exportNumber += 1
+        exportStop = nil
+        let number = exportNumber
+        let hop: @Sendable (Double, ExportPartsProgress?) -> Void = { [weak self] fraction, file in
+            Task { @MainActor in self?.exportProgressed(number, fraction, file: file) }
+        }
+        let task = jobTask { package, isCancelled in work(package, isCancelled, hop) }
+        exportJob = ExportJob(
+            number: number, url: url, progress: 0, report: report, task: Self.handle(task), kind: kind, presets: presets
+        )
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if exportJob?.number == number { exportJob = nil }
+        return (result, yieldedExport == number)
+    }
+
     /// The job: `work` (`exportMix` or `exportParts`) on a utility GCD thread. A Swift task that a
     /// caller awaits takes the priority of that caller, so the chunk loop does not run in one (plan
     /// gate 1). On a GCD thread `Task.isCancelled` is false, so a cancel of the job sets a flag that
     /// the loop reads.
-    func jobTask<Value: Sendable>(
+    private func jobTask<Value: Sendable>(
         _ work: @escaping @Sendable (_ package: () throws(SessionFileError) -> URL, _ isCancelled: () -> Bool) -> Value
     ) -> Task<Value, Never> {
         let (lock, step) = (lock, environment.exportChunk)
@@ -241,26 +259,14 @@ extension Studio {
         let targets = exportPartTargets(
             session, range: source.range, by: kind, options: options, folder: folder, prefix: prefix)
         guard let first = targets.targets.first else { throw .exportParts(.noPoint(kind, source.range)) }
-        exportNumber += 1
-        exportStop = nil
-        let number = exportNumber
-        let hop: @Sendable (ExportPartsProgress) -> Void = { [weak self] file in
-            Task { @MainActor in self?.exportProgressed(number, file.fraction, file: file) }
-        }
-        let task = jobTask { package, isCancelled in
+        let (result, _) = await runExportJob(url: first.url, report: progress) { package, isCancelled, hop in
             Result { () throws(ExportPartsError) in
                 try exportParts(
                     session, source: source, by: kind, options: options, folder: folder, prefix: prefix,
-                    replacing: replacing, package: package, progress: hop, isCancelled: isCancelled)
+                    replacing: replacing, package: package, progress: { hop($0.fraction, $0) }, isCancelled: isCancelled
+                )
             }
         }
-        exportJob = ExportJob(number: number, url: first.url, progress: 0, report: progress, task: Self.handle(task))
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if exportJob?.number == number { exportJob = nil }
         do { return try result.get() } catch { throw .exportParts(error) }
     }
 
@@ -280,27 +286,14 @@ extension Studio {
         guard folder.lastPathComponent.utf8.count <= stemFolderNameLimit else {
             throw .exportStems(.folderNameTooLong)
         }
-        exportNumber += 1
-        exportStop = nil
-        let number = exportNumber
         let session = session
-        let hop: @Sendable (Double) -> Void = { [weak self] fraction in
-            Task { @MainActor in self?.exportProgressed(number, fraction) }
-        }
-        let task = jobTask { package, isCancelled in
+        let (result, _) = await runExportJob(url: folder, report: progress) { package, isCancelled, hop in
             Result { () throws(ExportStemsError) in
                 try DirigibleAudio.exportStems(
                     session, by: grouping, source: source, titles: titles, options: options, to: folder,
-                    package: package, progress: hop, isCancelled: isCancelled)
+                    package: package, progress: { hop($0, nil) }, isCancelled: isCancelled)
             }
         }
-        exportJob = ExportJob(number: number, url: folder, progress: 0, report: progress, task: Self.handle(task))
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if exportJob?.number == number { exportJob = nil }
         do { return try result.get() } catch { throw .exportStems(error) }
     }
 }

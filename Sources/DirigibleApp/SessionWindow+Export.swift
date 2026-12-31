@@ -295,13 +295,14 @@ extension SessionWindow {
     /// Option-Command-E: the save panel, then the chapter images and an atomic write of the JSON
     /// off the main actor (`Studio.exportChapters`). The file has the session of the command. A
     /// failed write, or an item at the name of a chapter image, shows the export alert. A written
-    /// file shows its banner, and also the banner of `chapterWarnings` with a chapter left out.
+    /// file shows its banner, and also the banner of `chapterWarnings` with a chapter left out, but not
+    /// after a later clear of the banners.
     func exportChapters() {
         guard let studio = exportStudio, let window, let app else { return }
         let (range, marks) = chaptersRange(in: studio)
         guard !studio.session.chapters(in: range).isEmpty else { return }
         let session = studio.session
-        let (dropped, revision) = (session.chapterList(in: range).dropped, studio.sessionRevision)
+        let dropped = session.chapterList(in: range).dropped
         exportStep = .choosing
         let name = url.deletingPathExtension().lastPathComponent + ".chapters.json"
         app.chooseChaptersExport(window, name, marks ? L10n.panelChaptersMarks.text : nil) { [weak self] target in
@@ -309,10 +310,12 @@ extension SessionWindow {
             exportStep = nil
             guard let target else { return }
             clearExportBanners()
+            let (revision, clears) = (studio.sessionRevision, exportBannerClears)
             Task {
                 do throws(ExportError) {
                     try await studio.exportChapters(
                         session, in: range, to: target.url, form: .json, replacingImages: target.confirmed != nil)
+                    guard exportBannerClears == clears else { return }
                     exportReport = ExportReportShown(report: nil, url: target.url, revision: revision)
                     chapterWarnings = ChapterWarningsShown(
                         dropped, file: target.url.lastPathComponent, revision: revision)
@@ -330,7 +333,7 @@ extension SessionWindow {
     /// the session of the Save click. The write runs off the main actor (`Studio.exportTranscript`). A
     /// fault shows its alert, and a session with no word on the timeline shows it with no panel. A written
     /// file shows its banner, and also the banner of `transcriptLeftOut` with subtitles left out because
-    /// they have no length.
+    /// they have no length, but not after a later clear of the banners.
     func exportTranscript() {
         guard let studio = exportStudio, let window, let app else { return }
         let transcripts = studio.session.transcriptsOnTimeline
@@ -348,11 +351,13 @@ extension SessionWindow {
             commitDrafts()
             let (session, revision) = (studio.session, studio.sessionRevision)
             clearExportBanners()
+            let clears = exportBannerClears
             Task {
                 do throws(TranscriptExportError) {
                     let left = try await studio.exportTranscript(
                         session, transcript: target.transcript, as: target.form, speakers: target.speakers,
                         to: target.url)
+                    guard exportBannerClears == clears else { return }
                     exportReport = ExportReportShown(report: nil, url: target.url, revision: revision)
                     guard left > 0 else { return }
                     transcriptLeftOut = TranscriptLeftOutShown(
@@ -366,6 +371,7 @@ extension SessionWindow {
 
     /// The banners of the earlier export: each export start and each take start removes them.
     func clearExportBanners() {
+        exportBannerClears += 1
         exportReport = nil
         chapterWarnings = nil
         exportSet = nil

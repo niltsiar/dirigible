@@ -139,6 +139,8 @@ import SwiftUI
     var stemsShown: StemsShown?
     /// The cues that the last Export Transcript left out, for its banner at its session revision.
     var transcriptLeftOut: TranscriptLeftOutShown?
+    /// The count of `clearExportBanners()` calls: a write that a clear follows shows no banner.
+    @ObservationIgnored var exportBannerClears = 0
     /// The last Auto Level, for its banner. The next Auto Level and the next take start remove it;
     /// the banner shows only at its session revision.
     var levelReport: LevelReportShown?

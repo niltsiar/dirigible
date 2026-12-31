@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import Testing
 import UniformTypeIdentifiers
-import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -24,6 +23,7 @@ import os
 
     @MainActor final class Panel {
         var calls: [PanelCall] = []
+        var chapterAnswers: [@MainActor (ChaptersTarget?) -> Void] = []
     }
 
     let folder: TemporaryFolder
@@ -40,6 +40,7 @@ import os
                     name: name, transcripts: transcripts.map { "\($0.id.number) \($0.name)" }, tracks: tracks,
                     answer: done))
         }
+        app.chooseChaptersExport = { _, _, _, done in panel.chapterAnswers.append(done) }
     }
 
     /// The Whisper words of the transcript `Host` (0.01 s to 0.02 s) and `Guest` (5.01 s to 5.5 s).
@@ -245,14 +246,11 @@ import os
     }
 
     /// C3 of run ui-polish-release-10: a done export shows its file, and a warning when it leaves something
-    /// out. A cancel of the next export keeps both rows, and its Save removes both.
+    /// out, also after an edit under the panel. A cancel of the next export keeps both rows, and its Save removes
+    /// both. A write that ends after a later clear shows no row.
     @Test(arguments: [TimelineCommand.exportTranscript, .exportChapters])
     func aDoneExportShowsTheFile(command: TimelineCommand) async throws {
         let (model, studio, _) = try await window()
-        let answers = OSAllocatedUnfairLock<[URL?]>(initialState: [])
-        app.chooseChaptersExport = { _, _, _, done in
-            done(answers.withLock { $0.removeFirst() }.map { ChaptersTarget(url: $0, confirmed: nil) })
-        }
         // The word "no" has no length, so an SRT of each word leaves it out.
         let words = #"{"words":[{"word":"no","start":1,"end":1},{"word":"yes","start":2,"end":2.5}]}"#
         let transcript = try TranscriptFile(data: Data(words.utf8))
@@ -262,14 +260,22 @@ import os
             try session.importTranscript(transcript, name: "Zero", track: "t1", at: 0)
         }
         func export(to file: URL?) throws {
-            answers.withLock { $0.append(file) }
             model.run(command)
+            if let file {
+                try studio.edit(ripple: false) { session throws(SessionError) in
+                    try session.setMarker(
+                        Marker(id: "m", name: file.lastPathComponent, position: 48_000, kind: .marker))
+                }
+            }
             if command == .exportTranscript {
                 try #require(panel.calls.last).answer(
                     file.map {
                         TranscriptTarget(
                             url: $0, form: .subtitles(.srt, eachWord: true), transcript: nil, speakers: false)
                     })
+            } else {
+                let answer = try #require(panel.chapterAnswers.last)
+                answer(file.map { ChaptersTarget(url: $0, confirmed: nil) })
             }
         }
         let fileExtension = command == .exportTranscript ? "srt" : "json"
@@ -295,6 +301,18 @@ import os
         await until("the next row shows") {
             model.shown.banners.contains(.exportReport(nil, file: second.lastPathComponent, url: second))
         }
+
+        let late = folder.url.appending(path: "late.\(fileExtension)")
+        try export(to: late)
+        // The task of the Save has not started, so its write ends after this clear.
+        model.clearExportBanners()
+        await until("the late file is written") { FileManager.default.fileExists(atPath: late.path) }
+        // The result of the late write reaches the main actor before the result of this one.
+        try await studio.exportChapters(
+            studio.session, in: 0..<48_000, to: folder.url.appending(path: "after.json"), form: .json,
+            replacingImages: false)
+        #expect(model.exportReport == nil, "the row of the late file shows")
+        #expect(model.transcriptLeftOut == nil && model.chapterWarnings == nil, "the late warning shows")
         await model.close()
     }
 

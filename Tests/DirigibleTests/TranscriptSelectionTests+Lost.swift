@@ -18,7 +18,7 @@ extension TranscriptSelectionTests {
         let model: SessionWindow
         let studio: Studio
         let window: NSWindow
-        let pane: TranscriptTextView
+        var pane: TranscriptTextView
         let heard: Heard
     }
 
@@ -49,7 +49,7 @@ extension TranscriptSelectionTests {
             settle(shown.window)
             return shown.pane.currentText != nil && shown.pane.shownSelection == shown.model.timeline.selection
         }
-        await shown.pane.lostCount?.value
+        await shown.model.transcriptLost.count?.value
         #expect(shown.model.transcriptLost.line == line, comment, sourceLocation: sourceLocation)
         await until("the row draws its text", sourceLocation: sourceLocation) {
             settle(shown.window)
@@ -71,9 +71,25 @@ extension TranscriptSelectionTests {
         }
     }
 
+    /// Shows the Clip tab, runs `change`, and shows the Transcript tab again with a new pane.
+    private func changeTab(_ shown: RowWindow, _ change: () throws -> Void = {}) async throws -> RowWindow {
+        shown.model.selectInspectorTab(.clip)
+        await until("the pane goes") {
+            settle(shown.window)
+            return shown.pane.window == nil
+        }
+        try change()
+        shown.model.showTranscript()
+        var next = shown
+        next.pane = try await base.waitForPane(shown.window)
+        try #require(next.pane !== shown.pane, "the tab change makes no new pane")
+        return next
+    }
+
     enum LostCase: CaseIterable {
         case oneWord, tenWords, twoGuests, match, laneRange, caret, clickAfter, noOtherWord, wordsComeUnder
         case guestStopsFollowing, laneRangeThenMute, laneRangeBeforeTheCountEnds
+        case clipInAnotherTab, tabChange, editInAnotherTab, newPaneBeforeTheCountEnds
     }
 
     @Test(arguments: LostCase.allCases) func theLineNamesTheOtherWords(_ lost: LostCase) async throws {
@@ -152,10 +168,40 @@ extension TranscriptSelectionTests {
             #expect(pane.lostCounts == 1)
         case .laneRangeBeforeTheCountEnds:
             pane.setSelectedRange(hello)
-            let count = try #require(pane.lostCount)
+            let count = try #require(model.transcriptLost.count)
             model.timeline.selection = lanes
             pane.show(lanes)
             await count.value
+            await expectRow("", shown)
+        case .clipInAnotherTab:
+            pane.setSelectedRange(hello)
+            await expectRow(line, shown)
+            let next = try await changeTab(shown) { model.timeline.selection = set("f1") }
+            await expectRow("", next)
+        case .tabChange:
+            pane.setSelectedRange(hello)
+            await expectRow(line, shown)
+            try #require(shown.heard.texts == [line])
+            let next = try await changeTab(shown)
+            await expectRow(line, next, "Cut still takes the range")
+            #expect(next.pane.lostCounts == 1 && shown.heard.texts == [line], "the new pane speaks again")
+        case .editInAnotherTab:
+            pane.setSelectedRange(hello)
+            await expectRow(line, shown)
+            let next = try await changeTab(shown) {
+                try say([(1.2, 1.4, "right")], on: "t3", "Producer", studio)
+            }
+            await expectRow(line + "; Producer (1): right", next)
+            #expect(shown.heard.texts == [line], "an edit adds no speech")
+        case .newPaneBeforeTheCountEnds:
+            pane.setSelectedRange(hello)
+            let count = try #require(model.transcriptLost.count)
+            let scroll = TranscriptTextView.scrollView()
+            let next = try #require(scroll.documentView as? TranscriptTextView)
+            next.model = model
+            model.timeline.selection = set("f1")
+            next.show(model.timeline.selection)
+            #expect(count.isCancelled, "the count of the old pane goes on")
             await expectRow("", shown)
         }
         await model.close()
@@ -207,7 +253,7 @@ extension TranscriptSelectionTests {
         one.showTranscript()
         let onePane = try await base.waitForPane(oneWindow)
         onePane.setSelectedRange(try range("Hello", in: onePane))
-        await onePane.lostCount?.value
+        await one.transcriptLost.count?.value
         settle(oneWindow)
         #expect(onePane.lostCounts == 1 && row(oneWindow) == nil, "one track has a row")
         await one.close()

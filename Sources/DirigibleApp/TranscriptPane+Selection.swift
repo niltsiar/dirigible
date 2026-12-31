@@ -35,7 +35,7 @@ extension TranscriptTextView {
         writeRange(.range(marks))
         guard !stillSelecting else { return }
         let words = Dictionary(grouping: units, by: \.track).mapValues { Set($0.map(\.occurrence.word)) }
-        ownRange = OwnRange(marks: marks, words: words, speaks: !picking)
+        model?.transcriptLost.ownRange = TranscriptLost.OwnRange(marks: marks, words: words, speaks: !picking)
         countLost()
     }
 
@@ -50,7 +50,7 @@ extension TranscriptTextView {
     func show(_ selection: Selection) {
         guard selection != shownSelection else { return }
         shownSelection = selection
-        if selection.marks != ownRange?.marks { dropOwnRange() }
+        if selection.marks != model?.transcriptLost.ownRange?.marks { dropOwnRange() }
         if selection != wrote, selectedRange().length > 0 {
             selfSelecting = true
             setSelectedRange(NSRange(location: selectedRange().location, length: 0))

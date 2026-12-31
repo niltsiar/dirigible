@@ -79,7 +79,7 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 **Transcript pane: the row under the text (amended 2026-12-31).** Cut takes the time of the selected words from other tracks too, so the row names the words that go with them: "Also cuts Guest (4): yes and then we". `Session.wordsLost` and `Session.wordList` (0055) make the list, off the main actor, with the tracks that Cut takes.
 
 - **The row has a fixed height.** It is there while the transcript has words on two tracks or more, also when it is empty. So a selection moves no word of the pane. The tooltip and VoiceOver have all the words.
-- **The row follows the range that the pane wrote**, not the selection of the text. A click in the text keeps the range, and Cut still takes it, so the row stays. A range of the lanes empties the row. A match of Find is a range of the pane.
+- **The row follows the range that the pane wrote**, not the selection of the text. A click in the text keeps the range, and Cut still takes it, so the row stays. A range of the lanes empties the row. A match of Find is a range of the pane. The window keeps the range (`TranscriptLost`), because a tab change makes a new pane. The new pane counts again, or drops the range when the timeline selection is another one.
 - **Each new session revision counts again** while the pane has its range. An equal text also counts again, because Follow in Ripples changes the cut and not the text. A drag step counts nothing.
 - **VoiceOver reads the row** one time, after the word count, for a selection that the user made in the text. A match of Find and an edit add no speech.
 

@@ -71,10 +71,7 @@ final class TranscriptTextView: NSTextView {
     var selfSelecting = false
     /// True while the pane selects a match or the words of a correction, so VoiceOver does not read the row for it.
     var picking = false
-    /// The range for the row under the text, or nil when another writer has the range.
-    var ownRange: OwnRange?
-    /// The last count of the other words that Cut removes, and the number of the counts, for the tests.
-    var lostCount: Task<Void, Never>?
+    /// The number of the counts of the other words that Cut removes, for the tests.
     var lostCounts = 0
     /// The unit boundaries of the last key move and the selection that it made (P8).
     var moveEnds: (anchor: Int, active: Int, range: NSRange)?

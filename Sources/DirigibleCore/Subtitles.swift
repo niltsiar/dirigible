@@ -224,7 +224,8 @@ public enum SubtitleFormat: Sendable, CaseIterable {
                 let hasColon = cue.text.contains(": ") || cue.text.hasSuffix(":")
                 var name = ""
                 if let speaker, speaker != last || hasColon { name = "\(speaker.text): " }
-                blocks.append("\(index + 1)\n" + times + lines(prefix: name).replacing("-->", with: "->"))
+                // A replace of "-->" alone leaves one in "--->".
+                blocks.append("\(index + 1)\n" + times + lines(prefix: name).replacing(/-{2,}>/, with: "->"))
             } else {
                 let tag = speaker.map { "<v \(escaped($0.text))>" } ?? ""
                 blocks.append(times + tag + escaped(lines(prefix: "")))

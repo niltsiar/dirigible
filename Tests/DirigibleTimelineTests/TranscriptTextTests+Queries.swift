@@ -60,5 +60,11 @@ extension TranscriptTextTests {
         #expect(text.copyText(0..<300_000, tracks: ["host", "guest"]) == "so right\nMm-hm.\nagain.")
         #expect(text.copyText(40_000..<300_000, tracks: ["host"]) == "right\nagain.")
         #expect(text.copyText(100_000..<200_000, tracks: ["host", "guest"]) == nil, "a range with no unit")
+
+        let long = TranscriptText(session: try Self.session([Voice("host", "Host", Self.speech(100, sentence: 10))]))
+        try #require(Self.lineSizes(long) == [70, 30] && Set(long.speeches).count == 1, "one speech, two paragraphs")
+        #expect(
+            long.copyText(1_632_000..<1_704_000, tracks: ["host"]) == "abcdefghi abcdefgh.\nabcdefghi",
+            "the paragraphs of the pane")
     }
 }

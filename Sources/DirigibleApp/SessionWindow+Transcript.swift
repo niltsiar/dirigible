@@ -1,6 +1,7 @@
 import AppKit
 import DirigibleAudio
 import DirigibleCore
+import DirigibleTimeline
 import Observation
 
 /// The state of the Transcript pane that the window keeps (decision 0023).
@@ -20,8 +21,22 @@ import Observation
     var canCorrect = false
 }
 
-/// The row under the text of the pane. It is a value of its own, so a new text does not run the body of the pane.
+/// The row under the text of the pane, and the range that it is for. The window keeps them, because a tab change makes
+/// a new pane. It is a value of its own, so a new text does not run the body of the pane.
 @Observable @MainActor final class TranscriptLost {
+    /// The range that the pane wrote. It stays after a click in the text, because Cut still takes it.
+    struct OwnRange {
+        let marks: Marks
+        /// The selected words of each track. They have no clip, because an edit can put a word under another one.
+        let words: [TrackID: Set<WordID>]
+        /// True until VoiceOver reads the row for a selection of the user.
+        var speaks: Bool
+    }
+
+    /// The range for the row, or nil when another writer has the range.
+    @ObservationIgnored var ownRange: OwnRange?
+    /// The last count of the words, also when an earlier pane started it.
+    @ObservationIgnored var count: Task<Void, Never>?
     /// True with words on two tracks or more, also while the row is empty, so a selection moves no text.
     var isShown = false
     /// The other words that Cut removes, or empty: "Guest (4): yes and then we".

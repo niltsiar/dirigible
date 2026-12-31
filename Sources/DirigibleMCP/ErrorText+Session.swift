@@ -24,6 +24,8 @@ extension SessionError {
             "file \"\(file)\" does not have the layout of track \"\(track)\"."
         case .layoutMismatch(let track, .route): "the route does not have the layout of track \"\(track)\"."
         case .layoutMismatch(let track, .trackHasClips): "track \"\(track)\" has clips, so its layout cannot change."
+        case .layoutMismatch(let track, .passage(let passage)):
+            "passage \"\(passage)\" does not have the layout of track \"\(track)\"."
         case .invalidRoute: "the route has a channel number less than 1 or an empty app ID."
         case .invalidPath(let path): "the path \"\(path)\" is not inside Clips/."
         case .invalidText(let text): "the text \(String(reflecting: text)) has a control character."
@@ -120,6 +122,18 @@ extension SessionError {
         case .unknownBinItem(let id): "no bin item \"\(id)\"."
         case .binIndexOutOfRange(let index): "place \(index) is not in the bin list."
         case .clipPastItemEnd(let id): "clip \"\(id)\" ends after the end of its bin item."
+        case .unknownPassage(let id): "no passage \"\(id)\"."
+        case .invalidPassage(let id, .number(let number)):
+            "passage \"\(id)\" has the reading number \(number), which is less than 1 or is used two times."
+        case .invalidPassage(let id, .length(let reading)):
+            "reading \(reading) of passage \"\(id)\" has a length that is not in 1...2^40."
+        case .invalidPassage(let id, .noClip(let reading)): "reading \(reading) of passage \"\(id)\" has no clip."
+        case .invalidPassage(let id, .clipPastEnd(let clip, let reading)):
+            "clip \"\(clip)\" ends after the end of reading \(reading) of passage \"\(id)\"."
+        case .invalidPassage(let id, .playing(let number)):
+            "passage \"\(id)\" plays reading \(number), which it does not have."
+        case .linkedClip(let id):
+            "clip \"\(id)\" is in a bin or in a reading, so it cannot be a part of a passage."
         case .deessCornerTooHigh(let hertz, let limit):
             limit >= DeEss.hertzRange.lowerBound
                 ? "a de-ess at \(hertz) Hz is refused: the session rate takes a filter corner of \(limit) Hz at most."

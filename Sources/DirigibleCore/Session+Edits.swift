@@ -189,7 +189,7 @@ extension Session {
         }
         let block = start..<(start + excerpt.length)
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         var pasted: [ClipID] = []
         for (lane, id) in zip(excerpt.lanes, tracks) {
             let index = try trackIndex(id)
@@ -254,7 +254,7 @@ extension Session {
             if !indices.contains(index) { indices.append(index) }
         }
         let cuts = Set(frames).sorted(by: >)
-        var taken = clipIDs
+        var taken = takenClipIDs
         var rights: [ClipID] = []
         for index in indices {
             for frame in cuts {
@@ -306,7 +306,7 @@ extension Session {
         }
         if found < moving.count, let missing = clips.first(where: { clip($0) == nil }) { throw .unknownClip(missing) }
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         for (source, _) in moves { copy.tracks[source].clips.remove(ids: moving) }
         if mode == .noOverlap {
             for (source, moved) in moves {

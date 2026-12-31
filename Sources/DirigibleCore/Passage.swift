@@ -10,6 +10,39 @@ public struct Passage: Hashable, Sendable {
     /// The number of the reading that plays.
     public let playing: Int
     public let readings: [Reading]
+
+    /// The one check of a passage, for the reader and for an edit that stores a reading. `files` is the
+    /// pool. Each clip passes the checks of a clip on a track with `layout`, so a swap can place it.
+    init(id: PassageID, layout: ChannelLayout, playing: Int, readings: [Reading], files: [FileID: AudioFile])
+        throws(SessionError)
+    {
+        try Session.checkText(id.rawValue)
+        let track = Track(id: TrackID(id.rawValue), name: "", layout: layout)
+        var numbers: Set<Int> = []
+        for reading in readings {
+            let number = reading.number
+            guard number >= 1, numbers.insert(number).inserted else { throw .invalidPassage(id, .number(number)) }
+            guard reading.length > .zero, reading.length.isInRange else {
+                throw .invalidPassage(id, .length(reading: number))
+            }
+            guard !reading.clips.isEmpty else { throw .invalidPassage(id, .noClip(reading: number)) }
+            var clipIDs: Set<ClipID> = []
+            for clip in reading.clips {
+                try Session.checkText(clip.id.rawValue)
+                try Session.check(clip, on: track, files: files)
+                guard clip.link == nil else { throw .linkedClip(clip.id) }
+                guard clipIDs.insert(clip.id).inserted else { throw .duplicateID(clip.id.rawValue) }
+                guard clip.end <= reading.length else {
+                    throw .invalidPassage(id, .clipPastEnd(clip.id, reading: number))
+                }
+            }
+            for (left, right) in zip(reading.clips, reading.clips.dropFirst()) where right.start < left.end {
+                throw .overlap(right.id, left.id)
+            }
+        }
+        guard numbers.contains(playing) else { throw .invalidPassage(id, .playing(playing)) }
+        (self.id, self.layout, self.playing, self.readings) = (id, layout, playing, readings)
+    }
 }
 
 /// One reading of a passage. The clips are a list and not a `ClipLane`, because a lane refuses a

@@ -25,7 +25,7 @@ extension Session {
         guard !merged.isEmpty, !lanes.isEmpty else { return }
         guard !cuttingTracks(tracks, naming: naming).isEmpty else { throw .noRippleTrack }
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         try copy.rippleDelete(merged, lanes: lanes, naming: naming, taken: &taken)
         if listsEveryTrack(tracks) { try copy.joinChapters(from: self) }
         self = copy
@@ -93,7 +93,7 @@ extension Session {
         guard length != .zero, !lanes.isEmpty else { return }
         guard !cuttingTracks(tracks, naming: naming).isEmpty else { throw .noRippleTrack }
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         try copy.rippleInsert(length, at: frame, lanes: lanes, naming: naming, taken: &taken)
         self = copy
     }
@@ -135,7 +135,7 @@ extension Session {
         let at = edge == .end ? clip.end : clip.start
         let span = Frames(abs(delta.count))
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         copy.tracks[own].clips.ripple(at: index, with: trimmed)
         if change < .zero {
             try copy.rippleDelete(

@@ -84,7 +84,7 @@ extension Session {
         }
         let sources = tracks.filter { $0.clips.contains { placements[$0.id] != nil } }
 
-        var taken = clipIDs
+        var taken = takenClipIDs
         var rides = RideMaps()
         var parts: [SplitPart] = []
         for source in sources {

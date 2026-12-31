@@ -27,7 +27,7 @@ extension Session {
         if !self.tracks.isEmpty {
             let cutting = Set(cuttingTracks(self.tracks.map(\.id), naming: tracks))
             let lanes = self.tracks.indices.filter { cutting.contains(self.tracks[$0].id) }
-            var taken = clipIDs
+            var taken = takenClipIDs
             if !range.isEmpty { try copy.rippleDelete([range], lanes: lanes, naming: tracks, taken: &taken) }
             // The delete cuts each clip of a cutting lane at the range start, so the insert derives
             // no ID from `taken`.

@@ -60,7 +60,7 @@ extension Session {
             tracks.append(try ParsedTrack(node, version: version, rides: &rides))
         }
         let bins = try ParsedBin.list(in: root, version: version, rides: &rides)
-        let passages = try Passage.list(in: root, version: version, rides: &rides)
+        let passages = try ParsedPassage.list(in: root, version: version, rides: &rides)
         try rides.checkAllNamed()
         var markers: [Marker] = []
         for node in root.children("markers", "marker") { markers.append(try Marker(node, version: version)) }
@@ -82,13 +82,13 @@ extension Session {
         self.archive = archive
         // The reader never refuses a stored name, so the presets skip the collision rule of the edit.
         exportPresets = presets
-        self.passages = passages
         do throws(SessionError) {
             for capture in captures { try addCapture(capture) }
             for file in files { try addFile(file, stored: true) }
             try setOrigins(origins)
             try setDriftLinks(drifts)
             try addBins(bins)
+            try addPassages(passages)
             for track in tracks {
                 try addTrack(track.id, name: track.name, layout: track.layout)
                 try setGain(track.gain, track: track.id)
@@ -109,6 +109,7 @@ extension Session {
                 self.tracks[index].deess = track.deess
                 self.tracks[index].noiseGate = track.noiseGate
             }
+            try checkLinks()
             // setMarker replaces a marker with the same ID, so a file with two would lose one.
             var markerIDs: Set<MarkerID> = []
             for marker in markers {

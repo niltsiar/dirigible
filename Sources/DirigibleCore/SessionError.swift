@@ -4,6 +4,20 @@ public enum SessionError: Error, Hashable, Sendable {
         case file(FileID)
         case route
         case trackHasClips
+        /// A clip of the track links to this passage.
+        case passage(PassageID)
+    }
+
+    /// The part of a passage that breaks a rule of decision 0090.
+    public enum PassageFault: Hashable, Sendable {
+        /// A reading number less than 1, or the number of two readings.
+        case number(Int)
+        /// The length of this reading is not in `1...Frames.limit`.
+        case length(reading: Int)
+        case noClip(reading: Int)
+        case clipPastEnd(ClipID, reading: Int)
+        /// No reading has the number that plays.
+        case playing(Int)
     }
 
     case duplicateID(String)
@@ -159,6 +173,11 @@ public enum SessionError: Error, Hashable, Sendable {
     /// A clip of a bin item ends after the item length, so a paste of the item would put it over the
     /// track clips after the pasted block. It changes nothing.
     case clipPastItemEnd(ClipID)
+    /// A clip links to a passage that the session does not have (decision 0090).
+    case unknownPassage(PassageID)
+    case invalidPassage(PassageID, PassageFault)
+    /// A clip of a reading or of a bin item links to a passage: only a clip of a track can (decision 0090).
+    case linkedClip(ClipID)
     /// A de-ess edit sets the frequency `hertz` over `limit`, the highest corner that the session
     /// rate takes (decisions 0064 D9 and 0086). It changes nothing.
     case deessCornerTooHigh(hertz: Int, limit: Int)

@@ -192,7 +192,6 @@ public enum SessionError: Error, Hashable, Sendable {
     case invalidPassage(PassageID, PassageFault)
     /// A clip of a reading or of a bin item links to a passage: only a clip of a track can (decision 0090).
     case linkedClip(ClipID)
-    /// It changes nothing.
     case readingRefused(PassageID, ReadingFault)
     /// A de-ess edit sets the frequency `hertz` over `limit`, the highest corner that the session
     /// rate takes (decisions 0064 D9 and 0086). It changes nothing.

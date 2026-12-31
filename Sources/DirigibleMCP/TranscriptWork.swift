@@ -32,7 +32,7 @@ package enum TranscriptWork {
     /// skipped word. `transcript import` prints the first two on stdout and the others on stderr.
     /// With no ID (no kept word, so the session did not change), the ID line is left out.
     /// For a file of `.cues`, each line names cues, because a cut removes a cue with no word times whole. For a
-    /// `.mixed` file, the lines name words, and the line of the count says that some are cues.
+    /// `.mixed` file, the lines name words, and the line of the count says that the file has cues too.
     /// With `take`, the second line names the take and the placed and skipped counts, and holds
     /// the skipped units that had no clip under them.
     /// With two `speakers` or more in the file, the last line says that their names are not kept.
@@ -46,7 +46,7 @@ package enum TranscriptWork {
             switch kind {
             case .words: ""
             case .cues: ": a cut removes a whole cue when it has no word times."
-            case .mixed: ": some are cues, and a cut removes a whole cue."
+            case .mixed: ": the file has cues too, and a cut removes a whole cue."
             }
         var lines = report.id.map { [$0.description] } ?? []
         if let take {

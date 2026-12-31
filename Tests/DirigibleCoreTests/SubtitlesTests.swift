@@ -69,6 +69,15 @@ struct SubtitlesTests {
         #expect(try TranscriptFile(data: Data(srt.utf8)).units.map(\.text) == [text.written])
     }
 
+    /// H7. A long run of dashes with no arrow stays in SRT, and the time of the export grows with its size.
+    @Test(.timeLimit(.minutes(1))) func aLongRunOfDashesExportsOnce() async {
+        let run = String(repeating: "-", count: 200_000)
+        let stays = await holdsBeforeCancel {
+            try file(whisper([(run, [])])) == "1\n00:00:00,000 --> 00:00:00,300\n\(run)\n"
+        }
+        #expect(stays)
+    }
+
     /// A cue of 100 characters has two lines in SRT, and in WebVTT, where the width of joined words is one line.
     @Test func aLongCueHasTwoLinesInEachForm() throws {
         let text =

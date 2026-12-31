@@ -79,6 +79,8 @@ public struct TranscriptFile: Hashable, Sendable {
         guard let first = body.first(where: { !$0.isWhitespace }), "{[".contains(first) else {
             return (try srt(body), 0)
         }
+        // The decoder also reads UTF-16 with no mark, and JSON has no U+0000.
+        guard !body.unicodeScalars.contains("\0") else { throw .notUTF8 }
         let data = Data(body.utf8)
         if let podcast = try Self.podcast(data) { return podcast }
         return (try whisper(data), 0)
@@ -283,7 +285,25 @@ public struct TranscriptFile: Hashable, Sendable {
             reader.close()
         }
         return reader.cues.map { cue in
-            (cue.start, cue.end, decoded(cue.lines.joined(separator: " ").replacing(/<[^>]*>/, with: "")), true)
+            (cue.start, cue.end, decoded(removing(/<[^>]*>?/, to: ">", in: cue.lines.joined(separator: " "))), true)
+        }
+    }
+
+    /// `text` without each match of `tag` that ends in `end`. The end is optional in `tag`, so one match reads a run of
+    /// open marks with no end, and that text stays. With a required end, the time is the square of the size.
+    private static func removing(_ tag: Regex<Substring>, to end: Character, in text: String) -> String {
+        text.replacing(tag) { $0.output.last == end ? "" : $0.output }
+    }
+
+    /// `text` without each `<...>` and `{\...}`. An open mark with no end takes the rest of the text, where only a tag
+    /// of the other form can have its end.
+    private static func removingSRTTags(in text: String) -> String {
+        text.replacing(/<[^>]*>?|\{\\[^}]*\}?/) { match -> String in
+            let isAngle = match.output.first == "<"
+            let end: Character = isAngle ? ">" : "}"
+            if match.output.last == end { return "" }
+            let rest = String(match.output)
+            return isAngle ? removing(/\{\\[^}]*\}?/, to: "}", in: rest) : removing(/<[^>]*>?/, to: ">", in: rest)
         }
     }
 
@@ -336,7 +356,7 @@ public struct TranscriptFile: Hashable, Sendable {
         }
         guard !reader.cues.isEmpty else { throw .unreadable }
         return reader.cues.map { cue in
-            (cue.start, cue.end, cue.lines.joined(separator: " ").replacing(/<[^>]*>|\{\\[^}]*\}/, with: ""), true)
+            (cue.start, cue.end, removingSRTTags(in: cue.lines.joined(separator: " ")), true)
         }
     }
 

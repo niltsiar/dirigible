@@ -137,6 +137,7 @@ extension SessionWindow {
         // No text field uses their keys, so they can be off during a take. The volume items act
         // during a take (decision 0039).
         case .raiseVolume, .lowerVolume, .resetVolume: canMix
+        case .removeTrack: !holdsTake
         case .addGainPoint: canEdit
         // During a take the inspector is off and the name field goes, so no field takes their keys.
         // Add Marker and Add Chapter also act while a take records (F107).

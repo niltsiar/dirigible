@@ -334,6 +334,8 @@ extension SessionWindow {
         case .addMarker, .addChapter, .markerInfo, .moveMarker, .deleteMarker, .previousMarker, .nextMarker:
             runMarker(command, studio)
         case .renameTrack:
+            // The item stays on in a take: a disabled item takes Return from the find field (0016, K1).
+            if holdsTake { return }
             // The first track that the headers show as selected; a clip set picks no track.
             guard let track = timeline.selection.headerTracks(in: studio.session).first else { return beep() }
             startRename(track)

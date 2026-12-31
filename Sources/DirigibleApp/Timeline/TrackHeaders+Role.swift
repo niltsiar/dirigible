@@ -90,6 +90,7 @@ struct HeaderMenu: View {
 
     var body: some View {
         Button(L10n.menuTrackRemove.key) { model.removeFromHeader(track) }
+            .disabled(!model.isOn(.removeTrack))
             .onAppear { model.showHeaderMenu(track) }
         Menu(L10n.menuTrackRole.key) { RoleItems(model: model, headerRow: track) }
             .help(Text(L10n.trackRoleHelp.key))

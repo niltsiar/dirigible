@@ -191,4 +191,66 @@ import Testing
         await until("the field shows the saved name") { nameFields(view).last?.stringValue == "T2" }
         await model.close()
     }
+
+    /// C9: in a take, Remove Track is off in the menu and in the header menu. Rename Track stays on and does
+    /// nothing, with no beep. Outside a take, Rename Track with no header beeps.
+    @Test func aTakeRefusesRenameAndRemove() async throws {
+        let hal = CountingHAL()
+        let (model, studio, _, _) = try await openLanes(
+            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 20, device: "duo"))
+        studio.environment = hal.environment
+        var beeps = 0
+        model.beep = { beeps += 1 }
+        model.run(.renameTrack)
+        #expect(beeps == 1, "outside a take, Rename Track with no header beeps")
+        // The header menu selects its row when it appears.
+        let menu = headerMenu(model)
+        defer { menu.close() }
+        #expect(model.isOn(.removeTrack), "outside a take, Remove Track is off in the menu")
+        await until("outside a take, Remove Track is on in the header menu") { removeIsOn(menu) == true }
+
+        await model.record()
+        try #require(studio.transport == .recording(take: 1))
+        for selection in [Selection.none, .range(Marks(tracks: ["t2"]))] {
+            model.timeline.selection = selection
+            model.run(.renameTrack)
+            #expect(beeps == 1, "Rename Track beeps in a take: \(selection)")
+            #expect(model.renamingTrack == nil, "Rename Track starts in a take: \(selection)")
+        }
+        model.startRename("t2")
+        #expect(beeps == 1 && model.renamingTrack == nil, "the Rename action acts in a take")
+        #expect(model.isOn(.renameTrack), "Rename Track is off, so its item takes Return")
+        #expect(!model.isOn(.removeTrack), "Remove Track is on in the menu")
+        await until("Remove Track is off in the header menu") { removeIsOn(menu) == false }
+
+        await hal.feed(seconds: 0.2)
+        await model.stop()
+        await until("the take finalizes") { studio.transport == .idle }
+        #expect(model.isOn(.removeTrack), "after the take, Remove Track is on")
+        await model.close()
+    }
+
+    /// The items of the header menu of t1 as controls in a window.
+    private func headerMenu(_ model: SessionWindow) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 300), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(
+            rootView: VStack { HeaderMenu(model: model, track: "t1") }.frame(width: 300))
+        window.orderFront(nil)
+        return window
+    }
+
+    /// The state of Remove Track, the first item of `headerMenu`. Nil with no button.
+    private func removeIsOn(_ menu: NSWindow) -> Bool? {
+        func buttons(_ view: NSView) -> [NSButton] {
+            ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons)
+        }
+        menu.contentView?.layoutSubtreeIfNeeded()
+        // The y of a window goes up, so the first item has the largest y.
+        return menu.contentView.flatMap { view in
+            buttons(view).max { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }?.isEnabled
+        }
+    }
 }

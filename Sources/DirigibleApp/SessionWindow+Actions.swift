@@ -228,7 +228,7 @@ extension SessionWindow {
     func redo() { perform { studio throws(StudioError) in try studio.redo() } }
 
     func addTrack() {
-        edit(ripple: false) { s throws(SessionError) in
+        edit(ripple: false, name: .addTrack) { s throws(SessionError) in
             try s.addTrack(name: L10n.trackDefaultName.format(s.tracks.count + 1), layout: .mono)
         }
     }
@@ -251,7 +251,7 @@ extension SessionWindow {
         guard let name = drafts.removeValue(forKey: track), idleStudio?.session.track(track)?.name != name else {
             return
         }
-        edit(ripple: false) { s throws(SessionError) in try s.renameTrack(track, to: name) }
+        edit(ripple: false, name: .renameTrack) { s throws(SessionError) in try s.renameTrack(track, to: name) }
     }
 
     /// Saves each typed name and the typed values of the Inspector and the EQ Details, also with the
@@ -295,13 +295,14 @@ extension SessionWindow {
     }
 
     /// Runs the edit on an idle studio. Nil when the studio is not idle (no alert), or after a
-    /// throw (with its alert). A `ripple` that Studio refuses under a pending or split take beeps.
+    /// throw (with its alert). A `ripple` that Studio refuses under a pending or split take beeps. `name` is
+    /// the command in the Undo and Redo titles, or nil for the plain title.
     @discardableResult func edit<Result>(
-        ripple: Bool, _ body: (inout Session) throws(SessionError) -> Result
+        ripple: Bool, name: History.Name? = nil, _ body: (inout Session) throws(SessionError) -> Result
     ) -> Result? {
         guard let studio = idleStudio else { return nil }
         do throws(StudioError) {
-            return try studio.edit(ripple: ripple, body)
+            return try studio.edit(ripple: ripple, name: name, body)
         } catch .rippleBlocked {
             beep()
             return nil

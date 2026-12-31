@@ -24,6 +24,6 @@ extension SessionWindow {
         guard importJob == nil, let studio = idleStudio else { return }
         let clips = restoreClips(in: studio.session)
         guard !clips.isEmpty else { return beep() }
-        edit(ripple: false) { s throws(SessionError) in try s.restoreOriginals(clips) }
+        edit(ripple: false, name: .restoreOriginal) { s throws(SessionError) in try s.restoreOriginals(clips) }
     }
 }

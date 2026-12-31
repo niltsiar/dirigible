@@ -58,7 +58,7 @@ extension SessionWindow {
         var (clips, markers): (Set<ClipID>, [MarkerID]) = ([], [])
         for case .clip(let id) in picks { clips.insert(id) }
         for case .marker(let id) in picks { markers.append(id) }
-        let removed: Void? = edit(ripple: false) { session throws(SessionError) in
+        let removed: Void? = edit(ripple: false, name: .delete) { session throws(SessionError) in
             if let set = ClipSet(clips), let result = try Selection.clips(set).deleted(session) { session = result }
             for id in markers { try session.removeMarker(id) }
         }
@@ -121,8 +121,8 @@ extension SessionWindow {
         }
         guard changed != stored else { return }
         let marker = changed
-        if edit(ripple: false, { s throws(SessionError) in try s.setMarker(marker) }) != nil, open.field == .start {
-            leadingPane.revealMarker = open.marker
-        }
+        let name: History.Name? = open.field == .name ? .rename : nil
+        let saved: Void? = edit(ripple: false, name: name) { s throws(SessionError) in try s.setMarker(marker) }
+        if saved != nil, open.field == .start { leadingPane.revealMarker = open.marker }
     }
 }

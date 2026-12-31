@@ -57,16 +57,66 @@ func undoTarget(firstResponder: NSResponder?) -> UndoTarget {
     }
 
     /// "Undo <name> Edit" after an agent edit (C11), "Undo Agent Edit" for an agent with no valid
-    /// name, "Undo Import Session" after a window session import (decision 0075), "Undo Correct Words" after a
-    /// correction of the window, else the plain title of the system.
+    /// name, the title of `History.Name` after an edit of the window that has one, else the plain title of the
+    /// system.
     private func title(_ agent: AgentName?, _ name: History.Name?, redo: Bool) -> String {
         switch (agent, agent?.name) {
-        case (nil, _) where name == .importSession: (redo ? L10n.redoImportSession : L10n.undoImportSession).text
-        case (nil, _) where name == .correctWords: (redo ? L10n.redoCorrectWords : L10n.undoCorrectWords).text
-        case (nil, _): redo ? UndoManager().redoMenuItemTitle : UndoManager().undoMenuItemTitle
+        case (nil, _):
+            name?.menuTitle(redo: redo)
+                ?? (redo ? UndoManager().redoMenuItemTitle : UndoManager().undoMenuItemTitle)
         case (_, let name?): (redo ? L10n.redoAgent : L10n.undoAgent).format(name)
         case (_, nil): (redo ? L10n.redoAgentUnnamed : L10n.undoAgentUnnamed).text
         }
+    }
+}
+
+extension History.Name {
+    /// The title of the Undo or the Redo item: the macOS pattern around the title of the command, with no
+    /// ellipsis. A session import and a correction have their own texts.
+    @MainActor func menuTitle(redo: Bool, text: (L10n) -> String = { $0.text }) -> String {
+        let command: L10n
+        switch self {
+        case .importSession: return text(redo ? .redoImportSession : .undoImportSession)
+        case .correctWords: return text(redo ? .redoCorrectWords : .undoCorrectWords)
+        case .cut: command = .menuEditCut
+        case .cutSelectedTracks: command = .menuEditCutSelectedTracks
+        case .delete: command = .menuEditDelete
+        case .deleteCloseGap: command = .menuEditDeleteCloseGap
+        case .deleteCloseGapSelectedTracks: command = .menuEditDeleteCloseGapSelectedTracks
+        case .duplicate: command = .menuEditDuplicate
+        case .split: command = .menuEditSplit
+        case .nudgeLeft: command = .menuEditNudgeLeft
+        case .nudgeRight: command = .menuEditNudgeRight
+        case .fade: command = .menuEditFade
+        case .heal: command = .menuEditHeal
+        case .duckSelection: command = .menuEditDuckSelection
+        case .closeGaps: command = .menuEditCloseGaps
+        case .roll: command = .menuEditRollToPlayhead
+        case .slipLeft: command = .menuEditSlipContentLeft
+        case .slipRight: command = .menuEditSlipContentRight
+        case .addGainPoint: command = .menuEditAddGainPoint
+        case .addMarker: command = .menuMarkersAdd
+        case .addChapter: command = .menuMarkersAddChapter
+        case .moveMarker: command = .menuMarkersMove
+        case .deleteMarker: command = .menuMarkersDelete
+        case .addTrack: command = .menuTrackAdd
+        case .addCallTracks: command = .menuTrackAddCall
+        case .removeTrack: command = .menuTrackRemove
+        case .renameTrack: command = .menuTrackRename
+        case .followInRipples: command = .menuTrackFollowRipples
+        case .addToBin: command = .menuEditAddToBin
+        case .newBin: command = .binsNew
+        case .rename: command = .binsRename
+        case .restoreOriginal: command = .menuToolsRestoreOriginal
+        case .importTranscript: command = .menuFileImportTranscript
+        case .savePreset: command = .exportPresetsSaveAs
+        case .move: command = .undoNameMove
+        }
+        // German, for example, has a space before the ellipsis.
+        let action = text(command).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{2026}")))
+        return redo
+            ? UndoManager().redoMenuTitle(forUndoActionName: action)
+            : UndoManager().undoMenuTitle(forUndoActionName: action)
     }
 }
 

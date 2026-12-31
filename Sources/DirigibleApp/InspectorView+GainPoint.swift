@@ -80,7 +80,10 @@ extension SessionWindow {
             guard let point = PointGain(at: studio.playhead, selection: selection, session: studio.session),
                 let envelopes = PointGain.envelopes(nil, at: point.frame, for: point.clips, in: studio.session)
             else { return beep() }
-            if edit(ripple: false, { s throws(SessionError) in try s.setEnvelopes(envelopes) }) != nil {
+            let added: Void? = edit(ripple: false, name: .addGainPoint) { s throws(SessionError) in
+                try s.setEnvelopes(envelopes)
+            }
+            if added != nil {
                 announceGainPoint(.gainPointAdded, at: point.frame)
             }
             return

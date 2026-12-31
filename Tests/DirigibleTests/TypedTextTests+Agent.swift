@@ -295,7 +295,7 @@ extension TypedTextTests {
         let editor = try await BinsSegmentTests().renameEditor(window)
         #expect(editor.string == "Typed" && studio.session.bins.map(\.name) == ["Tunes", "Agent"])
         model.finishBinRename(save: true)
-        #expect(studio.session.bins.map(\.name) == ["Typed", "Agent"])
+        #expect(studio.session.bins.map(\.name) == ["Typed", "Agent"] && studio.undoName == .rename)
         await model.close()
     }
 }

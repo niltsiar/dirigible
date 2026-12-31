@@ -134,10 +134,12 @@ extension SessionWindow {
     /// Stores `options` as a session preset, in the place of `replacing` when it is set, as one undo step:
     /// Save as Preset... of the Export panel, "+", and Save of the Edit pane. Gives the text of a refusal,
     /// or nil.
-    func savePreset(_ options: ExportOptions, name text: String, replacing: PresetName? = nil) -> String? {
+    func savePreset(
+        _ options: ExportOptions, name text: String, replacing: PresetName? = nil, undoName: History.Name? = nil
+    ) -> String? {
         guard let studio = idleStudio else { return L10n.message(for: StudioError.busy) }
         do throws(StudioError) {
-            try studio.edit(ripple: false) { session throws(SessionError) in
+            try studio.edit(ripple: false, name: undoName) { session throws(SessionError) in
                 let options = try PresetOptions(
                     format: options.format, layout: options.layout, rate: options.rate, loudness: options.loudness)
                 try session.setExportPreset(

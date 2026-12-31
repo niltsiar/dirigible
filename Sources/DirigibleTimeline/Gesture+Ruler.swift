@@ -66,7 +66,8 @@ extension TimelineGesture {
         guard preview.markers[original.id]?.position != original.position else { return rulerClick(press) }
         return [
             .commit(
-                GestureCommit(base: press.base, result: preview, selection: nil, marker: original.id, ripple: false))
+                GestureCommit(
+                    base: press.base, result: preview, selection: nil, marker: original.id, ripple: false, name: .move))
         ]
     }
 

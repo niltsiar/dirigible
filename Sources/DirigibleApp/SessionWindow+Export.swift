@@ -226,7 +226,7 @@ extension SessionWindow {
         guard let window, let app else { return }
         exportStep = .choosing
         let savePreset: @MainActor (ExportOptions, String) -> String? = { [weak self] in
-            self?.savePreset($0, name: $1)
+            self?.savePreset($0, name: $1, undoName: .savePreset)
         }
         let session = studio.session
         let settings = ExportSettings(

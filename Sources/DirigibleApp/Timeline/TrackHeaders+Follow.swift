@@ -45,7 +45,9 @@ extension SessionWindow {
 
     /// One edit, so one undo entry and an autosave.
     func setFollowTrack(_ on: Bool, tracks: [TrackID]) {
-        edit(ripple: false) { session throws(SessionError) in try session.setFollowTrack(on, tracks: tracks) }
+        edit(ripple: false, name: .followInRipples) { session throws(SessionError) in
+            try session.setFollowTrack(on, tracks: tracks)
+        }
     }
 
     /// The button of the follow alert: the named track stops following. The ripple does not run again.

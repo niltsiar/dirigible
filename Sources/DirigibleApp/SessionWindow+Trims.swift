@@ -12,12 +12,12 @@ extension SessionWindow {
         let clips = timeline.selection.selectedClips(in: session).map(\.clip.id)
         switch command {
         case .closeGaps:
-            let moved = edit(ripple: false) { s throws(SessionError) in try s.closeGaps(clips) }
+            let moved = edit(ripple: false, name: .closeGaps) { s throws(SessionError) in try s.closeGaps(clips) }
             if moved?.isEmpty == true { beep() }
         case .rollToPlayhead:
             let joins = timeline.selection.rollJoins(to: studio.playhead, in: session)
             guard !joins.isEmpty else { return beep() }
-            edit(ripple: false) { s throws(SessionError) in
+            edit(ripple: false, name: .roll) { s throws(SessionError) in
                 for join in joins { try s.roll(join.left, by: join.by) }
             }
         case .slipLeft, .slipRight:
@@ -26,7 +26,9 @@ extension SessionWindow {
             let delta = command == .slipLeft ? step : .zero - step
             let fits = clips.allSatisfy { (try? session.slipLimits($0))?.contains(delta) == true }
             guard !clips.isEmpty, fits else { return beep() }
-            edit(ripple: false) { s throws(SessionError) in try s.slip(clips, by: delta) }
+            edit(ripple: false, name: command == .slipLeft ? .slipLeft : .slipRight) { s throws(SessionError) in
+                try s.slip(clips, by: delta)
+            }
         default: return
         }
     }

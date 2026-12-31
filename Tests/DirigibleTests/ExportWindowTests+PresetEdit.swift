@@ -103,7 +103,7 @@ extension ExportWindowTests {
         let panelSave = try #require(save)
         let refusal = panelSave(options, "Show")
         #expect(refusal == nil, "the panel gets the save of the window")
-        #expect(studio.session.exportPresets == [stored])
+        #expect(studio.session.exportPresets == [stored] && studio.undoName == .savePreset)
         await model.close()
     }
 

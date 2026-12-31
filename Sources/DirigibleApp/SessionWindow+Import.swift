@@ -203,7 +203,7 @@ extension SessionWindow {
             return
         }
         let name = url.deletingPathExtension().lastPathComponent
-        let report = edit(ripple: false) { s throws(SessionError) in
+        let report = edit(ripple: false, name: .importTranscript) { s throws(SessionError) in
             try s.importTranscript(file, name: name, track: track, at: .zero)
         }
         guard let report else { return }

@@ -8,11 +8,24 @@ import Foundation
 /// a take that finalize already placed or a form that the files no longer have.
 public struct History: Hashable, Sendable {
     /// The change of an entry that the Undo and Redo titles name. Nil is a plain edit.
-    public enum Name: Hashable, Sendable {
+    public enum Name: Hashable, Sendable, CaseIterable {
         /// File > Import Session (decision 0075).
         case importSession
         /// Edit > Correct Words of the window (decision 0023).
         case correctWords
+        case cut, cutSelectedTracks, delete, deleteCloseGap, deleteCloseGapSelectedTracks, duplicate
+        case split, nudgeLeft, nudgeRight, fade, heal, duckSelection, closeGaps, roll, slipLeft, slipRight
+        case addGainPoint
+        case addMarker, addChapter, moveMarker, deleteMarker
+        case addTrack, addCallTracks, removeTrack, renameTrack, followInRipples
+        case addToBin, newBin
+        /// A new name of a bin, an item of a bin, or a marker in the index. A track has `renameTrack`.
+        case rename
+        case restoreOriginal, importTranscript
+        /// Save as Preset of the Export panel.
+        case savePreset
+        /// A drag of clips or of a marker flag.
+        case move
     }
 
     /// The session on the other side of one recorded change, the agent that made the change

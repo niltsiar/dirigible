@@ -1218,6 +1218,7 @@ enum L10n: String, CaseIterable {
     case redoImportSession = "redo.import.session"
     case undoCorrectWords = "undo.correct.words"
     case redoCorrectWords = "redo.correct.words"
+    case undoNameMove = "undo.name.move"
     case errorImportSessionSame = "error.import.session.same"
     case errorImportSessionSource = "error.import.session.source"
     case errorImportSessionTargetRate = "error.import.session.target.rate"

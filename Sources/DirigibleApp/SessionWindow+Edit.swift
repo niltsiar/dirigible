@@ -19,7 +19,7 @@ extension SessionWindow {
         }
         guard command == .delete else { return }
         let selection = timeline.selection
-        let deleted = edit(ripple: false) { session throws(SessionError) -> Bool in
+        let deleted = edit(ripple: false, name: .delete) { session throws(SessionError) -> Bool in
             guard let result = try selection.deleted(session) else { return false }
             session = result
             return true
@@ -49,7 +49,10 @@ extension SessionWindow {
         }
         guard let scope = marks.rippleScope(selectedOnly: selectedOnly, in: studio.session) else { return }
         let cuts = command == .cut || command == .cutSelectedTracks
-        let done = edit(ripple: true) { session throws(SessionError) -> Excerpt? in
+        let name: History.Name =
+            selectedOnly
+            ? (cuts ? .cutSelectedTracks : .deleteCloseGapSelectedTracks) : (cuts ? .cut : .deleteCloseGap)
+        let done = edit(ripple: true, name: name) { session throws(SessionError) -> Excerpt? in
             if cuts {
                 return try session.cut(scope.range, copying: scope.selected, on: scope.tracks, naming: scope.named)
             }
@@ -67,7 +70,7 @@ extension SessionWindow {
     private func cutClips(_ studio: Studio) {
         let selection = timeline.selection
         guard let excerpt = try? selection.excerpt(in: studio.session) else { return }
-        let cut = edit(ripple: false) { session throws(SessionError) -> Bool in
+        let cut = edit(ripple: false, name: .cut) { session throws(SessionError) -> Bool in
             guard let result = try selection.deleted(session) else { return false }
             session = result
             return true
@@ -94,32 +97,31 @@ extension SessionWindow {
                 return
             }
             let points = timeline.selection.splitPoints(playhead: studio.playhead, in: studio.session)
-            let rights = edit(ripple: false) { session throws(SessionError) in
+            let rights = edit(ripple: false, name: .split) { session throws(SessionError) in
                 try session.splitClips(at: points.frames, on: points.tracks)
             }
             if rights?.isEmpty == true { beep() }
             return
         }
         let step = studio.session.editStep
-        let offset: Frames
+        let (offset, name): (Frames, History.Name)
         switch command {
-        case .nudgeLeft: offset = .zero - step
-        case .nudgeRight: offset = step
+        case .nudgeLeft: (offset, name) = (.zero - step, .nudgeLeft)
+        case .nudgeRight: (offset, name) = (step, .nudgeRight)
         default: return
         }
         guard let move = timeline.selection.nudge(by: offset, in: studio.session) else { return }
-        if edit(ripple: false, { session throws(SessionError) in try session.nudge(move.clips, by: move.offset) })
-            != nil
-        {
-            timeline.selection = move.selection
+        let nudged: Void? = edit(ripple: false, name: name) { session throws(SessionError) in
+            try session.nudge(move.clips, by: move.offset)
         }
+        if nudged != nil { timeline.selection = move.selection }
     }
 
     /// Edit > Fade (decisions 0035 and 0036): the crossfades and the fades of `Selection.faded` in
     /// one edit, so one undo entry. With no change, a beep. During a take `edit` refuses, with no beep.
     func runFade(_ studio: Studio) {
         let selection = timeline.selection
-        let changed = edit(ripple: false) { session throws(SessionError) -> Bool in
+        let changed = edit(ripple: false, name: .fade) { session throws(SessionError) -> Bool in
             guard let result = try selection.faded(session) else { return false }
             session = result
             return true
@@ -133,7 +135,7 @@ extension SessionWindow {
     func runHeal(_ studio: Studio) {
         guard let selection = timeline.selection.marks?.selection(in: studio.session) else { return beep() }
         let range = selection.range.lowerBound...selection.range.upperBound
-        let healed = edit(ripple: false) { session throws(SessionError) -> Bool in
+        let healed = edit(ripple: false, name: .heal) { session throws(SessionError) -> Bool in
             do throws(SessionError) {
                 try session.heal(tracks: selection.tracks, range: range)
             } catch .nothingToHeal {
@@ -153,7 +155,7 @@ extension SessionWindow {
     func runDuckSelection(_ studio: Studio) {
         guard canEdit else { return }
         guard let selection = timeline.selection.marks?.selection(in: studio.session) else { return beep() }
-        let changed = edit(ripple: false) { session throws(SessionError) -> [ClipID] in
+        let changed = edit(ripple: false, name: .duckSelection) { session throws(SessionError) -> [ClipID] in
             let depth = DuckShape.defaults(sampleRate: session.sampleRate).depth
             return try session.changeGain(
                 by: depth, in: selection.range, on: selection.tracks, ramp: session.gainRamp)
@@ -209,9 +211,11 @@ extension SessionWindow {
             case .moveMarker:
                 guard marker.position != playhead else { return beep() }
                 marker.position = playhead
-                edit(ripple: false) { s throws(SessionError) in try s.setMarker(marker) }
+                edit(ripple: false, name: .moveMarker) { s throws(SessionError) in try s.setMarker(marker) }
             case .deleteMarker:
-                if edit(ripple: false, { s throws(SessionError) in try s.removeMarker(marker.id) }) != nil {
+                if edit(ripple: false, name: .deleteMarker, { s throws(SessionError) in try s.removeMarker(marker.id) })
+                    != nil
+                {
                     timeline.marker = nil
                 }
             default: return
@@ -243,7 +247,8 @@ extension SessionWindow {
         guard let studio else { return }
         let name = newMarkerName(kind, in: studio.session)
         let marker = Marker(id: MarkerID(), name: name.key.format(name.number), position: frame, kind: kind)
-        if edit(ripple: false, { s throws(SessionError) in try s.setMarker(marker) }) != nil {
+        let command: History.Name = kind == .chapter ? .addChapter : .addMarker
+        if edit(ripple: false, name: command, { s throws(SessionError) in try s.setMarker(marker) }) != nil {
             timeline.marker = marker.id
         }
     }
@@ -308,7 +313,7 @@ extension SessionWindow {
     /// of the removed tracks go. The armed set stays, so an undo gives back an armed track; every
     /// reader of the set filters it by the session tracks.
     func confirmRemoveTracks(_ tracks: [TrackID]) {
-        if edit(ripple: false, removing(tracks)) != nil {
+        if edit(ripple: false, name: .removeTrack, removing(tracks)) != nil {
             for track in tracks { drafts[track] = nil }
         }
     }

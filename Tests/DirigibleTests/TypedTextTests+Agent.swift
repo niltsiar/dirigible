@@ -143,6 +143,24 @@ extension TypedTextTests {
         await model.close()
     }
 
+    /// The focus moves before the window shows the edit of the agent. The field sends its old text again.
+    @Test(arguments: SharedField.allCases)
+    func aFocusChangeKeepsTheEditOfAnAgent(_ field: SharedField) async throws {
+        let (model, studio) = try await openForCommands(app)
+        let window = try #require(model.window)
+        let shown = try await focus(field, model, window)
+
+        try agentEdit(field, studio)
+        window.makeFirstResponder(model.timelineView?.lanes)
+        window.makeFirstResponder(shown)
+        window.makeFirstResponder(model.timelineView?.lanes)
+        await runLoopPass()
+        model.commitDrafts()
+
+        #expect(stored(field, studio) == "Agent", "the field wrote its old text")
+        await model.close()
+    }
+
     @Test func aDraftEqualToTheAgentValueAddsNoUndo() async throws {
         let (model, studio) = try await openForCommands(app)
         if !model.showsInspector { model.toggleInspector() }

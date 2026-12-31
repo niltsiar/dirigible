@@ -154,14 +154,13 @@ struct MarkerInspector: View {
     /// marker.
     private func text(_ field: MarkerField, _ marker: Marker) -> Binding<String> {
         let shown = marker.text(of: field)
+        let typed = {
+            model.markerDraft.flatMap { $0.marker == marker.id && $0.field == field ? $0.text : nil }
+        }
         return Binding(
-            get: {
-                guard let draft = model.markerDraft, draft.marker == marker.id, draft.field == field else {
-                    return shown
-                }
-                return draft.text
-            },
-            set: { model.typeMarker($0, in: field, of: marker.id) })
+            get: { typed() ?? shown },
+            // A focus change sends the shown text again, also when the stored text is a later one.
+            set: { if typed() != nil || $0 != shown { model.typeMarker($0, in: field, of: marker.id) } })
     }
 }
 

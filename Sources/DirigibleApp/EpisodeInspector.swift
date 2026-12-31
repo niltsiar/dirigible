@@ -249,12 +249,11 @@ struct EpisodeInspector: View {
 
     private func text(_ name: EpisodeField, _ episode: Episode) -> Binding<String> {
         let shown = episode.text(of: name)
+        let typed = { model.episodeDraft.flatMap { $0.field == name ? $0.text : nil } }
         return Binding(
-            get: {
-                guard let draft = model.episodeDraft, draft.field == name else { return shown }
-                return draft.text
-            },
-            set: { model.typeEpisode($0, in: name) })
+            get: { typed() ?? shown },
+            // A focus change sends the shown text again, also when the stored text is a later one.
+            set: { if typed() != nil || $0 != shown { model.typeEpisode($0, in: name) } })
     }
 }
 

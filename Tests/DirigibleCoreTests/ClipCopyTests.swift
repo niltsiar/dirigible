@@ -4,7 +4,7 @@ import Testing
 
 /// An edit that makes a clip from another clip changes only the fields that it names.
 struct ClipCopyTests: StereoClipSuite {
-    /// Each field has a value that is not the default. The crossfade is with a clip "B" at 200 000.
+    /// Each field but `link` has a value that is not the default. The crossfade is with a clip "B" at 200 000.
     static let source = Clip(
         id: "A", file: "f", start: 100_000, offset: 1_000_000, length: 100_000, gain: Gain(dB: -3)!,
         fades: Fades(fadeIn: 480, fadeOut: 0)!, crossfades: Crossfades(start: 0, end: 960)!,
@@ -19,13 +19,15 @@ struct ClipCopyTests: StereoClipSuite {
 
     /// Control: a copy that sets the ride to empty.
     @Test func aCopyWithANewIDKeepsEachField() {
+        var source = Self.source
+        source.link = PassageLink(passage: "take-4-1", position: 5)
         let plain = Clip(id: "", file: "", start: 0, offset: 0, length: 0)
-        for (field, unset) in zip(Mirror(reflecting: Self.source).children, Mirror(reflecting: plain).children) {
+        for (field, unset) in zip(Mirror(reflecting: source).children, Mirror(reflecting: plain).children) {
             #expect("\(field.value)" != "\(unset.value)", "give `source` a value for \(field.label ?? "a field")")
         }
-        let copy = Self.source.copy(id: "C")
+        let copy = source.copy(id: "C")
         #expect(copy.id == "C")
-        #expect(copy.copy(id: "A") == Self.source)
+        #expect(copy.copy(id: "A") == source)
     }
 
     enum Edit: CaseIterable { case cut, trim, rippleTrim, split, paste, splitStereo }

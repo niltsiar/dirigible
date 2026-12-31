@@ -117,6 +117,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0087](decisions/0087-bleed-removal.md) | Bleed reduction: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | accepted | product |
 | [0088](decisions/0088-track-gate.md) | Track noise gate: a downward expander in the compressor detector, one gain with the compressor, in the track stage and the record monitor | accepted | product |
 | [0089](decisions/0089-quint-models.md) | Quint: one model of a risky order of events, before its code | accepted | workflow |
+| [0090](decisions/0090-passages-and-readings.md) | Passages and readings: a range that was recorded again keeps each reading in session.xml | accepted | product |
 
 ## Research
 

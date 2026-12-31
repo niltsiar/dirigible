@@ -37,6 +37,20 @@ struct SessionVersionTests {
         }
     }
 
+    /// A session writes the version of its other data after its last passage and its last link go.
+    @Test func aSessionWithNoPassageKeepsItsVersion() throws {
+        var session = try SessionFileTests.passageSession()
+        #expect(session.fileVersion == passageSessionVersion)
+        session.passages = []
+        #expect(session.fileVersion == passageSessionVersion, "a link alone")
+
+        try session.removeClips(["n1", "n2"])
+
+        let text = try session.xmlText()
+        #expect(session.fileVersion == 17)
+        #expect(text.contains(#"version="17""#) && !text.contains("passage") && !text.contains(" at="), "\(text)")
+    }
+
     /// Each `package let <name>SessionVersion = <n>` of `SessionWriter.swift` has its own number, and
     /// `sessionVersion` names the largest, so two runs that take one number fail here. The number of
     /// a file version never changes, because files on disk have it.
@@ -45,9 +59,9 @@ struct SessionVersionTests {
             preRollSessionVersion, followSessionVersion, rideSessionVersion, matchSessionVersion, driftSessionVersion,
             presetSessionVersion, binSessionVersion, archiveSessionVersion, eqSessionVersion, compressorSessionVersion,
             panSessionVersion, deessSessionVersion, debleedSessionVersion, noiseGateSessionVersion,
-            composerSessionVersion,
+            composerSessionVersion, passageSessionVersion,
         ]
-        #expect(frozen == Array(15...29), "the number of a file version never changes")
+        #expect(frozen == Array(15...30), "the number of a file version never changes")
 
         let writer = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Sources/DirigibleCore/SessionWriter.swift")
@@ -84,8 +98,8 @@ struct SessionVersionTests {
 
     /// From 12 on, `fileVersion` is the largest version of the present features. A
     /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, a drift
-    /// link, a track EQ, a track compressor, a track pan, a track de-ess, a track noise gate, and a composer,
-    /// alone and together, write the larger constant and read back equal.
+    /// link, a track EQ, a track compressor, a track pan, a track de-ess, a track noise gate, a composer, and a
+    /// passage, alone and together, write the larger constant and read back equal.
     @Test func fileVersionIsTheMaxOfThePresentFeatures() throws {
         let repaired = try files.renderedBeforeSource(try files.allRepairs())
         var ridden = repaired
@@ -116,6 +130,8 @@ struct SessionVersionTests {
         let gate = try SessionNoiseGateFileTests.gate(-20, 20, bypassed: true)
         var composed = SessionNoiseGateFileTests.with(gate, panned, tracks: ["r"])
         composed.setEpisode(try EpisodeSessionTests.fullEpisode())
+        var passaged = try SessionFileTests.passageSession()
+        passaged.setEpisode(try EpisodeSessionTests.fullEpisode())
         let cases: [(Session, Int)] = [
             (repaired, 14), (ridden, rideSessionVersion), (followed, followSessionVersion),
             (riddenFollowed, rideSessionVersion), (matched, matchSessionVersion),
@@ -133,6 +149,7 @@ struct SessionVersionTests {
             (SessionNoiseGateFileTests.with(gate, panned, tracks: ["r"]), noiseGateSessionVersion),
             (SessionNoiseGateFileTests.with(gate, debleeded, tracks: ["t1"]), noiseGateSessionVersion),
             (composed, composerSessionVersion),
+            (passaged, passageSessionVersion),
             (try withTake(repaired, preRoll: true), preRollSessionVersion),
             (try withTake(followed, preRoll: true), followSessionVersion),
             (try withTake(ridden, preRoll: true), rideSessionVersion),

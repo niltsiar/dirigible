@@ -1,0 +1,53 @@
+# 0090. Passages and readings: a range that was recorded again keeps each reading in session.xml
+
+- Status: accepted
+- Date: 2026-12-31
+- Feature: F07, F91 (R7).
+- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0060 (a clip of a reading finds its ride list by value).
+
+## Context
+
+A user records a sentence again over a range of a track. The session must keep the old reading, so that the user can go back to it after the undo history is gone.
+
+An older build skips an element that it does not know, and its next save deletes that element (0024 P7). So the format needs a version of its own before a take can write it.
+
+## Decision
+
+**Words.**
+
+| Word | Meaning |
+|---|---|
+| Passage | A range of one track that was recorded more than once. `Session.passages` holds the passages in file order |
+| Reading | One recording of a passage: a number that counts from 1, a length, and a list of clips |
+| Link | The passage of a clip on the timeline, and the position of the clip in it (`Clip.link`) |
+| Position | The frame of the passage where the clip starts. It is negative after a trim to the outside |
+
+**Format.** `<passages>` comes after `<bins>` and before `<recording>`:
+
+```xml
+<passages>
+  <passage id="take-4-1" layout="mono" playing="2">
+    <reading number="1" length="192000"><clip .../></reading>
+    <reading number="2" length="192000"><clip .../></reading>
+  </passage>
+</passages>
+```
+
+- `layout` is the layout of the track. `playing` is the number of the reading that plays.
+- The list holds each reading, also the one that plays.
+- The `start` of a clip in a reading counts from the start of the passage. `length` also holds the silence at the edges.
+- A `<clip>` of a track that is a part of the passage has `passage="take-4-1" at="0"`. `at` is the position. One value, `PassageLink`, holds both, so no clip in memory has one without the other.
+- A clip of a reading can have the ID of a clip of a track. So it names its list of `<rides>` (0060) by the value of its ride, as a clip of a bin does. The lists of the readings come after those of the bins.
+- The present length of a passage is not in the file. The clips on the timeline give it. The `length` of the reading that plays tells only how far the range goes after its last clip.
+
+**Version.** `session.xml` is version 30 (`passageSessionVersion`) with a passage or with a link. A session with neither writes no element and no attribute, and keeps its version (0024 P6). The reader refuses `<passages>` and `passage` in a lower version. When this format is on `main`, each change of it takes a new version number, also when no file has a passage: a tester can have that build.
+
+## Consequences
+
+- A build whose newest version is 29 refuses a session with a passage, and does not change it (0024 P3 and P4).
+
+## Alternatives considered
+
+- **A `ClipLane` in a reading.** Rejected: the lane refuses a crossfade with no partner (0036), and the partner of a clip at an edge of a reading is not in the reading.
+- **The ID of the passage alone as the link.** Rejected: a slip changes the file offset of a clip and not its place, so the offsets do not give the start of the passage. The position does.
+- **The present length as a field.** Rejected: a drag, a nudge, a trim, and a drift correction change the range on the timeline, so each of them would have to write the field too.

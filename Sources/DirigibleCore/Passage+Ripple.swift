@@ -27,16 +27,29 @@ extension Session {
         on index: Int, after ripple: TrackRipple, of before: Session, keeping: Set<PassageID>,
         taken: inout Set<ClipID>
     ) throws(SessionError) {
+        guard !passages.isEmpty else { return }
+        // A ripple trim drag calls this at each event, so the other tracks are read only when a passage changes.
         let track = before.tracks[index]
+        var parts: [PassageID: [Int]] = [:]
+        for (at, clip) in track.clips.enumerated() {
+            if let link = clip.link { parts[link.passage, default: []].append(at) }
+        }
+        var changed: [(at: Int, range: PassageRange)] = []
         for (at, passage) in passages.enumerated() where !keeping.contains(passage.id) {
-            let lane = tracks[index].clips
-            let linked = lane.indices.filter { lane[$0].link?.passage == passage.id }
-            let isElsewhere = before.tracks.contains { other in
-                other.id != track.id && other.clips.contains { $0.link?.passage == passage.id }
-            }
-            guard !linked.isEmpty, !isElsewhere, let range = before.passageRange(passage.id, on: track.id),
+            guard let own = parts[passage.id], let range = PassageRange(of: passage, linked: own, in: track.clips),
                 ripple.changes(passage.id, in: range)
             else { continue }
+            changed.append((at, range))
+        }
+        guard !changed.isEmpty else { return }
+
+        let elsewhere = Set(
+            before.tracks.lazy.filter { $0.id != track.id }.flatMap(\.clips).compactMap { $0.link?.passage })
+        let lane = tracks[index].clips
+        for (at, range) in changed where !elsewhere.contains(passages[at].id) {
+            let passage = passages[at]
+            let linked = lane.indices.filter { lane[$0].link?.passage == passage.id }
+            guard !linked.isEmpty else { continue }
 
             var covered = ClipLane()
             covered.insert(sorted: before.coveredClips(of: passage, on: track, in: range, taken: &taken))

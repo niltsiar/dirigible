@@ -16,7 +16,7 @@ extension Studio {
         let (clipboard, environment, log) = (clipboard(of: excerpt), environment, log)
         return try await blockingRun(
             name: url.deletingPathExtension().lastPathComponent, kind: .favorite,
-            cancelled: .favoritesCopy(.cancelled), yielded: .favoritesYielded, ripple: false
+            cancelled: .favoritesCopy(.cancelled), yielded: .favoritesYielded, ripple: false, undoName: nil
         ) { session, lock, flags in
             let source: URL
             do throws(SessionFileError) { source = try lock.package() } catch { return .failure(.file(error)) }

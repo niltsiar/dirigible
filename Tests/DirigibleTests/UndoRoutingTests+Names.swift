@@ -86,8 +86,10 @@ extension UndoRoutingTests {
     /// What Undo shows after an edit.
     enum Entry {
         case noEntry(EditBench.Run)
-        /// The plain title. Nil for a command whose edit runs in the studio.
-        case plain(EditBench.Run?)
+        /// The plain title.
+        case plain(EditBench.Run)
+        /// The edit runs in the studio: `eachStudioEditHasItsName` has its row.
+        case studio
         /// The macOS pattern around the title of the command.
         case named(L10n, EditBench.Run)
         case agent(String, EditBench.Run)
@@ -119,7 +121,7 @@ extension UndoRoutingTests {
         case .paste, .insert, .replace, .fill, .importAudio, .importSession, .autoLevel, .autoLevelPerTrack,
             .levelOverTime, .removeLevelOverTime, .duck, .splitStereo, .reduceNoise, .repairSound, .reduceBleed,
             .transcribe, .findSilences, .syncClip:
-            return .plain(nil)
+            return .studio
         case .cut: return .named(.menuEditCut, run())
         case .cutSelectedTracks: return .named(.menuEditCutSelectedTracks, run())
         case .delete: return .named(.menuEditDelete, run())
@@ -206,8 +208,8 @@ extension UndoRoutingTests {
         let (run, undo, redo): (EditBench.Run, String?, String?)
         switch Self.entry(of: edit) {
         case .noEntry(let body): (run, undo, redo) = (body, nil, nil)
-        case .plain(nil): return
-        case .plain(let body?): (run, undo, redo) = (body, system.undoMenuItemTitle, system.redoMenuItemTitle)
+        case .studio: return
+        case .plain(let body): (run, undo, redo) = (body, system.undoMenuItemTitle, system.redoMenuItemTitle)
         case .named(let title, let body):
             run = body
             undo = system.undoMenuTitle(forUndoActionName: title.text)

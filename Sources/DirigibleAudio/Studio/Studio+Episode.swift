@@ -31,7 +31,7 @@ extension Studio {
         let name = source.lastPathComponent
         try await blockingRun(
             name: name, kind: .file, cancelled: .audioImport(.cancelled), yielded: .importYielded(file: name),
-            ripple: false
+            ripple: false, undoName: nil
         ) { session, lock, _ in
             await imageOffMain(source, into: session, lock: lock, apply: apply).map { ($0.0, $0.1, made: []) }
         }

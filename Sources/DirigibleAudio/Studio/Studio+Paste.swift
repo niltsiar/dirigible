@@ -37,7 +37,7 @@ extension Studio {
     {
         guard isOrigin(clipboard.origin) else { return nil }
         var failure: PasteError?
-        let pasted = try edit(ripple: mode.ripples) { session throws(SessionError) in
+        let pasted = try edit(ripple: mode.ripples, name: mode.undoName) { session throws(SessionError) in
             do throws(PasteError) {
                 let pasted = try pasteClipboard(
                     clipboard, from: clipboard.package, into: session, in: clipboard.package,
@@ -82,13 +82,25 @@ extension Studio {
         let environment = environment
         return try await blockingRun(
             name: name, kind: .paste, cancelled: .paste(.cancelled, source: name), yielded: .pasteYielded(source: name),
-            ripple: mode.ripples
+            ripple: mode.ripples, undoName: mode.undoName
         ) { session, lock, flags in
             await pasteOffMain(
                 clipboard, from: path, into: session, lock: lock, mode: mode, on: target,
                 environment: environment, flags: flags, name: name,
                 progress: { fraction in Task { @MainActor in progress(fraction) } }
             ).map { ($0.0, $0.1, made: []) }
+        }
+    }
+}
+
+extension PasteMode {
+    /// The command of the mode, for the undo entry.
+    fileprivate var undoName: History.Name {
+        switch self {
+        case .over: .paste
+        case .insert: .insert
+        case .replace: .replace
+        case .fill: .fill
         }
     }
 }

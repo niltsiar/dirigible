@@ -71,24 +71,24 @@ extension SessionWindow {
         guard !clips.isEmpty else { return }
         cancelDenoise()
         draft.remember(in: app?.defaults)
-        render(clips, request: request, studio: studio, canceled: .denoiseCanceled) { [weak self] report, revision in
-            self?.showDenoiseReport(report, revision: revision)
+        render(clips, request: request, name: .reduceNoise, studio: studio, canceled: .denoiseCanceled) {
+            [weak self] report, revision in self?.showDenoiseReport(report, revision: revision)
         }
     }
 
-    /// A blocking studio run of `request` on `clips`: a render that runs past the banner wait shows
-    /// the banner with the progress and Cancel. A cancel changes no clip, shows no alert, and
+    /// A blocking studio run of `request` on `clips`, with the undo entry `name`: a render that runs
+    /// past the banner wait shows the banner with the progress and Cancel. A cancel changes no clip, shows no alert, and
     /// VoiceOver reads the `canceled` text; another error shows its alert. At the end, `show` gets
     /// the report and the session revision (decision 0057). `refused` gets an error first, and true
     /// says that it showed the error, so no alert shows.
     func render(
-        _ clips: [ClipID], request: ClipRenderRequest, studio: Studio, canceled: L10n,
+        _ clips: [ClipID], request: ClipRenderRequest, name: History.Name, studio: Studio, canceled: L10n,
         refused: @escaping (StudioError) -> Bool = { _ in false }, show: @escaping (ClipRenderReport, Int) -> Void
     ) {
         startDelayedBanner(announcing: nil)
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
-                let report = try await studio.renderClips(clips, request: request) {
+                let report = try await studio.renderClips(clips, request: request, name: name) {
                     [weak self] in
                     self?.importProgressed($0)
                 }

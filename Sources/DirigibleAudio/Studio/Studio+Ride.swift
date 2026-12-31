@@ -24,7 +24,7 @@ extension Studio {
         let groups: [RideGroup]
         do throws(SessionError) { groups = try session.rideGroups(clips) } catch { throw .session(error) }
         return try await runReadJob(
-            .riding, cancelled: .rideCancelled, agent: agent, progress: progress,
+            .riding, name: .levelOverTime, cancelled: .rideCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
                 readRides(groups, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },
@@ -45,7 +45,7 @@ extension Studio {
     public func removeLevelOverTime(_ clips: Set<ClipID>, in range: Range<Frames>?, agent: AgentName?)
         throws(StudioError) -> [ClipID]
     {
-        try edit(ripple: false, agent: agent) { session throws(SessionError) in
+        try edit(ripple: false, agent: agent, name: .removeLevelOverTime) { session throws(SessionError) in
             try session.removeRides(clips, in: range, ramp: session.gainRamp)
         }
     }

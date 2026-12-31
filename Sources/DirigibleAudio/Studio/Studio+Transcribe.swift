@@ -195,7 +195,8 @@ extension Studio {
                     }
                     let added: (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String])
                     do throws(SessionError) {
-                        added = try recordEdit(agent: agent) { (session: inout Session) throws(SessionError) in
+                        added = try recordEdit(agent: agent, name: .transcribe) {
+                            (session: inout Session) throws(SessionError) in
                             try session.addTranscript(
                                 words.words, name: (tracks.count == 1 ? name : nil) ?? track.name, derived: derived,
                                 replace: replaces, job: &written)

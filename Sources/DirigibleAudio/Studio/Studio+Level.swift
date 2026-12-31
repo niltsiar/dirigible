@@ -12,7 +12,8 @@ extension Studio {
     ) async throws(StudioError) -> (report: LevelReport, levels: [ClipID: ClipLevel]) {
         try checkIdle()
         return try await runReadJob(
-            .leveling, cancelled: .levelCancelled, agent: agent, progress: progress,
+            .leveling, name: mode == .eachClip ? .autoLevel : .autoLevelPerTrack, cancelled: .levelCancelled,
+            agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
                 levelClips(clips, mode, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },
@@ -25,13 +26,13 @@ extension Studio {
     /// it must not hold a thread of the concurrency pool (decisions 0019 and 0062). While it runs,
     /// `job` holds the transport and every other entry point throws `.busy`; `apply` makes the new
     /// session and the value on the main actor. A change saves `session.xml` and records one undo
-    /// entry with `agent` in the same turn, so a Quit right after it keeps the change. A job that
+    /// entry with `agent` and `name` in the same turn, so a Quit right after it keeps the change. A job that
     /// changes nothing saves nothing and records no entry. `progress` gets the fraction on the main
     /// actor. `cancelReadJob()` or a cancel of the caller sets the job flag, and the read stops at
     /// its next block; the flag is read last before `apply`, so a set flag throws `cancelled` and
     /// saves nothing. A throw changes nothing. The transport is `.idle` after every exit.
     func runReadJob<Read: Sendable, Value>(
-        _ job: Transport, cancelled: StudioError, agent: AgentName?,
+        _ job: Transport, name: History.Name?, cancelled: StudioError, agent: AgentName?,
         progress: @escaping @MainActor @Sendable (Double) -> Void,
         read:
             @escaping @Sendable (
@@ -75,7 +76,7 @@ extension Studio {
                 case .success(let written):
                     url = written.package
                     backups = written.backups
-                    recordLevel(changed, agent: agent)
+                    recordLevel(changed, agent: agent, name: name)
                     return .success(output)
                 case .failure(let error):
                     return .failure(error)

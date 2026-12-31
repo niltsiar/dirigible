@@ -44,7 +44,7 @@ extension Studio {
         try checkReadable()
         if let unknown = tracks?.first(where: { session.track($0) == nil }) { throw .session(.unknownTrack(unknown)) }
         return try await runReadJob(
-            .findingSilences, cancelled: .silencesCancelled, agent: nil, progress: progress,
+            .findingSilences, name: nil, cancelled: .silencesCancelled, agent: nil, progress: progress,
             read: { session, lock, progress, isCancelled in
                 readSilences(
                     tracks, of: session, lock: lock, range: range, threshold: threshold, minLength: minLength,
@@ -62,7 +62,8 @@ extension Studio {
     @discardableResult
     public func applySilences(_ plan: SilencePlan, scan: SilenceScan) throws(StudioError) -> SilenceResult {
         guard scan.isCurrent(in: session) else { throw .silencesStale }
-        return try edit(ripple: plan.removesFrames(sampleRate: session.sampleRate)) { session throws(SessionError) in
+        let ripple = plan.removesFrames(sampleRate: session.sampleRate)
+        return try edit(ripple: ripple, name: .findSilences) { session throws(SessionError) in
             try session.editSilences(plan, muting: scan.tracks)
         }
     }

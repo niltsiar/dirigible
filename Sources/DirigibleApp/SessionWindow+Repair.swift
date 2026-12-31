@@ -75,7 +75,7 @@ extension SessionWindow {
         repairDraft = nil
         debleedReport = nil
         draft.remember(in: app?.defaults)
-        render(draft.clips, request: request, studio: studio, canceled: .repairCanceled) {
+        render(draft.clips, request: request, name: .repairSound, studio: studio, canceled: .repairCanceled) {
             [weak self] report, revision in self?.showRepairReport(report, revision: revision)
         }
         studio.stopEffectPreview()

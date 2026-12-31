@@ -70,6 +70,23 @@ struct StopLevelTests {
         #expect(studio.session.track("t1")?.clips.map(\.id) == ["c1"], "second undo: c1 is not back")
     }
 
+    @Test @MainActor func theLevelOfATakeHasAName() async throws {
+        let studio = try await studio()
+        try await recordOver(studio)
+        #expect(studio.undoName == .autoLevel)
+        try studio.undo()
+        #expect(studio.redoName == .autoLevel && studio.undoName == .record, "the take is under its level")
+
+        try studio.undo()
+        _ = try await studio.place(try #require(studio.unplacedSegments.first), on: "t1", at: 200_000)
+        #expect(studio.undoName == .place)
+
+        let quiet = try StopLevelTests()
+        let unleveled = try await quiet.studio()
+        try await quiet.recordOver(unleveled, dBFS: -100)
+        #expect(unleveled.undoName == .record, "a take that no level changed")
+    }
+
     // MARK: Criteria 6b, 7, and 8: the internal completeTake with a test write
 
     /// A pending take of `segments` on t1 (mono): each part is a length in seconds and a level.

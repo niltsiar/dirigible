@@ -19,7 +19,7 @@ public struct ClipRenderReport: Sendable {
 extension Studio {
     /// Renders the clips `clips` for `request` with `renderRequest` (decisions 0054 and 0057): new
     /// WAVs in `Clips/`, and the clips move onto them. It saves `session.xml` and records one undo
-    /// entry with `agent`. It is a blocking run, as a split (`blockingRun`): the Player stops, and
+    /// entry with `agent` and `name`. It is a blocking run, as a split (`blockingRun`): the Player stops, and
     /// `.busy` during a take, a pending take, an import, a paste or split run, or `settle()`. A
     /// request that needs no render on the session of its turn gives each clip in `unchanged`, with
     /// no save and no undo entry. A cancel of the calling task or of the
@@ -32,7 +32,7 @@ extension Studio {
     /// a cancel of the render stops it, and the render removes the analysis at each end. The render
     /// stops another analysis before the work, with no wait for its job (decision 0087 D12).
     public func renderClips(
-        _ clips: [ClipID], request: ClipRenderRequest, agent: AgentName? = nil,
+        _ clips: [ClipID], request: ClipRenderRequest, agent: AgentName? = nil, name: History.Name? = nil,
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws(StudioError) -> ClipRenderReport {
         let environment = environment
@@ -56,7 +56,8 @@ extension Studio {
         }
         return try await blockingRun(
             name: url.deletingPathExtension().lastPathComponent, kind: .clipRender,
-            cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded, ripple: false, agent: agent
+            cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded, ripple: false, agent: agent,
+            undoName: name
         ) { session, lock, flags in
             let taken = await taking.withLock { $0.take() }?.value
             let slot = await usableSlot(taken, for: clips, request: request, of: session, lock: lock)

@@ -86,12 +86,6 @@ extension SessionWindow {
 
     func showInFinder(_ files: [URL]) { app?.reveal(files) }
 
-    /// Keeps the result of a set for its banners, and tells VoiceOver that a finished set ended.
-    private func showSet(_ set: ExportSetShown) {
-        exportSet = set
-        if let text = set.doneText { chrome?.announce(text, .medium) }
-    }
-
     /// Runs the set. A stop with no error of a part shows the count banner, a fault shows its alert
     /// with the count, and a clean finish shows the done banner.
     private func startSet(
@@ -110,36 +104,43 @@ extension SessionWindow {
                 replacing: replacing)
             let written = Set(result.files.map(\.url.lastPathComponent))
             let old = await olderFiles(split, format: options.format, besides: written).map(\.lastPathComponent)
-            show(result, old: old, session: session, format: options.format, revision: revision)
+            let warnings = result.files.compactMap {
+                ChapterWarningsShown(
+                    result.droppedChapters(of: $0),
+                    imagesOmitted: $0.result.chapterImagesOmitted,
+                    titleMissing: ExportText.lacksTitleTag(session.forPart($0.part), format: options.format),
+                    file: $0.url.lastPathComponent, revision: revision)
+            }
+            endSet(
+                result.files.map { ($0.url, $0.result) }, warnings: warnings, old: old, dropped: result.dropped,
+                session: session, revision: revision)
         } catch .exportParts(.stopped(let stop)) where stop.error == .cancelled {
-            let count = stop.written.count + stop.remaining.count
-            exportSet = ExportSetShown(
-                files: stop.written.map(\.url), count: count, loudness: [], old: [], revision: revision)
+            stopSet(stop.written.map(\.url), of: stop.written.count + stop.remaining.count, revision: revision)
         } catch {
             exportAlert = .error(error)
         }
     }
 
-    /// The banners of a finished set, or the alert of the files that rendered as silence.
-    private func show(
-        _ result: ExportPartsResult, old: [String], session: Session, format: ExportFormat, revision: Int
+    /// Shows the banners of a finished set, tells VoiceOver that it ended, and shows the alert of the files
+    /// that rendered as silence.
+    private func endSet(
+        _ files: [(url: URL, result: ExportResult)], warnings: [ChapterWarningsShown], old: [String] = [],
+        dropped: [Marker] = [], session: Session, revision: Int
     ) {
-        let files = result.files
-        let warnings = files.compactMap {
-            ChapterWarningsShown(
-                result.droppedChapters(of: $0),
-                imagesOmitted: $0.result.chapterImagesOmitted,
-                titleMissing: ExportText.lacksTitleTag(session.forPart($0.part), format: format),
-                file: $0.url.lastPathComponent, revision: revision)
-        }
         let faulty = files.filter { !$0.result.faults.isEmpty }
-        showSet(
-            ExportSetShown(
-                files: files.map(\.url), count: files.count, loudness: files.compactMap(\.result.loudness), old: old,
-                faulty: !faulty.isEmpty, warnings: warnings, dropped: result.dropped, revision: revision))
+        let set = ExportSetShown(
+            files: files.map(\.url), count: files.count, loudness: files.compactMap(\.result.loudness), old: old,
+            faulty: !faulty.isEmpty, warnings: warnings, dropped: dropped, revision: revision)
+        exportSet = set
+        if let text = set.doneText { chrome?.announce(text, .medium) }
         guard !faulty.isEmpty else { return }
         let faults = faulty.reduce(into: [FileID: MediaFault]()) { $0.merge($1.result.faults) { first, _ in first } }
         exportAlert = .exportedSet(media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
+    }
+
+    /// Shows the count banner of a set that a stop ended.
+    private func stopSet(_ written: [URL], of count: Int, revision: Int) {
+        exportSet = ExportSetShown(files: written, count: count, loudness: [], old: [], revision: revision)
     }
 }
 
@@ -186,21 +187,9 @@ extension SessionWindow {
                     titleMissing: ExportText.lacksTitleTag(session, format: preset.options.format),
                     file: file.url.lastPathComponent, revision: revision)
             }
-            let faulty = files.filter { !$0.result.faults.isEmpty }
-            showSet(
-                ExportSetShown(
-                    files: files.map(\.url), count: files.count, loudness: files.compactMap(\.result.loudness),
-                    old: [], faulty: !faulty.isEmpty, warnings: warnings, revision: revision))
-            guard !faulty.isEmpty else { return }
-            let faults = faulty.reduce(into: [FileID: MediaFault]()) {
-                $0.merge($1.result.faults) { first, _ in first }
-            }
-            exportAlert = .exportedSet(
-                media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
+            endSet(files.map { ($0.url, $0.result) }, warnings: warnings, session: session, revision: revision)
         } catch .exportPresets(.stopped(let stop)) where stop.error == .cancelled {
-            exportSet = ExportSetShown(
-                files: stop.written.map(\.url), count: stop.written.count + stop.remaining.count, loudness: [],
-                old: [], revision: revision)
+            stopSet(stop.written.map(\.url), of: stop.written.count + stop.remaining.count, revision: revision)
         } catch {
             exportAlert = .error(error)
         }

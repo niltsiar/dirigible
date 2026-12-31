@@ -307,7 +307,7 @@ enum WindowBanner: Equatable {
     var announcement: NSAccessibilityPriorityLevel? {
         switch self {
         case .playbackStopped, .lowRecordTime, .savesNothing, .useHeadphones, .monitorHeadphones: .high
-        // `showSet` announces a plain set with its loudness range.
+        // `endSet` announces a plain set with its loudness range.
         case .exportSetDone(_, let old) where old.isEmpty: nil
         // `runStems` announces the count and the folder.
         case .stemsDone: nil

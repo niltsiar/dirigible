@@ -200,10 +200,8 @@ extension Session {
                 if let record = excerpt.files[clip.file], let present = files[clip.file], present != record {
                     throw .foreignFile(clip.file)
                 }
-                let placed = Clip(
-                    id: Self.derivedID(of: clip.id, at: start + clip.start, taken: &taken), file: clip.file,
-                    start: start + clip.start, offset: clip.offset, length: clip.length, gain: clip.gain,
-                    fades: clip.fades, crossfades: clip.crossfades, envelope: clip.envelope, ride: clip.ride)
+                var placed = clip.copy(id: Self.derivedID(of: clip.id, at: start + clip.start, taken: &taken))
+                placed.start = start + clip.start
                 try check(placed, on: self.tracks[index])
                 clips.append(placed)
             }

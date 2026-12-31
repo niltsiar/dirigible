@@ -299,10 +299,11 @@ extension Clip {
     /// part keeps the fade of each edge that it keeps (decision 0035), and the crossfade of each
     /// edge that it keeps when its half fits the room of that edge (decision 0036).
     func cut(to range: Range<Frames>, id: ClipID) -> Clip {
-        var part = Clip(
-            id: id, file: file, start: range.lowerBound, offset: offset + (range.lowerBound - start),
-            length: range.upperBound - range.lowerBound, gain: gain, fades: fades.cut(range, of: self.range),
-            envelope: envelope, ride: ride)
+        var part = copy(id: id)
+        part.start = range.lowerBound
+        part.offset = offset + (range.lowerBound - start)
+        part.length = range.upperBound - range.lowerBound
+        part.fades = fades.cut(range, of: self.range)
         let kept = Crossfades.kept(edgesOf: self, in: range)
         part.crossfades = kept
         part.crossfades = Crossfades(

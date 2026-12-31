@@ -63,14 +63,15 @@ extension Clip {
     /// as the fade of that edge. Only `ClipLane` reads it: the lane gives the curve of each edge.
     var sounding: Clip {
         guard crossfades != .zero else { return self }
-        let (left, range) = (crossfades.start.half, soundingRange)
-        let fades = Fades(
-            fadeIn: crossfades.start == .zero ? self.fades.fadeIn : crossfades.start,
-            fadeOut: crossfades.end == .zero ? self.fades.fadeOut : crossfades.end)!
-        return Clip(
-            id: id, file: file, start: range.lowerBound, offset: offset - left,
-            length: range.upperBound - range.lowerBound, gain: gain, fades: fades, crossfades: .zero,
-            envelope: envelope, ride: ride)
+        var clip = self
+        clip.start = soundingRange.lowerBound
+        clip.offset = offset - crossfades.start.half
+        clip.length = soundingRange.upperBound - soundingRange.lowerBound
+        clip.fades = Fades(
+            fadeIn: crossfades.start == .zero ? fades.fadeIn : crossfades.start,
+            fadeOut: crossfades.end == .zero ? fades.fadeOut : crossfades.end)!
+        clip.crossfades = .zero
+        return clip
     }
 
     /// The timeline range of the clip as it sounds: the clip plus half of each crossfade.

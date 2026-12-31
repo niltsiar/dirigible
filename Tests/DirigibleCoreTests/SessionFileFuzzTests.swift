@@ -75,6 +75,20 @@ import Testing
         try session.setExportPreset(ExportPresetTests.preset("Archive", ExportPresetTests.wav))
         let bin = try session.addBin("bin1", named: #"Beds & "Stings""#)
         try session.addItem(try session.excerpt(of: ["c3", "B"]), named: "Bed <1>", to: bin, id: "item1")
+        try session.place(
+            Clip(
+                id: "P", file: "fb", start: 20_000, offset: 500, length: 4_000,
+                link: PassageLink(passage: "take-2-1", position: -500)), on: "t3")
+        let old = Clip(
+            id: "A", file: "fa", start: 0, offset: 0, length: 4_000, ride: envelope([(1_200, -1.37), (6_000, 2.5)]))
+        let new = Clip(id: "P", file: "fb", start: 0, offset: 1_000, length: 3_500)
+        session.passages = [
+            Passage(
+                id: "take-2-1", layout: .mono, playing: 2,
+                readings: [
+                    Reading(number: 1, length: 4_000, clips: [old]), Reading(number: 2, length: 3_500, clips: [new]),
+                ])
+        ]
         session.archive = .flac
         #expect(session.fileVersion == sessionVersion, "the corpus has each versioned feature")
         return session

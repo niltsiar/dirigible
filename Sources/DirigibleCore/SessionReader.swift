@@ -60,6 +60,7 @@ extension Session {
             tracks.append(try ParsedTrack(node, version: version, rides: &rides))
         }
         let bins = try ParsedBin.list(in: root, version: version, rides: &rides)
+        let passages = try Passage.list(in: root, version: version, rides: &rides)
         try rides.checkAllNamed()
         var markers: [Marker] = []
         for node in root.children("markers", "marker") { markers.append(try Marker(node, version: version)) }
@@ -81,6 +82,7 @@ extension Session {
         self.archive = archive
         // The reader never refuses a stored name, so the presets skip the collision rule of the edit.
         exportPresets = presets
+        self.passages = passages
         do throws(SessionError) {
             for capture in captures { try addCapture(capture) }
             for file in files { try addFile(file, stored: true) }
@@ -189,13 +191,14 @@ private struct ParsedTrack {
 }
 
 extension Clip {
-    /// A `<clip>` of a track or of a bin item.
+    /// A `<clip>` of a track, of a bin item, or of a reading.
     init(_ node: XMLElement, version: Int, rides: inout RideLists) throws(SessionFileError) {
         self.init(
             id: ClipID(try node.string("id")), file: FileID(try node.string("file")), start: try node.frames("start"),
             offset: try node.frames("offset"), length: try node.frames("length"), gain: try node.gain("gain"),
             fades: try node.fades(version: version), crossfades: try node.crossfades(version: version),
-            envelope: try node.envelope(version: version), ride: try rides.ride(of: node, version: version))
+            envelope: try node.envelope(version: version), ride: try rides.ride(of: node, version: version),
+            link: try node.passageLink(version: version))
     }
 }
 

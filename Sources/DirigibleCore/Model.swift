@@ -255,11 +255,13 @@ public struct Clip: Identifiable, Hashable, Sendable {
     /// list with it: lower, a render, split stereo, heal, and `Excerpt.resampled`. `Session.check`
     /// keeps each point in the file.
     public var ride: GainEnvelope
+    /// The passage that the clip is a part of (decision 0090). Nil for a clip of none.
+    public internal(set) var link: PassageLink?
 
     public init(
         id: ClipID, file: FileID, start: Frames, offset: Frames, length: Frames, gain: Gain = .zero,
         fades: Fades = .zero, crossfades: Crossfades = .zero, envelope: GainEnvelope = .empty,
-        ride: GainEnvelope = .empty
+        ride: GainEnvelope = .empty, link: PassageLink? = nil
     ) {
         self.id = id
         self.file = file
@@ -271,6 +273,7 @@ public struct Clip: Identifiable, Hashable, Sendable {
         self.crossfades = crossfades
         self.envelope = envelope
         self.ride = ride
+        self.link = link
     }
 
     public var end: Frames { start + length }

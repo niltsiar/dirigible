@@ -164,6 +164,7 @@ extension Session {
         if !transcripts.isEmpty { root.addChild(transcriptsElement()) }
         if !exportPresets.isEmpty { root.addChild(exportPresetsElement()) }
         if !bins.isEmpty { root.addChild(binsElement(rides: rides.byValue)) }
+        if !passages.isEmpty { root.addChild(passagesElement(rides: rides.byValue)) }
 
         if let recording {
             let node = element(
@@ -218,10 +219,10 @@ extension Session {
 
 extension Session {
     /// `<rides>` (decision 0060): one `<ride id="r<n>">` for each distinct ride list, numbered from 1 in
-    /// track and clip order, then in bin, item, lane, and clip order, and the number of the list of each
-    /// track clip with a ride point. A bin clip keeps the ID of its source clip, so `byValue` gives the
-    /// number of the list of a bin clip by its ride. The text is the `<frame> <gain>` pairs with one
-    /// space between numbers, each gain in `text(_:)`.
+    /// track and clip order, then in bin, item, lane, and clip order, then in passage, reading, and clip
+    /// order, and the number of the list of each track clip with a ride point. A clip of a bin or of a
+    /// reading can have the ID of a track clip, so `byValue` gives the number of its list by its ride.
+    /// The text is the `<frame> <gain>` pairs with one space between numbers, each gain in `text(_:)`.
     fileprivate func rideLists() -> (lists: [ClipID: Int], byValue: [GainEnvelope: Int], element: XMLElement) {
         var distinct: [GainEnvelope] = []
         /// The number of `ride`, after an append when `distinct` does not hold it. The search starts at the
@@ -236,10 +237,10 @@ extension Session {
             for clip in track.clips where !clip.ride.isEmpty { lists[clip.id] = number(of: clip.ride) }
         }
         var byValue: [GainEnvelope: Int] = [:]
-        for lane in bins.lazy.flatMap(\.items).flatMap(\.lanes) {
-            for clip in lane.clips where !clip.ride.isEmpty && byValue[clip.ride] == nil {
-                byValue[clip.ride] = number(of: clip.ride)
-            }
+        var stored = bins.flatMap(\.items).flatMap(\.lanes).map(\.clips)
+        stored += passages.flatMap(\.readings).map(\.clips)
+        for clip in stored.joined() where !clip.ride.isEmpty && byValue[clip.ride] == nil {
+            byValue[clip.ride] = number(of: clip.ride)
         }
         let node = element("rides")
         for (index, ride) in distinct.enumerated() {
@@ -259,7 +260,7 @@ extension Session {
     }
 }
 
-/// The `<clip>` of a track clip or of a bin clip, with `ride="r<ride>"` when `ride` is not nil.
+/// The `<clip>` of a clip of a track, of a bin, or of a reading, with `ride="r<ride>"` when `ride` is not nil.
 func clipElement(_ clip: Clip, ride: Int?) -> XMLElement {
     let node = element(
         "clip", ("id", clip.id.rawValue), ("file", clip.file.rawValue), ("start", clip.start.description),
@@ -271,6 +272,10 @@ func clipElement(_ clip: Clip, ride: Int?) -> XMLElement {
     if clip.crossfades.start != .zero { add(("crossfadeIn", clip.crossfades.start.description), to: node) }
     if clip.crossfades.end != .zero { add(("crossfadeOut", clip.crossfades.end.description), to: node) }
     if let ride { add(("ride", "r\(ride)"), to: node) }
+    if let link = clip.link {
+        add(("passage", link.passage.rawValue), to: node)
+        add(("at", link.position.description), to: node)
+    }
     if !clip.envelope.isEmpty {
         let envelope = element("envelope")
         for point in clip.envelope.points {

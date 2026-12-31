@@ -23,6 +23,8 @@ public struct Session: Hashable, Sendable {
     public internal(set) var exportPresets: [ExportPreset] = []
     /// The bins of the session in the order that the user sees (F22). Empty by default.
     public internal(set) var bins: [Bin] = []
+    /// The passages of the session in file order (decision 0090). Empty by default.
+    public internal(set) var passages: [Passage] = []
     /// The form of the clip files while the session is archived (decision 0072), nil for a working
     /// session. Undo, redo, and a revert keep the current value, as for `recording`.
     public package(set) var archive: SessionArchive?
@@ -282,10 +284,10 @@ public struct Session: Hashable, Sendable {
     }
 
     /// The `session.xml` version that holds this session (decision 0024 P6): from 12 on, the largest
-    /// version of the present features: `composerSessionVersion` with an episode composer (decision
-    /// 0045), `noiseGateSessionVersion` with a track noise gate that is not
-    /// `off` (decision 0088 D8), `debleedSessionVersion` with a debleed origin (decision 0087
-    /// D7), `deessSessionVersion` with a track de-ess that is not `off` (decision 0086),
+    /// version of the present features: `passageSessionVersion` with a passage or a link to one
+    /// (decision 0090), `composerSessionVersion` with an episode composer (decision 0045),
+    /// `noiseGateSessionVersion` with a track noise gate that is not `off` (decision 0088 D8),
+    /// `debleedSessionVersion` with a debleed origin (decision 0087 D7), `deessSessionVersion` with a track de-ess that is not `off` (decision 0086),
     /// `panSessionVersion` with a track pan that is not the center (decision 0085 D7),
     /// `compressorSessionVersion` with a track compressor that is not `off` (decision 0084 D6),
     /// `eqSessionVersion` with a track EQ that is not flat (decision 0083 D6), `archiveSessionVersion`
@@ -302,7 +304,9 @@ public struct Session: Hashable, Sendable {
     /// (decision 0036), else 3 with a fade (decision 0035), else 2 with an app route (decision 0029),
     /// else 1.
     public var fileVersion: Int {
+        let hasPassage = !passages.isEmpty || tracks.contains { $0.clips.contains { $0.link != nil } }
         let features: [Int?] = [
+            hasPassage ? passageSessionVersion : nil,
             episode.composer == nil ? nil : composerSessionVersion,
             tracks.contains { $0.noiseGate != .off } ? noiseGateSessionVersion : nil,
             tracks.contains { $0.deess != .off } ? deessSessionVersion : nil,

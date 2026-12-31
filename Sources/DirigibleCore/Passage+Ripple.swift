@@ -50,9 +50,7 @@ extension Session {
                 end = end + length
             }
             let present = Reading(number: passage.playing, clips: linked.map { lane[$0] } + covered, in: start..<end)
-            passages[at] = try Passage(
-                id: passage.id, layout: passage.layout, playing: passage.playing,
-                readings: passage.readings.map { $0.number == present.number ? present : $0 }, files: files)
+            passages[at] = try passage.replacing(present, playing: passage.playing, files: files)
             tracks[index].clips.replace(
                 linked.map { at in
                     var clip = lane[at]

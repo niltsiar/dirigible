@@ -47,6 +47,16 @@ public struct Passage: Hashable, Sendable {
         guard numbers.contains(playing) else { throw .invalidPassage(id, .playing(playing)) }
         (self.id, self.layout, self.playing, self.readings) = (id, layout, playing, readings)
     }
+
+    /// The reading that plays, as the list has it. The initializer refuses a `playing` that names no reading.
+    var playingReading: Reading { readings.first { $0.number == playing }! }
+
+    /// The passage with `reading` in place of the one with its number. The reading `playing` plays.
+    func replacing(_ reading: Reading, playing: Int, files: [FileID: AudioFile]) throws(SessionError) -> Passage {
+        try Passage(
+            id: id, layout: layout, playing: playing,
+            readings: readings.map { $0.number == reading.number ? reading : $0 }, files: files)
+    }
 }
 
 extension Session {

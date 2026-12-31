@@ -24,9 +24,9 @@ extension Session {
     /// The range of the passage from its clips on `track`, nil with no clip there. Parts on another track and a
     /// foreign clip between two parts do not change it.
     func passageRange(_ id: PassageID, on track: TrackID) -> PassageRange? {
-        guard let lane = self.track(track)?.clips, let passage = passages.first(where: { $0.id == id }),
-            let playing = passage.readings.first(where: { $0.number == passage.playing })
-        else { return nil }
+        guard let lane = self.track(track)?.clips, let passage = passages.first(where: { $0.id == id }) else {
+            return nil
+        }
         var linked: [(index: Int, position: Frames)] = []
         for (index, clip) in lane.enumerated() {
             if let link = clip.link, link.passage == id { linked.append((index, link.position)) }
@@ -35,6 +35,7 @@ extension Session {
             let highest = linked.map({ $0.position }).max()
         else { return nil }
         let (head, tail) = (lane[first.index], lane[last.index])
+        let playing = passage.playingReading
         // A position gives an edge only when the parts are in order at that end. A clip that goes past the
         // reading makes the range longer.
         let start = first.position == lowest ? min(head.start, head.start - first.position) : head.start

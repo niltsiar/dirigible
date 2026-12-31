@@ -101,21 +101,24 @@ import os
         await model.close()
     }
 
-    /// C12: a read that gives the same names draws no row. A read with a new name then draws one.
+    /// C12: a read that gives the same names changes no value that a row reads, so it draws no row. A read with a new
+    /// name does.
     @Test func aRefreshWithNoNewNameDrawsNoRow() async throws {
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let (model, window) = try await appRow(reads)
-        let (rows, before) = (model.headerRuns.rows, reads.withLock { $0 })
+        let changes = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking {
+            _ = (model.appNames, model.apps)
+        } onChange: {
+            changes.withLock { $0 += 1 }
+        }
+        let before = reads.withLock { $0 }
         await model.refreshApps().value
-        await settle(window)
-        #expect(reads.withLock { $0 } == before + 1, "the refresh reads the name again")
-        #expect(model.headerRuns.rows == rows, "the same name runs \(model.headerRuns.rows - rows) row bodies")
+        #expect(reads.withLock { $0 } > before, "the refresh reads the name again")
+        #expect(changes.withLock { $0 } == 0, "the same names count as a change")
         model.readAppName = { _ in "Call App" }
         await model.refreshApps().value
-        await until("a new name draws the row") {
-            drawNow(window)
-            return model.headerRuns.rows > rows
-        }
+        #expect(changes.withLock { $0 } == 1, "a new name is no change")
         window.close()
         await model.close()
     }

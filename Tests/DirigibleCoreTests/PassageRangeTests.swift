@@ -31,13 +31,6 @@ struct PassageRangeTests {
         return session
     }
 
-    /// The clips of "p" on "t": the start, the end, and the position of each one.
-    static func clips(_ session: Session) -> [[Frames]] {
-        session.tracks[0].clips.compactMap { clip in
-            clip.link.flatMap { $0.passage == "p" ? [clip.start, clip.end, $0.position] : nil }
-        }
-    }
-
     /// The start and the end of the full range, and its covered frames at the start and at the end. A refusal throws.
     static func range(_ session: Session) throws -> [Frames] {
         let range = try session.swapRange(of: "p").range
@@ -65,7 +58,7 @@ struct PassageRangeTests {
             session = try Self.session(sounding: 7)
             clips = [[100, 107, 0]]
         }
-        #expect(Self.clips(session) == clips)
+        #expect(PassageRippleTests.linked(session) == clips)
         #expect(try Self.range(session) == [100, 110, 0, 0])
     }
 
@@ -91,7 +84,7 @@ struct PassageRangeTests {
             try session.move("A", to: "t", start: 0)
             (clips, range) = ([[0, 8, 2]], [-2, 8, 2, 0])
         }
-        #expect(Self.clips(session) == clips)
+        #expect(PassageRippleTests.linked(session) == clips)
         #expect(try Self.range(session) == range)
     }
 
@@ -135,7 +128,7 @@ struct PassageRangeTests {
             try session.move("A", to: "t", start: 0)
             (clips, range) = ([[0, 10, 0]], [0, 10, 0, 0])
         }
-        #expect(Self.clips(session) == clips)
+        #expect(PassageRippleTests.linked(session) == clips)
         #expect(try Self.range(session) == range)
     }
 
@@ -155,7 +148,7 @@ struct PassageRangeTests {
             try session.trim("A", to: 98..<110)
             (clips, range) = ([[98, 110, -2]], [98, 110, 0, 0])
         }
-        #expect(Self.clips(session) == clips)
+        #expect(PassageRippleTests.linked(session) == clips)
         #expect(try Self.range(session) == range)
     }
 

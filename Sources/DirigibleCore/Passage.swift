@@ -1,8 +1,8 @@
 public typealias PassageID = ID<Passage>
 
 /// A range of one track that was recorded more than once (decision 0090): each reading of it, and the
-/// number of the reading that plays. The present length of the range is not a field: the clips on the
-/// timeline that link to the passage give it.
+/// number of the reading that plays. The clips on the timeline that link to the passage give the present
+/// length of the range.
 public struct Passage: Hashable, Sendable {
     public let id: PassageID
     /// The layout of the track, so of the file of each clip.
@@ -58,8 +58,7 @@ extension Session {
     }
 }
 
-/// One reading of a passage. The clips are a list and not a `ClipLane`, because a lane refuses a
-/// crossfade with no partner. A clip can have the ID of a clip of a track.
+/// One reading of a passage. A clip can have the ID of a clip of a track.
 public struct Reading: Hashable, Sendable {
     /// Counts from 1 in the passage.
     public let number: Int

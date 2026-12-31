@@ -62,11 +62,12 @@ extension TranscriptTextView {
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    /// A new pane shows the text where the last pane left it, unless the follow is on (P4).
+    /// A new pane shows the current word when the follow is on. Else, or with no current word, it shows the text where
+    /// the last pane left it (P4).
     func restoreScroll() {
         guard !scrollRestored, let follow = model?.transcriptFollow else { return }
         scrollRestored = true
-        if follow.isOn {
+        if follow.isOn, !marked.isEmpty {
             scrollToMarked()
         } else if let origin = follow.scrollOrigin {
             layoutSubtreeIfNeeded()

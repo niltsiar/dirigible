@@ -46,6 +46,7 @@
 set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 script="$repo/scripts/check-changed.sh"
+source "$repo/scripts/hook-cases.sh"
 failures=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -137,6 +138,121 @@ hw() {
   [[ -z $word ]] || echo " HOOK_TESTS=${word#,}"
 }
 
+# A path that the test file names whole would make this file a consumer of it, so the next names are built from parts.
+seen_sh=".claude/skills/reflect/scripts/se""en.sh"
+unnamed="scripts/no-such""-script.sh"
+strings_file="Support/Resources/en.lproj/Localizable.str""ings" unnamed_build=".swift-ver""sion-x"
+docs_script="scripts/check-docs"'.sh' docs_code_script="scripts/check-docs-code"'.sh' docs_test="scripts/check-docs"'.test.sh'
+hid_test="scripts/hi""d.test.sh" ax_test="scripts/a""x.test.sh"
+hid_ax="$(grep -xF -e "$hid_test" -e "$ax_test" <<<"$hook_list" | paste -sd, -)"
+# floor_files <dir>: each risk floor path in <dir>, so a copy of the script there finds no missing path.
+floor_files() {
+  local p
+  for p in $("$script" --floor); do
+    [[ $p == */ ]] && p="${p}A.swift"
+    mkdir -p "$1/$(dirname "$p")"
+    echo x > "$1/$p"
+  done
+}
+
+# A temporary repo with one commit on main.
+g() { git -C "$tmp/r" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+new_repo() {
+  rm -rf "$tmp/r"
+  mkdir -p "$tmp/r/docs" "$tmp/r/scripts" "$tmp/r/Sources/DirigibleCore"
+  g init -q -b main
+  printf 'a\n' > "$tmp/r/docs/a.md"
+  printf 'b\n' > "$tmp/r/scripts/b.sh"
+  printf 'w\n' > "$tmp/r/Sources/DirigibleCore/SessionWriter.swift"
+  g add -A
+  g commit -q -m base
+}
+run_in() { (cd "$tmp/r" && "$script" "$@" | norev); }
+sw=Sources/DirigibleCore/SessionWriter.swift app=Sources/DirigibleApp/A.swift
+stamp_line() { echo "$1 $(g rev-parse "$2") check" >> "$tmp/r/.git/dirigible-check-stamp"; }
+put() { mkdir -p "$(dirname "$tmp/r/$1")" && printf '%s\n' "$2" >> "$tmp/r/$1" && g add -A && g commit -q -m "$1"; }
+# partial_line <commit> <base> <fast> <slow>: a line of the partial stamp.
+partial_line() { echo "$1 $(g rev-parse "$2") failed fast:$3 slow:$4" >> "$tmp/r/.git/dirigible-check-partial"; }
+
+# make check-changed with the real Makefile and script. A wrong recipe runs the default goal
+# `setup`, which sets core.hooksPath, so each case also checks that the value stays unset.
+# make exits 2 when a recipe fails, so a refused case asserts a nonzero exit and its reason.
+make_case() {
+  local name="$1" reason="$2" code
+  shift 2
+  output="$(make -s -C "$tmp/r" check-changed "$@" 2>&1)"
+  code=$?
+  if [[ -z "$reason" ]]; then
+    [[ $code -eq 0 ]] || fail "$name: expected exit 0, got $code: $output"
+  else
+    [[ $code -ne 0 ]] || fail "$name: expected a nonzero exit, got 0"
+    [[ "$output" == *"$reason"* ]] || fail "$name: no '$reason' in: $output"
+  fi
+  [[ -z "$(g config --get core.hooksPath)" ]] || fail "$name: the default goal ran (core.hooksPath is set)"
+}
+make_repo() {
+  new_repo
+  cp "$repo/Makefile" "$tmp/r/Makefile"
+  cp "$script" "$tmp/r/scripts/check-changed.sh"
+  cp "$repo/scripts/check-stamp.sh" "$repo/scripts/test-filter.sh" "$repo/scripts/swift-suites.sh" "$repo/scripts/swift-test.sh" "$repo/scripts/sweep-test-temp.sh" "$repo/scripts/with-lock.sh" "$repo/scripts/lock-words.sh" "$repo/scripts/run-checks.sh" "$repo/scripts/check-waits.sh" "$repo/scripts/check-clip-paths.sh" "$repo/scripts/check-test-temp.sh" "$repo/scripts/check-string-swap.sh" "$tmp/r/scripts/"
+  # An empty swap list: the tree has no withStrings call, and test-filter.sh skips no swap suite.
+  : > "$tmp/r/scripts/string-swap.suites"
+  # run-checks.sh runs check-commits.sh when BASE is set; land.test.sh has the cases of the real one.
+  printf '#!/bin/bash\nexit 0\n' > "$tmp/r/scripts/check-commits.sh"
+  chmod +x "$tmp/r/scripts/check-commits.sh"
+  floor_files "$tmp/r"
+  g add -A
+  g commit -q -m make
+}
+
+# The fake tools of the cases that run make with PATH=$tmp/bin.
+mkdir "$tmp/bin"
+# The fake swift prints a started line for each suite, so test-filter.sh makes no list call.
+printf '#!/bin/bash\necho "swift $*" >> "%s"\necho "◇ Suite ATests started."\necho "◇ Suite BTests started."\necho "◇ Suite CTests started."\necho "Test run with 2 tests passed after 0.1 seconds."\n' "$tmp/swift.log" > "$tmp/bin/swift"
+chmod +x "$tmp/bin/swift"
+# A fake sysctl gives 8 cores and the loads of $tmp/load, one line for each call; the last line
+# stays. A fake sleep logs its seconds, so a wait takes no time.
+cat > "$tmp/bin/sysctl" <<EOF
+#!/bin/bash
+echo "\$*" >> "$tmp/sysctl.log"
+case "\$2" in
+  hw.ncpu) echo 8 ;;
+  vm.loadavg) echo "{ \$(head -n 1 "$tmp/load") 1.00 1.00 }"; [[ \$(wc -l < "$tmp/load") -gt 1 ]] && sed -i '' 1d "$tmp/load" ;;
+esac
+exit 0
+EOF
+printf '#!/bin/bash\necho "$1" >> "%s"\n' "$tmp/sleep.log" > "$tmp/bin/sleep"
+# A fake pgrep logs its arguments and prints the first line of $tmp/procs, one line for each
+# call; the last line stays. An empty line is no match: no output and exit 1, as the real pgrep.
+cat > "$tmp/bin/pgrep" <<EOF
+#!/bin/bash
+echo "\$*" >> "$tmp/pgrep.log"
+line="\$(head -n 1 "$tmp/procs")"
+[[ \$(wc -l < "$tmp/procs") -gt 1 ]] && sed -i '' 1d "$tmp/procs"
+[[ -n "\$line" ]] || exit 1
+grep -Eq -- "\$2" <<< "\$line" || exit 1
+echo "\$line"
+EOF
+# A fake lsof prints the cwd of the PID after -p, from the lines "<pid> <cwd>" of $tmp/cwds; a fake
+# ps prints the parent of the PID after -p, from the lines "<pid> <ppid>" of $tmp/ppids.
+cat > "$tmp/bin/lsof" <<EOF
+#!/bin/bash
+echo "\$*" >> "$tmp/lsof.log"
+while [[ \$# -gt 0 ]]; do [[ "\$1" == -p ]] && pid="\$2"; shift; done
+cwd="\$(awk -v p="\$pid" '\$1 == p { print \$2 }' "$tmp/cwds")"
+[[ -n "\$cwd" ]] || exit 1
+printf 'p%s\nfcwd\nn%s\n' "\$pid" "\$cwd"
+EOF
+cat > "$tmp/bin/ps" <<EOF
+#!/bin/bash
+[[ "\$1 \$2" == "-o ppid=" ]] || exec /bin/ps "\$@"
+awk -v p="\$4" '\$1 == p { print \$2 }' "$tmp/ppids"
+EOF
+: > "$tmp/procs"; : > "$tmp/cwds"; : > "$tmp/ppids"
+chmod +x "$tmp/bin/sysctl" "$tmp/bin/sleep" "$tmp/bin/pgrep" "$tmp/bin/lsof" "$tmp/bin/ps"
+echo 1.00 > "$tmp/load"
+
+if case_block paths; then
 expect 'docs only' "$(out docs check-docs no)" <<<'.claude/skills/tdd/SKILL.md'
 expect 'a probe script' "$(out tooling "check-fast$(hw scripts/probe.sh)" no)" <<<'scripts/probe.sh'
 expect 'a skill doc and a skill script' "$(out 'docs tooling' "check-fast$(hw .claude/skills/deliver/scripts/new-run.sh)" no)" \
@@ -241,7 +357,6 @@ FILTER=ClipTests expect 'bundle and sources with FILTER' "$(out 'sources bundle'
   <<<$'Makefile\nSources/DirigibleApp/AppDelegate.swift'
 # A FILTER check whose paths need no hook test runs the static gates only. The names are built from
 # parts, so this file does not name them.
-strings_file="Support/Resources/en.lproj/Localizable.str""ings" unnamed_build=".swift-ver""sion-x"
 FILTER=ClipTests expect 'the paths of a sources-risk slice with FILTER' "$(out 'docs tests sources sources-risk bundle' 'static test-filter test-app' yes)" \
   <<<$'Sources/DirigibleCore/SessionWriter.swift\nSources/DirigibleApp/AppDelegate.swift\nTests/DirigibleCoreTests/SessionTests.swift\n'"$strings_file"$'\ndocs/guide.md\nREADME.md'
 FILTER=ClipTests expect 'a bundle path that no hook test names, with FILTER' "$(out bundle 'static test-filter test-app' no)" <<<"$strings_file"
@@ -305,7 +420,6 @@ FILTER=ATests rexpect 'a doc that two suites read and a Sources path, with FILTE
 # drift script, the words script, or the guide converter, which the script calls, needs it beside
 # their own tests. The paths are built from parts, so no word of the drift or words script holds this
 # file.
-docs_script="scripts/check-docs"'.sh' docs_code_script="scripts/check-docs-code"'.sh' docs_test="scripts/check-docs"'.test.sh'
 got="$(unset MAKEFLAGS MAKELEVEL MFLAGS; cd "$repo" && make -n check-docs 2>&1)"
 [[ "$got" == "$docs_script" ]] || fail "make -n check-docs: got [$got], want [$docs_script]"
 grep -qxF -- "$docs_test" <<<"$hook_list" || fail "HOOK_TESTS of the Makefile lacks $docs_test"
@@ -325,7 +439,9 @@ expect 'the check-docs drift script alone' "$(out tooling "check-fast HOOK_TESTS
 expect 'the words script alone' "$(out tooling "check-fast HOOK_TESTS=$(plus_docs "$(hw "$words_script")")" no)" <<<"$words_script"
 FILTER=ClipTests expect 'the guide converter with FILTER' \
   "$(out bundle "check-fast test-filter test-app HOOK_TESTS=$(plus_docs "$(hw scripts/guide-html.swift)")" no)" <<<'scripts/guide-html.swift'
+fi # paths
 
+if case_block words; then
 # The HOOK_TESTS word. A local run with check-fast names the hook tests that the changed paths
 # need, so make runs those and not the whole list: the entry itself, the <name>.test.sh of a
 # <name>.sh or <name>.py, the guardrails test for a hook, settings, or .githooks path, each entry
@@ -340,24 +456,12 @@ has_test() {
   w="$(word_of <<<"$1")"
   [[ ",$w," == *",$2,"* ]] || fail "$1: the word [$w] lacks $2"
 }
-# A path that the test file names whole would make this file a consumer of it, so two names are built from parts.
-seen_sh=".claude/skills/reflect/scripts/se""en.sh"
-unnamed="scripts/no-such""-script.sh"
 expect 'a script with a test' "$(out tooling 'check-fast HOOK_TESTS=.claude/skills/reflect/scripts/seen.test.sh' no)" <<<"$seen_sh"
 expect 'a script with a test, before the push' "$(out tooling check-fast no)" --push <<<"$seen_sh"
 has_test scripts/run-checks.sh scripts/check-changed.test.sh
 has_test .claude/hooks/agent-guard.sh .claude/hooks/git-guardrails.test.sh
 has_test .claude/settings.json .claude/hooks/git-guardrails.test.sh
 has_test "$docs_test" "$docs_test"
-# floor_files <dir>: each risk floor path in <dir>, so a copy of the script there finds no missing path.
-floor_files() {
-  local p
-  for p in $("$script" --floor); do
-    [[ $p == */ ]] && p="${p}A.swift"
-    mkdir -p "$1/$(dirname "$p")"
-    echo x > "$1/$p"
-  done
-}
 # The Runs list (C1). The fixture lists t1, t2, and t3. t1 has two Runs lines in its header, one Runs
 # line after its first command, and names b.sh as data; t2 has no Runs line; t3 has a Runs line only
 # after its first command. Each names b.sh, and t2 and t3 keep the basename match.
@@ -452,8 +556,6 @@ has_test .githooks/pre-push scripts/land.test.sh
 plan_test="scripts/check-pl""an.test.sh"
 expect 'a hook test maps to itself' "$(out tooling "check-fast HOOK_TESTS=$plan_test" no)" <<<"$plan_test"
 # Two paths give both tests in the order of the list, joined with commas, whatever the order of the paths.
-hid_test="scripts/hi""d.test.sh" ax_test="scripts/a""x.test.sh"
-hid_ax="$(grep -xF -e "$hid_test" -e "$ax_test" <<<"$hook_list" | paste -sd, -)"
 expect 'two hook tests' "$(out tooling "check-fast HOOK_TESTS=$hid_ax" no)" <<<"$ax_test"$'\n'"$hid_test"
 # Old value of 'scripts/with-lock.sh': no word. New value: each test of the list that names it.
 w="$(word_of <<<'scripts/with-lock.sh')"
@@ -554,21 +656,9 @@ for p in SessionReaderCache.swift SessionReaderCache+New.swift OldSessionReader+
   expect "C1 near: $p" "$(out sources test no)" <<<"Sources/DirigibleCore/$p"
 done
 expect 'C1 near: a test file' "$(out tests test no)" <<<'Tests/DirigibleCoreTests/SessionReader+New.swift'
+fi # words
 
-# A temporary repo with one commit on main.
-g() { git -C "$tmp/r" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
-new_repo() {
-  rm -rf "$tmp/r"
-  mkdir -p "$tmp/r/docs" "$tmp/r/scripts" "$tmp/r/Sources/DirigibleCore"
-  g init -q -b main
-  printf 'a\n' > "$tmp/r/docs/a.md"
-  printf 'b\n' > "$tmp/r/scripts/b.sh"
-  printf 'w\n' > "$tmp/r/Sources/DirigibleCore/SessionWriter.swift"
-  g add -A
-  g commit -q -m base
-}
-run_in() { (cd "$tmp/r" && "$script" "$@" | norev); }
-
+if case_block git; then
 # No base: the changed file and the untracked file, not the committed file with no change.
 new_repo
 printf 'b2\n' > "$tmp/r/scripts/b.sh"
@@ -700,7 +790,6 @@ content_case() {
   [[ $code -eq $(local_exit "$@") ]] || { fail "$name: exit $code"; return; }
   [[ "$got" == "$want" ]] || fail "$name: got [$got], want [$want]"
 }
-sw=Sources/DirigibleCore/SessionWriter.swift app=Sources/DirigibleApp/A.swift
 # A Swift change of only // lines and blank lines is class comments, also in a risk floor file.
 content_case 'a comment in a floor file' $sw $'let a = 1\n' $'let a = 1\n// note\n' "$(out comments static no)"
 content_case 'code in a floor file' $sw $'let a = 1\n' $'let a = 1\nlet y = 1\n' "$(out sources-risk test yes)"
@@ -758,13 +847,13 @@ got="$(run_in main)" || fail "a doc and two comments: exit $?"
 printf 'let y = 1\n' >> "$tmp/r/$sw"
 got="$(run_in main)" || fail "a doc, a comment, and code in a floor file: exit $?"
 [[ "$got" == "$(out 'docs sources-risk' 'check test-slow-push PUSH_RUN=SessionFileBenchmark' yes)" ]] || fail "a doc, a comment, and code in a floor file: got [$got]"
+fi # git
 
+if case_block stamps; then
 # The delta after a pass stamp: the targets of the paths since the stamp commit S only, and the
 # classes and risk of the whole base diff. stamp_case <path before S> <path after S|-> [stamp base]:
 # on a branch with a slow run today, a commit of the first path, a stamp of it (base main, or the
 # stamp base), then a commit of the second path. stamp_is <name> <classes> <targets> <risk>.
-stamp_line() { echo "$1 $(g rev-parse "$2") check" >> "$tmp/r/.git/dirigible-check-stamp"; }
-put() { mkdir -p "$(dirname "$tmp/r/$1")" && printf '%s\n' "$2" >> "$tmp/r/$1" && g add -A && g commit -q -m "$1"; }
 stamp_case() {
   new_repo
   g switch -q -c feat/d
@@ -819,8 +908,7 @@ stamp_is 'a stamp of an older main base' 'docs tests' check-docs no
 # is HEAD or an ancestor and is newer than the newest pass stamp, prints `stamp: partial <P>`, the
 # targets of the paths since P, and the word RERUN=<P>:fast:<names>+slow:<names>. partial_case
 # [path before P]: on a branch with a slow run today, a commit of the tests aFast, bFast, and
-# aSlow (and of the path), then P is HEAD. partial_line <commit> <base> <fast> <slow>.
-partial_line() { echo "$1 $(g rev-parse "$2") failed fast:$3 slow:$4" >> "$tmp/r/.git/dirigible-check-partial"; }
+# aSlow (and of the path), then P is HEAD.
 tests_file=Tests/DirigibleCoreTests/A.swift bench_file=Tests/DirigibleAudioTests/LoudnessBenchmark.swift
 partial_case() {
   new_repo
@@ -1060,37 +1148,9 @@ put Tests/DirigibleTests/DiskImageTests+Icon.swift "$(suite DiskImageTests dFast
 short_is 'a split file of DiskImageTests too' "check-fast test-dmg test-app RERUN=$P:fast:aFast+slow:"
 put Tests/DirigibleTests/AppBundleTests.swift "$(suite AppBundleTests bundleFast)"
 short_is 'AppBundleTests.swift' 'check test-dmg' 'tests bundle'
+fi # stamps
 
-# make check-changed with the real Makefile and script. A wrong recipe runs the default goal
-# `setup`, which sets core.hooksPath, so each case also checks that the value stays unset.
-# make exits 2 when a recipe fails, so a refused case asserts a nonzero exit and its reason.
-make_case() {
-  local name="$1" reason="$2" code
-  shift 2
-  output="$(make -s -C "$tmp/r" check-changed "$@" 2>&1)"
-  code=$?
-  if [[ -z "$reason" ]]; then
-    [[ $code -eq 0 ]] || fail "$name: expected exit 0, got $code: $output"
-  else
-    [[ $code -ne 0 ]] || fail "$name: expected a nonzero exit, got 0"
-    [[ "$output" == *"$reason"* ]] || fail "$name: no '$reason' in: $output"
-  fi
-  [[ -z "$(g config --get core.hooksPath)" ]] || fail "$name: the default goal ran (core.hooksPath is set)"
-}
-make_repo() {
-  new_repo
-  cp "$repo/Makefile" "$tmp/r/Makefile"
-  cp "$script" "$tmp/r/scripts/check-changed.sh"
-  cp "$repo/scripts/check-stamp.sh" "$repo/scripts/test-filter.sh" "$repo/scripts/swift-suites.sh" "$repo/scripts/swift-test.sh" "$repo/scripts/sweep-test-temp.sh" "$repo/scripts/with-lock.sh" "$repo/scripts/lock-words.sh" "$repo/scripts/run-checks.sh" "$repo/scripts/check-waits.sh" "$repo/scripts/check-clip-paths.sh" "$repo/scripts/check-test-temp.sh" "$repo/scripts/check-string-swap.sh" "$tmp/r/scripts/"
-  # An empty swap list: the tree has no withStrings call, and test-filter.sh skips no swap suite.
-  : > "$tmp/r/scripts/string-swap.suites"
-  # run-checks.sh runs check-commits.sh when BASE is set; land.test.sh has the cases of the real one.
-  printf '#!/bin/bash\nexit 0\n' > "$tmp/r/scripts/check-commits.sh"
-  chmod +x "$tmp/r/scripts/check-commits.sh"
-  floor_files "$tmp/r"
-  g add -A
-  g commit -q -m make
-}
+if case_block floor; then
 make_repo; make_case 'make check-changed with a bad base' 'does-not-exist' BASE=does-not-exist
 make_repo; make_case 'make check-changed with a base with no diff' 'no changed paths against main' BASE=main
 make_repo; make_case 'make check-changed with no changed path' ''
@@ -1218,56 +1278,14 @@ sed -i '' "s| $renamed | $renamed $part |" "$tmp/r/scripts/check-changed.sh"
 g commit -q -am list
 floor_case 'C2 (l) the list holds the split file' 0 yes main
 ! grep -qF "$part" "$tmp/floor.err" || fail "C2 (l) the list holds the split file: $(cat "$tmp/floor.err")"
+fi # floor
 
+if case_block swift; then
 # FILTER reaches the swift calls through the recipe and the sub-make: one --filter for each word.
 make_repo
-mkdir -p "$tmp/bin" "$tmp/r/Tests/DirigibleCoreTests"
-# The fake prints a started line for each suite, so test-filter.sh makes no list call.
-printf '#!/bin/bash\necho "swift $*" >> "%s"\necho "◇ Suite ATests started."\necho "◇ Suite BTests started."\necho "◇ Suite CTests started."\necho "Test run with 2 tests passed after 0.1 seconds."\n' "$tmp/swift.log" > "$tmp/bin/swift"
-chmod +x "$tmp/bin/swift"
+mkdir -p "$tmp/r/Tests/DirigibleCoreTests"
 printf 't\n' > "$tmp/r/Tests/DirigibleCoreTests/T.swift"
 : > "$tmp/swift.log"
-# A fake sysctl gives 8 cores and the loads of $tmp/load, one line for each call; the last line
-# stays. A fake sleep logs its seconds, so a wait takes no time.
-cat > "$tmp/bin/sysctl" <<EOF
-#!/bin/bash
-echo "\$*" >> "$tmp/sysctl.log"
-case "\$2" in
-  hw.ncpu) echo 8 ;;
-  vm.loadavg) echo "{ \$(head -n 1 "$tmp/load") 1.00 1.00 }"; [[ \$(wc -l < "$tmp/load") -gt 1 ]] && sed -i '' 1d "$tmp/load" ;;
-esac
-exit 0
-EOF
-printf '#!/bin/bash\necho "$1" >> "%s"\n' "$tmp/sleep.log" > "$tmp/bin/sleep"
-# A fake pgrep logs its arguments and prints the first line of $tmp/procs, one line for each
-# call; the last line stays. An empty line is no match: no output and exit 1, as the real pgrep.
-cat > "$tmp/bin/pgrep" <<EOF
-#!/bin/bash
-echo "\$*" >> "$tmp/pgrep.log"
-line="\$(head -n 1 "$tmp/procs")"
-[[ \$(wc -l < "$tmp/procs") -gt 1 ]] && sed -i '' 1d "$tmp/procs"
-[[ -n "\$line" ]] || exit 1
-grep -Eq -- "\$2" <<< "\$line" || exit 1
-echo "\$line"
-EOF
-# A fake lsof prints the cwd of the PID after -p, from the lines "<pid> <cwd>" of $tmp/cwds; a fake
-# ps prints the parent of the PID after -p, from the lines "<pid> <ppid>" of $tmp/ppids.
-cat > "$tmp/bin/lsof" <<EOF
-#!/bin/bash
-echo "\$*" >> "$tmp/lsof.log"
-while [[ \$# -gt 0 ]]; do [[ "\$1" == -p ]] && pid="\$2"; shift; done
-cwd="\$(awk -v p="\$pid" '\$1 == p { print \$2 }' "$tmp/cwds")"
-[[ -n "\$cwd" ]] || exit 1
-printf 'p%s\nfcwd\nn%s\n' "\$pid" "\$cwd"
-EOF
-cat > "$tmp/bin/ps" <<EOF
-#!/bin/bash
-[[ "\$1 \$2" == "-o ppid=" ]] || exec /bin/ps "\$@"
-awk -v p="\$4" '\$1 == p { print \$2 }' "$tmp/ppids"
-EOF
-: > "$tmp/procs"; : > "$tmp/cwds"; : > "$tmp/ppids"
-chmod +x "$tmp/bin/sysctl" "$tmp/bin/sleep" "$tmp/bin/pgrep" "$tmp/bin/lsof" "$tmp/bin/ps"
-echo 1.00 > "$tmp/load"
 PATH="$tmp/bin:$PATH" make_case 'make check-changed with FILTER' '' "FILTER=ATests BTests"
 [[ "$output" == *"targets: test-filter"* ]] || fail "make check-changed with FILTER: no test-filter target: $output"
 [[ "$(cat "$tmp/swift.log")" == "swift test --skip AppBundleTests --skip DiskImageTests --skip DirigibleCLITests --filter ATests --filter BTests" ]] ||
@@ -1548,7 +1566,9 @@ got="$(trigger_gate LoudnessBenchmark:)" && fail 'a trigger with no prefix: exit
 # check-slow-gates fails on a PUSH_SKIP name that is not a bench file, also when the file exists.
 got="$(make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP='LoudnessBenchmark KeptTests' 2>&1)" && fail 'a PUSH_SKIP name with no Benchmark: exit 0'
 [[ "$got" == *"PUSH_SKIP names KeptTests, which is not a Benchmark file"* ]] || fail "a PUSH_SKIP name with no Benchmark: no reason: $got"
+fi # swift
 
+if case_block since; then
 # The HOOK_TESTS word through make check-changed, the real check-changed.sh, and the real test-hooks.sh: two
 # changed hook tests both run. The control is a script that prints the two tests joined with a space: make
 # takes the second as a goal, runs the first only, and exits 0. The Makefile copy has no static gates, and
@@ -1752,7 +1772,9 @@ got="$(run_in --floor 2>&1)" || fail "past origin/main with --floor: exit $?"
 [[ "$got" == "$("$script" --floor)" && "$got" == *SessionWriter.swift* ]] || fail "past origin/main with --floor: got [$got]"
 got="$(run_in --wait-load none 2>&1)" || fail "past origin/main with --wait-load: exit $?"
 [[ -z "$got" ]] || fail "past origin/main with --wait-load: got [$got]"
+fi # since
 
+if case_block filter-overlap; then
 # The default FILTER of a local git run, also with SINCE: the line `filter: <names>` after the three
 # lines holds each suite that the test files of a changed source declare or extend. A FILTER with no
 # name that a default name holds exits 3, and the reason names the full FILTER.
@@ -1980,7 +2002,9 @@ got="$(ov 2> "$tmp/ov.err")"
 code=$?
 [[ $code -eq 2 && -z "$got" ]] && grep -q 'usage:' "$tmp/ov.err" || fail "overlap: no base: exit $code, stdout [$got], stderr [$(cat "$tmp/ov.err")]"
 ov_repo
+fi # filter-overlap
 
+if case_block push; then
 # No context variable of this script reaches a test that it runs: each test file that names this
 # script and unsets BASE, FILTER, or MAKEFLAGS also unsets SINCE.
 for f in $(grep -rl --include='*.test.sh' 'check-changed.sh' "$repo/scripts" "$repo/.claude"); do
@@ -2281,6 +2305,7 @@ guard_make 1
 guard_make 0
 [[ $code -eq 0 && "$(cat "$STUB_LOG.run" 2>&1)" =~ DIRIGIBLE_HOOKS_DATE=[0-9]{4}-[0-9]{2}-[0-9]{2} ]] \
   || fail "make check-changed with a hooks stamp: got $code, run-checks [$(cat "$STUB_LOG.run" 2>&1)]: $output"
+fi # push
 
 [[ $failures -eq 0 ]] && echo "check-changed tests: all passed"
 exit $((failures > 0))

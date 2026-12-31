@@ -72,7 +72,8 @@
 # and when HOOK_CASES is set. After a failed test, the summary names each failed test and prints the
 # last 40 lines of its output.
 # HOOK_CASES=<label pattern> reaches the test, which runs only the case blocks that match (the
-# header of .claude/hooks/git-guardrails.test.sh). With DIRIGIBLE_PUSH_CHECK=1 or
+# headers of .claude/hooks/git-guardrails.test.sh and scripts/hook-cases.sh). One value reaches each
+# selected test, so a filtered run names one test. With DIRIGIBLE_PUSH_CHECK=1 or
 # DIRIGIBLE_HOOKS_ALL=1 the script prints a message that names HOOK_CASES and exits 1, before the
 # key: a push check or a hooks pass runs every case, or fails. When the pattern does not match each
 # guardrails-rules label, and the work tree differs from the merge base of HEAD and origin/main in

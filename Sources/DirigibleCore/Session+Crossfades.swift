@@ -75,4 +75,14 @@ extension Session {
             file.length - (a.offset + a.length), b.offset, a.crossfadeRoom(.end), b.crossfadeRoom(.start))
         return Frames(2 * max(0, half.count))
     }
+
+    /// The automatic crossfade at an edge of a recorded range, for the join after the clip at `left` of `lane`:
+    /// 10 ms, or the shorter `crossfadeLimit(after:in:)`, rounded down to an even count. 0 with no join, where
+    /// a crossfade changes no sample, and at a join with a fade, because a crossfade removes the fade.
+    package func edgeCrossfade(after left: Int, in lane: ClipLane) -> Frames {
+        guard let limit = crossfadeLimit(after: left, in: lane), lane[left].fades.fadeOut == .zero,
+            lane[left + 1].fades.fadeIn == .zero
+        else { return .zero }
+        return Frames(min(limit.count, sampleRate / 100) / 2 * 2)
+    }
 }

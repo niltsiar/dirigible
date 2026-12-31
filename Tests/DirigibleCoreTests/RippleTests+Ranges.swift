@@ -141,4 +141,21 @@ extension RippleTests {
             markers.indices.map { position(MarkerID("m\($0)")) } == markers.map { Frames($0 - before[$0]) },
             "each marker moves left by the removed frames before it")
     }
+
+    /// Decision 0090: only the end of the range moves, so a marker inside it stays, and each later clip of each
+    /// track moves by the change.
+    @Test(arguments: [7_000, -7_000, 0] as [Frames])
+    mutating func aRangeGetsAnotherLengthAtItsEnd(change: Frames) throws {
+        try session.place(Clip(id: "A", file: "f", start: 10_000, offset: 0, length: 20_000), on: "a")
+        try session.place(Clip(id: "B", file: "f", start: 30_000, offset: 50_000, length: 5_000), on: "a")
+        try session.place(Clip(id: "C", file: "f", start: 40_000, offset: 0, length: 5_000), on: "b")
+        try marker("inside", at: 20_000)
+        try marker("end", at: 30_000)
+        try session.changeLength(of: 10_000..<30_000, by: change, on: ["a", "b"], naming: [])
+        let end = 30_000 + change
+        #expect(lane("a").map(\.range) == [10_000..<min(30_000, end), end..<(end + 5_000)])
+        #expect(lane("a").map(\.offset) == [0, 50_000])
+        #expect(lane("b").map(\.start) == [40_000 + change])
+        #expect([position("inside"), position("end")] == [20_000, end])
+    }
 }

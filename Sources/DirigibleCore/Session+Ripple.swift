@@ -98,6 +98,22 @@ extension Session {
         self = copy
     }
 
+    /// Makes `range` longer or shorter by `change` frames, on each track of `tracks` in one edit: a ripple
+    /// insert at its end, or a ripple delete of its last frames. So the later material moves by `change`. The
+    /// range has at least the frames that it loses. A `change` of 0 changes nothing. The tracks, `naming`, and
+    /// the refusals are those of `rippleInsert` and `rippleDelete`. A throw changes nothing.
+    package mutating func changeLength(
+        of range: Range<Frames>, by change: Frames, on tracks: [TrackID], naming: [TrackID]
+    ) throws(SessionError) {
+        let end = range.upperBound
+        assert(range.lowerBound <= end + change, "The range loses more frames than it has")
+        if change > .zero {
+            try rippleInsert(change, at: end, on: tracks, naming: naming)
+        } else if change < .zero {
+            try rippleDelete((end + change)..<end, on: tracks, naming: naming)
+        }
+    }
+
     /// Moves one edge of the clip by `delta`, in the direction of the pointer, and ripples the
     /// span of `|delta|` at the old edge. The track of the clip always ripples, listed or not; the
     /// other `tracks` get a ripple delete of the span or an insert of silence there. The clip start

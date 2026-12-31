@@ -52,10 +52,10 @@ package enum AgentManual {
             summary: "Find words in a transcript with word times, and cut them from all tracks in sync.",
             steps: RecordRequest.loudnessRule + " The transcript is of an `export` of the current session from "
                 + "frame 0 with each track heard, or of one take: give `take`; time 0 is its record start. "
-                + "`export` a .wav for Whisper, or `transcribe` all tracks; if the export says that a track is "
-                + "muted or not soloed, stop and ask the user. Turn on word timestamps (Whisper). For a transcript of the user, "
-                + "ask which it is. Run `transcript_import` with the `path` of the JSON, WebVTT, or SRT file "
-                + "and a `track`; give `text` only for a short transcript. Many skipped words mean a wrong `take`. "
+                + "`transcribe` all tracks and skip the import, or `export` a .wav for Whisper with word "
+                + "timestamps; if the export says that a track is muted or not soloed, stop and ask the user. For a transcript "
+                + "of the user, ask which it is. Run `transcript_import` with `path` "
+                + "and `track`; give `text` only for a short transcript. Many skipped words mean a wrong `take`. "
                 + "Import the transcript once, on one track. When `transcript_import` reports cues, stop and ask the "
                 + "user: a cut removes each whole cue. The words follow the clips of the import track: edit all "
                 + "tracks together. Find each passage with `transcript_words` with `match`. A cut on a closed "
@@ -97,7 +97,8 @@ package enum AgentManual {
             steps: "read `session_info` (use `compact`) and `episode_get`; ask for a missing title or show and set "
                 + "them with `episode_set`; when the session has chapters, make sure one is at frame 0; run "
                 + "`level`, then `export` with `out` an .mp3 file and `loudness` podcast; `chapters_export` with "
-                + "`out` a .txt file gives the show-notes chapter list; `file_prune` with `dry_run` lists "
+                + "a .txt `out` gives the show-notes chapters; `transcript_export` writes subtitles; `file_prune` "
+                + "with `dry_run` lists "
                 + "the unused files of a closed package (the app: File > Remove Unused Files); "
                 + "report the loudness line and the file path."),
     ]
@@ -261,8 +262,9 @@ package enum AgentManual {
             ---
             name: dirigible
             description: Read and edit Dirigible podcast sessions (.dirigible packages) with the dirigible CLI and \
-            the Dirigible MCP tools. Use it to prepare the tracks and their sources, record, edit (cut a range or \
-            the words of a transcript), produce (levels, sound clips, chapters), and export an episode.
+            the Dirigible MCP tools. Use it to prepare the tracks and their sources, record, transcribe, edit (cut a \
+            range or the words of a transcript, correct words), produce (levels, sound clips, chapters), and \
+            export an episode, its subtitles, and its MP3 tags.
             ---
 
             # Dirigible

@@ -520,7 +520,6 @@ mkfix() { # mkfix <dir>: the three old files in their old shape
         '- 2026-10-05: another unkeyed line.' > "$1/learnings.txt"
 }
 sums_of() { (cd "$1" && shasum backlog.txt ledger.txt learnings.txt); }
-import_args() { printf '%s\n' --backlog "$1/backlog.txt" --ledger "$1/ledger.txt" --learnings "$1/learnings.txt"; }
 imp_run() { # imp_run <tool> <fixture dir> [extra args]: sets out and rc
     local tool="$1" dir="$2"
     shift 2

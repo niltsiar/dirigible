@@ -18,7 +18,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 # A make value of an outer run (make test-hooks) must not reach the stub make.
 unset MAKEFLAGS MFLAGS MAKELEVEL GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE SINCE DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL \
-    HOOK_CASES HOOK_JOBS HOOK_JOBS_PROBE
+    HOOK_CASES HOOK_JOBS
 # The whole list runs only with a switch. The cases of C1 to C5 run it, so they hold the switch of a
 # person; the cases of C6 take it away.
 export DIRIGIBLE_FULL_SUITE=1
@@ -724,7 +724,6 @@ expect_jobs 'HOOK_JOBS=1 under the lock' 1 held HOOK_JOBS=1
 expect_jobs 'HOOK_JOBS=3 with no lock' 1 none HOOK_JOBS=3
 grep -qxF 'test-hooks: HOOK_JOBS=3 needs the build lock; 1 job' "$tmp/out" \
     || fail "(jobs C2) HOOK_JOBS=3 with no lock: no needs-the-lock line: $(out)"
-expect_jobs 'HOOK_JOBS=3 with the probe override and no lock' 3 none HOOK_JOBS=3 HOOK_JOBS_PROBE=1
 # The lock-free hooks pass of with-lock.sh (DIRIGIBLE_HOOKS_PASS names its live lock-free file of the
 # kind hooks) runs ncpu / 2 jobs, or HOOK_JOBS up to ncpu / 2; a file of no kind, of another pid, of
 # a dead pid, or with another start time gives 1 job.
@@ -916,13 +915,13 @@ run_with "${locked[@]}" HOOK_JOBS=4 --
 [[ $code -eq 0 && $(ran) -eq 5 && "$(sort "$tmp/log" | tr '\n' ' ')" == 'a b c d e ' ]] \
     || fail "(jobs C7) 5 tests at 4 jobs did not run each once: code $code, log [$(sort "$tmp/log" 2>&1 | tr '\n' ' ')]: $(out)"
 
-# Jobs C19: a hook test sees neither HOOK_JOBS nor HOOK_JOBS_PROBE of the caller.
+# Jobs C19: a hook test does not see HOOK_JOBS of the caller.
 new_repo; fake_lock
-printf '#!/bin/bash\necho a >> "$HOOKS_LOG"\necho "${HOOK_JOBS-unset} ${HOOK_JOBS_PROBE-unset}" > "$HOOKS_LOG.jobs"\n' > "$repo/t/a.test.sh"
+printf '#!/bin/bash\necho a >> "$HOOKS_LOG"\necho "${HOOK_JOBS-unset}" > "$HOOKS_LOG.jobs"\n' > "$repo/t/a.test.sh"
 commit jobs-env
-run_with "${locked[@]}" HOOK_JOBS=2 HOOK_JOBS_PROBE=1 --
-[[ $code -eq 0 && "$(cat "$tmp/log.jobs" 2>/dev/null)" == 'unset unset' ]] \
-    || fail "(jobs C19) a hook test read HOOK_JOBS or HOOK_JOBS_PROBE: code $code, got [$(cat "$tmp/log.jobs" 2>&1)]: $(out)"
+run_with "${locked[@]}" HOOK_JOBS=2 --
+[[ $code -eq 0 && "$(cat "$tmp/log.jobs" 2>/dev/null)" == unset ]] \
+    || fail "(jobs C19) a hook test read HOOK_JOBS: code $code, got [$(cat "$tmp/log.jobs" 2>&1)]: $(out)"
 
 # Jobs: a job starts with SIGINT at its default, as a test in the foreground does, so a test that
 # signals its own child with INT (set -m, as with-lock.test.sh) sees the child die with 130.

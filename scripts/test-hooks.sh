@@ -11,7 +11,7 @@
 #   (scripts/check-changed.sh gives it to a local run that needs the whole list). Else the script
 #   prints the reason and exits 1, before the key and the stamp reuse. Before the first test, the
 #   script unsets BASE, FILTER, SINCE, READERS, CHECK_RISK, CHECK_STAMP, CHECK_PARTIAL, HOOK_TESTS,
-#   MAKEFLAGS, MFLAGS, MAKELEVEL, GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, HOOK_JOBS, HOOK_JOBS_PROBE, and each variable that
+#   MAKEFLAGS, MFLAGS, MAKELEVEL, GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, HOOK_JOBS, and each variable that
 #   starts with WITH_LOCK_ or DIRIGIBLE_ (make and the caller put them in the environment of each
 #   recipe), so no hook test reads the context of its caller. PATH and HOME stay, and so does
 #   HOOK_CASES (below). A test that needs one of them sets it itself.
@@ -27,8 +27,7 @@
 #   holder waits for that file), the script runs HOOK_JOBS tests at a time, else ncpu / 2 (at least
 #   1). In the hooks pass, HOOK_JOBS is cut to ncpu / 2. Else it runs 1 test at a time, and a
 #   HOOK_JOBS over 1 prints a line that says so: a lock-free call must not load the machine.
-#   HOOK_JOBS_PROBE=1 takes HOOK_JOBS with no lock (a probe of the 4-job load). A HOOK_JOBS that
-#   is not a whole number of 1 or more exits 2, before the key.
+#   A HOOK_JOBS that is not a whole number of 1 or more exits 2, before the key.
 #   The job count is no part of the key. Each job slot has its own clone of the key
 #   commit, and each test runs in the process group of the script, with SIGINT at its default. The
 #   script prints "test-hooks: start <test>" at the start of a test, and the output of each test
@@ -89,7 +88,7 @@ if [[ ${1:-} == --stamped ]]; then
     stamped=yes
     shift
     # A query takes no job count: the lock and the job variables of the caller do not matter.
-    unset HOOK_JOBS HOOK_JOBS_PROBE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_HOOKS_PASS
+    unset HOOK_JOBS DIRIGIBLE_BUILD_LOCK DIRIGIBLE_HOOKS_PASS
 fi
 cd "$(git rev-parse --show-toplevel)" || exit 1
 common="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
@@ -105,7 +104,7 @@ if [[ -n ${DIRIGIBLE_HOOKS_DATE:-} && ( $stamped == yes || ${DIRIGIBLE_PUSH_CHEC
     today="$DIRIGIBLE_HOOKS_DATE"
 fi
 # A killed run (no trap) leaves its key tree: remove each one over one hour old, unless the pid in
-# its pid file is alive. A serial pass takes about 47 min on an 8-core Mac, longer under load.
+# its pid file is alive.
 while IFS= read -r old; do
     kill -0 "$(cat "$old/pid" 2>/dev/null)" 2>/dev/null || rm -rf "$old"
 done < <(find "$common" -maxdepth 1 -type d -name 'dirigible-hooks-tree.*' -mmin +60)
@@ -127,9 +126,9 @@ elif [[ ${DIRIGIBLE_HOOKS_PASS:-} =~ ^[0-9]+$ ]] && kill -0 "$DIRIGIBLE_HOOKS_PA
     fi
 fi
 njobs=1
-if [[ $full_jobs == yes || ${HOOK_JOBS_PROBE:-} == 1 ]]; then
+if [[ $full_jobs == yes ]]; then
     [[ -z ${HOOK_JOBS+x} ]] || njobs=$HOOK_JOBS
-    if [[ $full_jobs == yes && ( -z ${HOOK_JOBS+x} || $pass_jobs == yes ) ]]; then
+    if [[ -z ${HOOK_JOBS+x} || $pass_jobs == yes ]]; then
         ncpu="$(sysctl -n hw.ncpu 2>/dev/null)"
         [[ $ncpu =~ ^[0-9]+$ ]] || { echo "test-hooks: sysctl -n hw.ncpu gave no number; set HOOK_JOBS" >&2; exit 1; }
         half=$((ncpu / 2))
@@ -257,7 +256,7 @@ if [[ -z $reason ]] && grep -q "^$key " "$stamp" 2>/dev/null; then
     exit 0
 fi
 # The key and the stamp are read: remove the context of the caller before the clone and the tests.
-unset BASE FILTER SINCE READERS PUSH_RUN PUSH_ONLY CHECK_RISK CHECK_STAMP CHECK_PARTIAL HOOK_TESTS MAKEFLAGS MFLAGS MAKELEVEL GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE HOOK_JOBS HOOK_JOBS_PROBE
+unset BASE FILTER SINCE READERS PUSH_RUN PUSH_ONLY CHECK_RISK CHECK_STAMP CHECK_PARTIAL HOOK_TESTS MAKEFLAGS MFLAGS MAKELEVEL GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE HOOK_JOBS
 for v in $(compgen -v WITH_LOCK_) $(compgen -v DIRIGIBLE_); do unset "$v"; done
 # A commit of the key tree, so the checkout has a clean status.
 keycommit="$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \

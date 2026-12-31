@@ -843,6 +843,7 @@
 "transcript.gotoword" = "Vai alla parola";
 "transcript.selected" = "%lld parole selezionate";
 "transcript.selected.one" = "1 parola selezionata";
+"transcript.cut.also" = "Taglia anche %@";
 "transcript.find.label" = "Cerca nella trascrizione";
 "transcript.find.place" = "%lld di %lld";
 "transcript.find.count" = "%lld risultati";

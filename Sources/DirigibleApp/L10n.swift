@@ -731,6 +731,7 @@ enum L10n: String, CaseIterable {
     case transcriptGoToWord = "transcript.gotoword"
     case transcriptSelected = "transcript.selected"
     case transcriptSelectedOne = "transcript.selected.one"
+    case transcriptCutAlso = "transcript.cut.also"
     case transcriptFindLabel = "transcript.find.label"
     case transcriptFindPlace = "transcript.find.place"
     case transcriptFindCount = "transcript.find.count"

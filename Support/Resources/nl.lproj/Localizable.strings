@@ -843,6 +843,7 @@
 "transcript.gotoword" = "Ga naar woord";
 "transcript.selected" = "%lld woorden geselecteerd";
 "transcript.selected.one" = "1 woord geselecteerd";
+"transcript.cut.also" = "Knipt ook %@";
 "transcript.find.label" = "Zoek in transcript";
 "transcript.find.place" = "%lld van %lld";
 "transcript.find.count" = "%lld resultaten";

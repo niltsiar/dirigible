@@ -244,4 +244,44 @@ import Testing
             .milliseconds(Self.p90(moves)), budget, "Shift-Right move at 27 000 units p90 \(Self.p90(moves)) ms")
         window.close()
     }
+
+    /// One count of the other words of a cut, off the main actor, over 10 runs: `Session.wordsLost` alone, and the
+    /// whole count of the pane. The cut names 40 words of track 1, then all 13 500. The words of track 2 are one word
+    /// late, so each pair overlaps in time and has other texts. The report has no budget.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func aCountOfTheLostWordsInTwentySevenThousandUnits() async throws {
+        var session = Session(sampleRate: 48_000)
+        for n in 1...2 {
+            let (file, track) = (FileID("f\(n)"), TrackID("t\(n)"))
+            try session.addFile(AudioFile(id: file, path: "f\(n).wav", layout: .mono, length: Self.frames))
+            try session.addTrack(track, name: "Speaker \(n)", layout: .mono)
+            try session.place(
+                Clip(id: ClipID("A\(n)"), file: file, start: 0, offset: 0, length: Self.frames), on: track)
+            try session.importTranscript(
+                try Self.transcript(), name: "Speaker \(n)", track: track, at: n == 1 ? 0 : 21_600)
+        }
+        let text = TranscriptText(session: session)
+        try #require(text.units.count == 27_000, "\(text.units.count) units")
+        let host = session.words(on: ["t1"])
+        for named in [host[1_000..<1_040], host[...]] {
+            let (first, last) = (try #require(named.first), try #require(named.last))
+            let range = first.range.lowerBound..<last.range.upperBound
+            let marks = Marks(inPoint: range.lowerBound, outPoint: range.upperBound, tracks: ["t1", "t2"])
+            let occurrences = Set(named.map(\.occurrence))
+            let words: [TrackID: Set<WordID>] = ["t1": Set(occurrences.map(\.word))]
+            var (alone, whole) = ([Double](), [Double]())
+            for _ in 1...10 {
+                let start = ContinuousClock.now
+                let lost = session.wordsLost(in: [range], naming: occurrences, on: ["t1", "t2"])
+                let counted = ContinuousClock.now
+                let line = await TranscriptTextView.lostWords(marks, words, text, session)
+                whole.append(Self.milliseconds(.now - counted))
+                alone.append(Self.milliseconds(counted - start))
+                #expect(!lost.isEmpty && line.hasPrefix("Speaker 2 (\(lost.count)): "))
+            }
+            print(
+                "bench report: TranscriptTextBenchmark other words of a cut of \(named.count) words: wordsLost p90 "
+                    + "\(Self.p90(alone)) ms, the count of the pane p90 \(Self.p90(whole)) ms")
+        }
+    }
 }

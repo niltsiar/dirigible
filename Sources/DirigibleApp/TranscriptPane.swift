@@ -69,6 +69,13 @@ final class TranscriptTextView: NSTextView {
     static let plainSelection = NSTextView().selectedTextAttributes
     /// True while the pane sets its own selection: it writes no timeline selection then.
     var selfSelecting = false
+    /// True while the pane selects a match or the words of a correction, so VoiceOver does not read the row for it.
+    var picking = false
+    /// The range for the row under the text, or nil when another writer has the range.
+    var ownRange: OwnRange?
+    /// The last count of the other words that Cut removes, and the number of the counts, for the tests.
+    var lostCount: Task<Void, Never>?
+    var lostCounts = 0
     /// The unit boundaries of the last key move and the selection that it made (P8).
     var moveEnds: (anchor: Int, active: Int, range: NSRange)?
     /// The words of the last correction, until the text that shows them comes.
@@ -120,7 +127,9 @@ final class TranscriptTextView: NSTextView {
     ) async -> sending Built {
         let shown = Shown(text: TranscriptText(session: session), notices: notices)
         let change = old.flatMap { old in Change(from: old.shown, to: shown).map { (old.revision, $0) } }
-        return Built(revision: revision, shown: shown, attributed: attributed(shown), change: change)
+        let hasOthers = Set(shown.text.units.map(\.track)).count > 1
+        return Built(
+            revision: revision, shown: shown, attributed: attributed(shown), change: change, hasOthers: hasOthers)
     }
 
     /// Shows `built` only when its revision is still the built one and its value differs from the
@@ -129,9 +138,11 @@ final class TranscriptTextView: NSTextView {
         guard built.revision == builtRevision else { return }
         let change = built.change.flatMap { $0.revision == shownRevision ? $0.change : nil }
         shownRevision = built.revision
+        if let lost = model?.transcriptLost, lost.isShown != built.hasOthers { lost.isShown = built.hasOthers }
         defer {
             if caretPending { placeCaret() }
             correctionApplied()
+            countLost()
         }
         guard built.shown != shown, let storage = textStorage else {
             model?.findTextApplied(changed: false)

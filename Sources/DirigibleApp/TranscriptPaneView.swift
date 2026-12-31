@@ -23,6 +23,7 @@ struct TranscriptPane: View {
                     wantsFocus: model.transcriptFollow.focusRequest, selection: model.timeline.selection
                 )
                 .accessibilityIdentifier("transcript.pane")
+                TranscriptLostRow(lost: model.transcriptLost)
             }
         }
     }
@@ -72,5 +73,35 @@ private struct TranscriptPaneText: NSViewRepresentable {
         text.update(session: studio.session, revision: revision)
         text.show(selection)
         if wantsFocus { Task { @MainActor [weak text] in text?.takeFocus() } }
+    }
+}
+
+private struct TranscriptLostRow: View {
+    let lost: TranscriptLost
+
+    var body: some View {
+        if lost.isShown { TranscriptLostText(line: lost.line).frame(height: 22).padding(.horizontal, 8) }
+    }
+}
+
+/// One text line, cut at its end. The tooltip and VoiceOver have all of it.
+private struct TranscriptLostText: NSViewRepresentable {
+    let line: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(labelWithString: "")
+        field.font = .systemFont(ofSize: 11)
+        field.textColor = .secondaryLabelColor
+        field.lineBreakMode = .byTruncatingTail
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setAccessibilityIdentifier("transcript.lost")
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        field.stringValue = line
+        field.toolTip = line.isEmpty ? nil : line
+        field.setAccessibilityElement(!line.isEmpty)
     }
 }

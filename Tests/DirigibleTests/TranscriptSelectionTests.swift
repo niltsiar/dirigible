@@ -24,12 +24,15 @@ import Testing
         .range(Marks(inPoint: start, outPoint: end, tracks: tracks))
     }
 
-    /// The package, with the words of the suite on t1, and `guest` on t2 when it has words.
-    func package(guest: [(Double, Double, String)] = [], follow: [TrackID] = []) async throws -> URL {
+    static let host: [(Double, Double, String)] = [
+        (1, 1.5, "Hello"), (1.5, 2, "there"), (6, 6.5, "Second"), (6.5, 7, "part"), (11, 11.5, "Third"),
+    ]
+
+    /// The package, with the words `host` on t1, and `guest` on t2 when it has words.
+    func package(
+        host: [(Double, Double, String)] = Self.host, guest: [(Double, Double, String)] = [], follow: [TrackID] = []
+    ) async throws -> URL {
         let url = base.folder.url.appending(path: "s.dirigible")
-        let host: [(Double, Double, String)] = [
-            (1, 1.5, "Hello"), (1.5, 2, "there"), (6, 6.5, "Second"), (6.5, 7, "part"), (11, 11.5, "Third"),
-        ]
         try await Task.detached {
             try Session.create(at: url, sampleRate: 48_000)
             var session = Session(sampleRate: 48_000)
@@ -60,10 +63,11 @@ import Testing
     }
 
     /// The window with the Transcript tab shown and the focus in the pane.
-    func shown(guest: [(Double, Double, String)] = [], follow: [TrackID] = []) async throws -> (
-        SessionWindow, Studio, NSWindow, TimelineScrollView, TranscriptTextView
-    ) {
-        let (model, studio, window, view) = try await base.open(try await package(guest: guest, follow: follow))
+    func shown(
+        host: [(Double, Double, String)] = Self.host, guest: [(Double, Double, String)] = [], follow: [TrackID] = []
+    ) async throws -> (SessionWindow, Studio, NSWindow, TimelineScrollView, TranscriptTextView) {
+        let url = try await package(host: host, guest: guest, follow: follow)
+        let (model, studio, window, view) = try await base.open(url)
         model.showTranscript()
         let pane = try await base.waitForPane(window)
         // A Cut or Copy in the pane writes its words: to a board of this test, not the general one.

@@ -843,6 +843,7 @@
 "transcript.gotoword" = "Go to Word";
 "transcript.selected" = "%lld words selected";
 "transcript.selected.one" = "1 word selected";
+"transcript.cut.also" = "Also cuts %@";
 "transcript.find.label" = "Find in transcript";
 "transcript.find.place" = "%lld of %lld";
 "transcript.find.count" = "%lld matches";

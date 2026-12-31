@@ -21,7 +21,9 @@ extension TranscriptTextView {
     /// Selects `units` as a drag over them does, and scrolls to them when their start is not in view.
     func pick(_ units: Range<Int>) {
         guard let range = shown?.text.range(of: units) else { return }
+        picking = true
         setSelectedRange(NSRange(location: noticeLength + range.lowerBound, length: range.count))
+        picking = false
         guard let start = segmentFrames(of: range).first, !visibleRect.contains(start) else { return }
         scrollToThird(start)
     }

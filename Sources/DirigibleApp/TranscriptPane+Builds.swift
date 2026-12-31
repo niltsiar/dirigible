@@ -49,6 +49,8 @@ extension TranscriptTextView {
         let attributed: NSAttributedString
         /// The part that differs from the shown value of `revision`, or nil for the whole text.
         let change: (revision: Int, change: Change)?
+        /// True with words on two tracks or more.
+        let hasOthers: Bool
     }
 
     /// The part of a new text that differs from the old one, from the start of a line. All before it and after it has

@@ -24,7 +24,7 @@
 - Amends: 0014 (the window shell and the keys), 0015 (the Monitor Inputs toggle), 0016 (the transport bar), 0017 (the track headers), 0022 (the surface capacity, if the header drag needs it).
 - Amended: 2026-12-27, run `2026-12-27-first-episode`. The take banner names replaced audio, VoiceOver hears track faults and the take result (**Take banner and speech**), and the empty session has a line for a call (**Window size**).
 - Amended: 2026-12-30, run `2026-12-30-correct-words`. The Transcript tab has a find field over its text, and Return corrects words. See **Transcript pane**.
-- Amended: 2026-12-31, run `2026-12-31-ui-polish-release-10`. The row of the result of the last take is a warning, with the tracks with no signal and no sound first (**Take banner and speech**). Export Transcript and Export Chapters have a banner with Show in Finder (**Subtitle and banners**). The end of a transcription and of an import has a banner while the Transcript tab does not show (**Subtitle and banners**). A match of the Transcript tab can cross two paragraphs of a long speech, and its words have the find color (**Transcript pane: find**).
+- Amended: 2026-12-31, run `2026-12-31-ui-polish-release-10`. The row of the result of the last take is a warning, with the tracks with no signal and no sound first (**Take banner and speech**). Export Transcript and Export Chapters have a banner with Show in Finder (**Subtitle and banners**). The end of a transcription and of an import has a banner while the Transcript tab does not show (**Subtitle and banners**). A match of the Transcript tab can cross two paragraphs of a long speech, and its words have the find color (**Transcript pane: find**). A row under the text of the Transcript tab names the other words that Cut removes (**Transcript pane: the row under the text**).
 
 ## Context
 
@@ -75,6 +75,13 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 - **Follow Playhead waits** while the find field has the focus, so a play does not scroll away from a match.
 - **Command-F goes by the focus.** `UndoRoutingWindow` takes it with the focus in the text or in the find field. Elsewhere it is Edit > Fade, so Edit > Find in Transcript shows no key.
 - **The find field has its own field editor**, because Shift-Return and Return give the same text command.
+
+**Transcript pane: the row under the text (amended 2026-12-31).** Cut takes the time of the selected words from other tracks too, so the row names the words that go with them: "Also cuts Guest (4): yes and then we". `Session.wordsLost` and `Session.wordList` (0055) make the list, off the main actor, with the tracks that Cut takes.
+
+- **The row has a fixed height.** It is there while the transcript has words on two tracks or more, also when it is empty. So a selection moves no word of the pane. The tooltip and VoiceOver have all the words.
+- **The row follows the range that the pane wrote**, not the selection of the text. A click in the text keeps the range, and Cut still takes it, so the row stays. A range of the lanes empties the row. A match of Find is a range of the pane.
+- **Each new session revision counts again** while the pane has its range. An equal text also counts again, because Follow in Ripples changes the cut and not the text. A drag step counts nothing.
+- **VoiceOver reads the row** one time, after the word count, for a selection that the user made in the text. A match of Find and an edit add no speech.
 
 **Transcript pane: correct (amended 2026-12-30).** The pane takes no typing in its text, because it replaces the whole text after each edit, also after an edit of an agent. Return on words, Edit > Correct Words, the menu of the text, and the VoiceOver action open a popover at the words. `TranscriptCorrection` holds the words and the typed text, the window owns it, and the popover only shows it.
 

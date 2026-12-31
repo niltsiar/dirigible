@@ -41,8 +41,11 @@ export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=fal
 
 repo="$tmp/r"
 stamp="$repo/.git/dirigible-hooks-stamp"
+# The files whose name is in the key and whose content is not.
+name_only=(scripts/check-waits.counts scripts/check-waits.allow scripts/check-clip-paths.allow scripts/check-sizes.allow
+    scripts/string-swap.suites scripts/test-shards.weights CONTEXT.md CODING_STANDARDS.md REVIEW.md)
 # new_repo: a new stub repo with the script, the stub tests, the floor paths of
-# check-changed.sh --floor, and one file in each excluded path.
+# check-changed.sh --floor, the name-only files, and one file in each excluded path.
 new_repo() {
     rm -rf "$repo" "$tmp/log" "$tmp/own"
     mkdir -p "$tmp/own" "$repo/scripts" "$repo/t" "$repo/.claude" "$repo/Support/Resources/en.lproj" "$repo/Tests" "$repo/docs" "$repo/Sources/Other"
@@ -60,7 +63,7 @@ new_repo() {
         mkdir -p "$repo/$(dirname "$f")"
         echo x > "$repo/$f"
     done
-    for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md .claude/settings.json Support/s.txt Support/Resources/en.lproj/L.strings; do
+    for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md AGENTS.md .claude/settings.json Support/s.txt Support/Resources/en.lproj/L.strings "${name_only[@]}"; do
         echo x > "$repo/$f"
     done
     commit init
@@ -269,9 +272,11 @@ expect_rerun() {
 change_test() { echo '# x' >> "$repo/t/a.test.sh"; commit a; }
 change_makefile() { echo '# x' >> "$repo/Makefile"; commit b; }
 change_claude() { echo y > "$repo/.claude/settings.json"; commit c; }
+change_agents() { echo y > "$repo/AGENTS.md"; commit agents; }
 change_support() { echo y > "$repo/Support/s.txt"; commit d; }
 add_root_file() { echo y > "$repo/new.txt"; commit e; }
 remove_floor_path() { git -C "$repo" rm -q Sources/DirigibleCore/PackageLock.swift; commit f; }
+remove_name_only() { git -C "$repo" rm -q CONTEXT.md; commit name-only; }
 add_language() { mkdir "$repo/Support/Resources/xx.lproj"; echo x > "$repo/Support/Resources/xx.lproj/L.strings"; commit g; }
 change_swift() { FAKE_SWIFT=6.3; }
 change_jq() { FAKE_JQ=1.8.0; }
@@ -279,9 +284,11 @@ change_date() { FAKE_DATE=2026-10-13; }
 expect_rerun '(a) a stub test script' change_test
 expect_rerun '(b) the Makefile' change_makefile
 expect_rerun '(c) a file under .claude/' change_claude
+expect_rerun '(c) AGENTS.md' change_agents
 expect_rerun '(d) a file under Support/' change_support
 expect_rerun '(e) a new file at the repo root' add_root_file
 expect_rerun '(f) a removed floor path' remove_floor_path
+expect_rerun '(f) a removed name-only file' remove_name_only
 expect_rerun '(f) a new language' add_language
 expect_rerun '(g) another tool version' change_swift
 expect_rerun '(g) another jq version' change_jq
@@ -379,7 +386,7 @@ run HOOK_TESTS=t/a.test.sh,t/b.test.sh
 # path: each hook test passed with each floor file emptied (run 2026-10-12-pipeline-reuse).
 new_repo
 run
-for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md Sources/DirigibleAudio/A.swift Support/Resources/en.lproj/L.strings; do
+for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md Sources/DirigibleAudio/A.swift Support/Resources/en.lproj/L.strings "${name_only[@]}"; do
     echo y >> "$repo/$f"
     commit "$f"
     run
@@ -507,6 +514,14 @@ run
     || fail "floor read: the clean run passed or wrote a stamp: code $code, stamps $(stamps): $(out)"
 [[ -e "$repo/Sources/DirigibleCore/PackageLock.swift" && -s "$repo/Sources/DirigibleCore/PackageLock.swift" ]] \
     || fail 'floor read: the floor file of the repo changed'
+
+# C5: a name-only file is empty in the key tree, so a test that reads its content fails.
+new_repo
+printf '#!/bin/bash\necho a >> "$HOOKS_LOG"\ngrep -q x CONTEXT.md\n' > "$repo/t/a.test.sh"
+commit 'name-only read'
+run
+[[ $code -ne 0 && $(stamps) -eq 0 ]] && grep -q 'failed: t/a.test.sh$' "$tmp/out" \
+    || fail "name-only read: the run passed or wrote a stamp: code $code, stamps $(stamps): $(out)"
 
 # C5: an app text file is in the key tree and empty, so a test can list the languages.
 new_repo

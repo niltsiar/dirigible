@@ -74,7 +74,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F60 | Session XML file and clips folder | GarageBand, Logic Pro | done, Release 1 run 1 | R5, R6 |
 | F61 | Import audio files into a track | Hindenburg PRO, GarageBand, Logic Pro | done, Release 2 run 13 | R7 |
 | F62 | Autosave and session backups | Logic Pro | done, Release 2 run 14; Later: open a backup as a copy, as in Final Cut Pro | R5 |
-| F63 | Session templates | Hindenburg PRO | done, Release 7 run 3 (New from Template in the start window and the File menu, Save as Template, and dirigible create --template) | R10 |
+| F63 | Session templates | Hindenburg PRO | done, Release 7 run 3 (the Template pop-up of the start window, File > Save as Template, File > Show Templates in Finder, and dirigible create --template) | R10 |
 | F64 | User-defined keyboard shortcuts | brief R7 | Later | R7 |
 | F65 | UI text in English and Spanish, follows macOS | GarageBand, Logic Pro | done, Release 1 run 3 | R13 |
 | F66 | Language preference in the app | brief R13 | done, Release 2 run 15 | R13 |
@@ -122,7 +122,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F108 | A drop of files on an empty session makes one track for each file | Logic Pro; user 2026-10-14 | done, Release 4 run 22 | R7 |
 | F109 | A click in an empty lane selects its track | user 2026-10-14 | done, Release 4 run 22 | R7 |
 | F110 | Render link: change the amount of a rendered effect later, or restore the original | user 2026-10-14 | done, Release 4 run 23 (Reduce Noise; voice match adds its kind) | R8 |
-| F111 | Transcript cut edges at the word edges | Descript, Hindenburg PRO; user 2026-10-14 | done, Release 3 run 10 and Release 5 run 3 (a cut by words lands at the exact word times, as the user chose for now, with the quietest point after tester feedback; the measurement is in docs/research/cut-edges.md); Later: the quietest point near the word edge, after tester feedback | R7 |
+| F111 | Transcript cut edges at the word edges | Descript, Hindenburg PRO; user 2026-10-14 | done, Release 3 run 10 and Release 5 run 3 (a cut by words lands at the exact word times, as the user chose for now; the measurement is in docs/research/cut-edges.md); Later: the quietest point near the word edge, after tester feedback | R7 |
 | F112 | Transcription in the app (whisper.cpp) | Hindenburg PRO; user 2026-10-15 | done, Release 5 runs 2 and 5 (Tools > Transcribe..., `dirigible transcribe`, and the agent tool `transcribe`: whisper.cpp on the CPU, with three models that download on first use; run 5: a model file of the user, checked in a helper process, and a hint when a firewall holds the download) | R7 |
 | F113 | More UI languages: Portuguese, German, French, Italian, Dutch | user 2026-10-14 | done, Release 4 run 2 | R13 |
 | F114 | An armed app track before a take: a level meter and the permission state | brief R12 | done, Release 4 run 24 | R12 |

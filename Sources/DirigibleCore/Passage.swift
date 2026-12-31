@@ -41,6 +41,8 @@ public struct Passage: Hashable, Sendable {
             for (left, right) in zip(reading.clips, reading.clips.dropFirst()) where right.start < left.end {
                 throw .overlap(right.id, left.id)
             }
+            // The lane sorts its clips, so it cannot check their order.
+            _ = try ClipLane(validating: reading.clips)
         }
         guard numbers.contains(playing) else { throw .invalidPassage(id, .playing(playing)) }
         (self.id, self.layout, self.playing, self.readings) = (id, layout, playing, readings)

@@ -39,6 +39,29 @@ struct BannerValueTests {
         }
     }
 
+    /// C1 of run ui-polish-release-10: an alert that names a track gives its name, not its ID.
+    @Test(
+        arguments: [
+            WindowAlert.error(.noRoute("t1")),
+            .importChain([.session(.trackInRecording("t1"))], notImported: []),
+            .transcribeTracks(
+                [.deviceMissing("t1"), .session(.trackInRecording("t1"))],
+                TranscribeRequest(
+                    tracks: [], replace: [], language: .code("es"), choice: .code("es"), model: .catalog(.base)),
+                kept: nil),
+        ])
+    func anAlertNamesTheTrack(alert: WindowAlert) async throws {
+        var draft = Session(sampleRate: 48_000)
+        try draft.addTrack("t1", name: "Host", layout: .mono)
+        let session = draft
+
+        try await HeaderStateLineTests().withStrings("en") {
+            let text = alert.text(session: session)
+
+            #expect(text.contains("Host") && !text.contains("t1"), "\(text)")
+        }
+    }
+
     /// The worst case of each builder that joins keys: each row of the banner column and each alert that
     /// builds its text from a prefix and an inner message.
     @Test(.tags(.goodTest)) func eachBannerBuilderGivesTwoSentencesUnder100Characters() async throws {
@@ -119,7 +142,7 @@ struct BannerValueTests {
         let notDownloaded = StudioError.sessionImport(.paste(.notDownloaded(file: "a.wav")), source: "Guest")
         for (name, error) in [("refused", refused), ("not downloaded", notDownloaded)] {
             let alert = WindowAlert.error(error)
-            rows.append(("alert \(name) title", alert.text))
+            rows.append(("alert \(name) title", alert.text(session: nil)))
             rows.append(("alert \(name) message", alert.message ?? ""))
         }
         #expect(rowProblems(rows) == [])

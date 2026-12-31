@@ -294,7 +294,7 @@ extension SessionWindow {
     /// Option-Command-E: the save panel, then the chapter images and an atomic write of the JSON
     /// off the main actor (`Studio.exportChapters`). The file has the session of the command. A
     /// failed write, or an item at the name of a chapter image, shows the export alert. A written
-    /// file with a chapter left out shows the banner of `chapterWarnings`.
+    /// file shows its banner, and also the banner of `chapterWarnings` with a chapter left out.
     func exportChapters() {
         guard let studio = exportStudio, let window, let app else { return }
         let (range, marks) = chaptersRange(in: studio)
@@ -307,10 +307,12 @@ extension SessionWindow {
             guard let self, exportStep == .choosing else { return }
             exportStep = nil
             guard let target else { return }
+            clearExportBanners()
             Task {
                 do throws(ExportError) {
                     try await studio.exportChapters(
                         session, in: range, to: target.url, form: .json, replacingImages: target.confirmed != nil)
+                    exportReport = ExportReportShown(report: nil, url: target.url, revision: revision)
                     chapterWarnings = ChapterWarningsShown(
                         dropped, file: target.url.lastPathComponent, revision: revision)
                 } catch {
@@ -325,8 +327,9 @@ extension SessionWindow {
 
     /// File > Export Transcript: the save panel, then the file of `dirigible transcript export` for
     /// the session of the Save click. The write runs off the main actor (`Studio.exportTranscript`). A
-    /// fault shows its alert, and a session with no word on the timeline shows it with no panel. A file
-    /// that leaves out subtitles with no length shows the banner of `transcriptLeftOut`.
+    /// fault shows its alert, and a session with no word on the timeline shows it with no panel. A written
+    /// file shows its banner, and also the banner of `transcriptLeftOut` with subtitles left out because
+    /// they have no length.
     func exportTranscript() {
         guard let studio = exportStudio, let window, let app else { return }
         let transcripts = studio.session.transcriptsOnTimeline
@@ -343,12 +346,13 @@ extension SessionWindow {
             guard let target else { return }
             commitDrafts()
             let (session, revision) = (studio.session, studio.sessionRevision)
-            transcriptLeftOut = nil
+            clearExportBanners()
             Task {
                 do throws(TranscriptExportError) {
                     let left = try await studio.exportTranscript(
                         session, transcript: target.transcript, as: target.form, speakers: target.speakers,
                         to: target.url)
+                    exportReport = ExportReportShown(report: nil, url: target.url, revision: revision)
                     guard left > 0 else { return }
                     transcriptLeftOut = TranscriptLeftOutShown(
                         count: left, file: target.url.lastPathComponent, revision: revision)
@@ -365,6 +369,7 @@ extension SessionWindow {
         chapterWarnings = nil
         exportSet = nil
         stemsShown = nil
+        transcriptLeftOut = nil
     }
 
     /// The Cancel button of the progress sheet.

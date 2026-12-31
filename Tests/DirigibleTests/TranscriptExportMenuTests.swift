@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import UniformTypeIdentifiers
+import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -240,6 +241,60 @@ import UniformTypeIdentifiers
             String(decoding: try Data(contentsOf: file), as: UTF8.self)
                 == "1\n00:00:00,010 --> 00:00:00,120\none two\n",
             "the new file is not the transcript")
+        await model.close()
+    }
+
+    /// C3 of run ui-polish-release-10: a done export shows its file, and a warning when it leaves something
+    /// out. A cancel of the next export keeps both rows, and its Save removes both.
+    @Test(arguments: [TimelineCommand.exportTranscript, .exportChapters])
+    func aDoneExportShowsTheFile(command: TimelineCommand) async throws {
+        let (model, studio, _) = try await window()
+        let answers = OSAllocatedUnfairLock<[URL?]>(initialState: [])
+        app.chooseChaptersExport = { _, _, _, done in
+            done(answers.withLock { $0.removeFirst() }.map { ChaptersTarget(url: $0, confirmed: nil) })
+        }
+        // The word "no" has no length, so an SRT of each word leaves it out.
+        let words = #"{"words":[{"word":"no","start":1,"end":1},{"word":"yes","start":2,"end":2.5}]}"#
+        let transcript = try TranscriptFile(data: Data(words.utf8))
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.setMarker(Marker(id: "a", name: "A", position: 0, kind: .chapter))
+            try session.setMarker(Marker(id: "b", name: "B", position: 0, kind: .chapter))
+            try session.importTranscript(transcript, name: "Zero", track: "t1", at: 0)
+        }
+        func export(to file: URL?) throws {
+            answers.withLock { $0.append(file) }
+            model.run(command)
+            if command == .exportTranscript {
+                try #require(panel.calls.last).answer(
+                    file.map {
+                        TranscriptTarget(
+                            url: $0, form: .subtitles(.srt, eachWord: true), transcript: nil, speakers: false)
+                    })
+            }
+        }
+        let fileExtension = command == .exportTranscript ? "srt" : "json"
+        let first = folder.url.appending(path: "first.\(fileExtension)")
+        let done = WindowBanner.exportReport(nil, file: first.lastPathComponent, url: first)
+        let warning =
+            command == .exportTranscript
+            ? WindowBanner.transcriptLeftOut(count: 1, file: first.lastPathComponent)
+            : .chaptersDropped(["B"], file: first.lastPathComponent)
+
+        try export(to: first)
+        await until("the two rows show") {
+            model.shown.banners.contains(done) && model.shown.banners.contains(warning)
+        }
+        try export(to: nil)
+        #expect(model.exportReport != nil, "a cancel keeps the row of the file")
+        #expect(model.transcriptLeftOut != nil || model.chapterWarnings != nil, "a cancel keeps the warning")
+
+        let second = folder.url.appending(path: "second.\(fileExtension)")
+        try export(to: second)
+        #expect(model.exportReport == nil, "the Save removes the row of the file")
+        #expect(model.transcriptLeftOut == nil && model.chapterWarnings == nil, "the Save removes the warning")
+        await until("the next row shows") {
+            model.shown.banners.contains(.exportReport(nil, file: second.lastPathComponent, url: second))
+        }
         await model.close()
     }
 

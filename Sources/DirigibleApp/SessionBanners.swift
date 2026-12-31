@@ -233,7 +233,10 @@ struct TakeBanner: View {
                 }
                 .task(id: pending.take) { await model.refreshPendingSpace() }
             } else {
-                if let text = resultText { BannerRow(kind: .info, text: text) }
+                let lines = studio.lastTake?.bannerLines { studio.session.track($0)?.name ?? $0.rawValue } ?? []
+                if let row = Self.resultRow(lines, recovered: studio.recoveredTake?.take) {
+                    BannerRow(kind: row.kind, text: row.text)
+                }
                 if !studio.unplacedSegments.isEmpty { unplacedRows }
             }
         }
@@ -286,34 +289,34 @@ struct TakeBanner: View {
         return lines.joined(separator: "\n")
     }
 
-    /// The last take (gaps, dropped frames, a disk-low stop) and a recovered take.
-    private var resultText: String? {
-        var lines = studio.lastTake?.bannerLines { studio.session.track($0)?.name ?? $0.rawValue } ?? []
-        if let take = studio.recoveredTake { lines.append(L10n.takeRecovered.format(take.take)) }
-        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    /// The row of the lines of the last take and of a recovered take. A line of the last take makes it
+    /// a warning.
+    static func resultRow(_ lines: [String], recovered: Int?) -> (kind: WindowBanner.Kind, text: String)? {
+        let all = lines + (recovered.map { [L10n.takeRecovered.format($0)] } ?? [])
+        return all.isEmpty ? nil : (lines.isEmpty ? .info : .warning, all.joined(separator: "\n"))
     }
 }
 
 extension TakeResult {
-    /// The rows of the take banner: a disk-low stop, then a row for each gap, each track that dropped
-    /// frames, each app track with no sound, each device track with no signal, each track of a
-    /// pre-roll take that started late, and an incomplete second copy: the fact and the step of its
-    /// cause, joined by a space. VoiceOver hears each row once. A clean end has no row: the clips
-    /// show on the timeline, and VoiceOver hears the end. `name` gives a track name and `text` the
-    /// value of a key.
+    /// The rows of the take banner, the lost audio of a whole track first: a row for each device track
+    /// with no signal and each app track with no sound, then a disk-low stop, a row for each gap, each
+    /// track that dropped frames, each track of a pre-roll take that started late, and an incomplete
+    /// second copy: the fact and the step of its cause, joined by a space. VoiceOver hears each row
+    /// once. A clean end has no row: the clips show on the timeline, and VoiceOver hears the end. `name`
+    /// gives a track name and `text` the value of a key.
     func bannerLines(name: (TrackID) -> String, text: (L10n) -> String = { $0.text }) -> [String] {
         func row(_ key: L10n, _ arguments: any CVarArg...) -> String {
             String(format: text(key), locale: .current, arguments: arguments)
         }
-        var lines = end == .diskLow ? [row(.takeEndedDiskLow, take)] : []
+        var lines = noSignal.sorted().map { row(.takeNoSignal, name($0)) }
+        for (track, app) in silent.sorted(by: { $0.key < $1.key }) { lines.append(row(.takeSilent, name(track), app)) }
+        if end == .diskLow { lines.append(row(.takeEndedDiskLow, take)) }
         for (track, gap) in gaps.sorted(by: { $0.key < $1.key }) {
             lines.append(row(gap == .deviceLost ? .takeGapDeviceLost : .takeGapWriteFailed, name(track)))
         }
         for (track, frames) in droppedFrames.sorted(by: { $0.key < $1.key }) {
             lines.append(row(.takeDropped, name(track), frames))
         }
-        for (track, app) in silent.sorted(by: { $0.key < $1.key }) { lines.append(row(.takeSilent, name(track), app)) }
-        for track in noSignal.sorted() { lines.append(row(.takeNoSignal, name(track))) }
         for track in lateStarts.sorted() { lines.append(row(.takeLateStart, name(track))) }
         if case .incomplete(_, let cause)? = secondCopy {
             lines.append(row(.secondCopyIncomplete, take) + " " + text(cause.stepKey))

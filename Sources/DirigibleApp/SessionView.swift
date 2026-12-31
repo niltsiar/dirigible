@@ -18,7 +18,7 @@ struct SessionView: View {
             // shown pane adds its width.
             .frame(minWidth: model.paneMinimum, minHeight: 360)
             .alert(
-                Text(verbatim: model.alert.map(\.text) ?? ""),
+                Text(verbatim: model.alert.map { $0.text(session: model.studio?.session) } ?? ""),
                 isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),
                 presenting: model.alert
             ) { alert in

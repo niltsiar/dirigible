@@ -148,7 +148,7 @@ extension BinsSegmentTests {
             route.press(chord("\r", code: 36, .command, in: window), in: window)
             #expect(studio.session.tracks == tracks, "a paste of a file with \(fault) added a clip")
             #expect(model.alert == .binFileFault("fa.wav", fault), "\(String(describing: model.alert))")
-            #expect(model.alert?.text == text.format("fa.wav"), "\(fault)")
+            #expect(model.alert?.text(session: nil) == text.format("fa.wav"), "\(fault)")
             model.alert = nil
         }
         await model.close()

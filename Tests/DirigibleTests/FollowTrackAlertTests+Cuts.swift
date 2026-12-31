@@ -107,7 +107,7 @@ extension FollowTrackAlertTests {
         for command in [TimelineCommand.deleteCloseGap, .cut] {
             model.run(command)
             #expect(model.alert == .error(.session(.noRippleTrack)), "\(command)")
-            #expect(model.alert?.text == L10n.errorRippleFollowOnly.text, "\(command)")
+            #expect(model.alert?.text(session: nil) == L10n.errorRippleFollowOnly.text, "\(command)")
             #expect(studio.session == before && !studio.canUndo && app.clipboard == clipboard, "\(command)")
             model.alert = nil
         }

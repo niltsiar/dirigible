@@ -290,7 +290,7 @@ import os
                 let title = errors.count > 1 ? [L10n.alertTranscribeTracks.text] : []
                 let last = kept.map { [rest.stopLine(kept: $0)] } ?? []
                 let lines = title + errors.map { L10n.message(for: $0) } + last
-                #expect(alert.text == lines.joined(separator: "\n") && alert.pickButton == nil)
+                #expect(alert.text(session: nil) == lines.joined(separator: "\n") && alert.pickButton == nil)
             }
             #expect(calls.withLock { $0 }.count == faults.calls)
             await model.close()

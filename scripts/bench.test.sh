@@ -10,7 +10,7 @@
 # before any build. A copy is cold with no release test bundle, with no built stamp, or when it
 # differs from the source (a file to copy or delete, a changed Package.swift or @main file). A fake
 # swift, a fake sysctl, and a stub check-changed.sh stand in for the build, the load, and the load wait.
-# Run by scripts/bench-pairs.test.sh, which make test-hooks runs.
+# Run by `make test-hooks`.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0

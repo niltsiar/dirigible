@@ -785,8 +785,5 @@ done
 pass_repo; pass_commit README.md 2026-10-01T10:05
 pass 'a README.md change and no run folder'
 
-# The script that counts the words has its own test; this test runs it, so make test-hooks covers it.
-ww_out="$(bash "$(dirname "$script")/workflow-words.test.sh" 2>&1)" || fail "workflow-words.test.sh: $ww_out"
-
 [[ $failures -eq 0 ]] && echo "check-governance tests: all passed"
 exit $((failures > 0))

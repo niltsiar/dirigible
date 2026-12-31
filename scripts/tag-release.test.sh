@@ -8,7 +8,7 @@
 # A version 0.<r>.<n> with r of 4 or more needs a features.md row of the commit that is done in
 # Release <r> run <n>; a pass prints the reminder to post the DMG, and after the last run of a release,
 # to run the docs coherence pass, post the release summary, and close the release.
-# scripts/bundle.test.sh runs it, so make test-hooks runs it.
+# Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/tag-release.sh"
 version_sh="$(dirname "$script")/version.sh"

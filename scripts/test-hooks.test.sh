@@ -993,5 +993,10 @@ run_with DIRIGIBLE_FULL_SUITE=1 DIRIGIBLE_HOOKS_DATE=2026-10-12 FAKE_DATE=2026-1
 [[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q 'test-hooks: reuse' "$tmp/out" \
     || fail "(C14) a person's run took the carried date: code $code, ran $(ran): $(out)"
 
+# The real Makefile names each tracked test script, so a target runs each one.
+tracked="$(git -C "$here/.." ls-files '*.test.sh')"
+unlisted="$(grep -vxFf <(grep -v '^#' "$here/../Makefile" | tr -s ' \t\\' '\n' | grep .) <<< "$tracked" | paste -sd ' ' -)"
+[[ -n $tracked && -z $unlisted ]] || fail "no Makefile line names: $unlisted"
+
 [[ $failures -eq 0 ]] || { echo "$failures failure(s)"; exit 1; }
 echo "test-hooks.test.sh: all passed"

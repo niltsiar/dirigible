@@ -193,7 +193,7 @@ extension Studio {
         return (result, yieldedExport == number)
     }
 
-    /// The job: `work` (`exportMix` or `exportParts`) on a utility GCD thread. A Swift task that a
+    /// The job: `work` of `runExportJob` on a utility GCD thread. A Swift task that a
     /// caller awaits takes the priority of that caller, so the chunk loop does not run in one (plan
     /// gate 1). On a GCD thread `Task.isCancelled` is false, so a cancel of the job sets a flag that
     /// the loop reads.

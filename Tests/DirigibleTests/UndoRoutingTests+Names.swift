@@ -95,17 +95,22 @@ extension UndoRoutingTests {
         case agent(String, EditBench.Run)
     }
 
-    static func entry(of edit: WindowEdit) -> Entry {
+    static func entry(of edit: WindowEdit) throws -> Entry {
         switch edit {
-        case .command(let command): entry(of: command)
+        case .command(let command): try entry(of: command)
         case .control(let control): entry(of: control)
         }
     }
 
     /// With no `default`, so a new command fails the build until it has a group.
-    static func entry(of command: TimelineCommand) -> Entry {
+    static func entry(of command: TimelineCommand) throws -> Entry {
         func run(_ selection: Selection = EditBench.range) -> EditBench.Run {
             { bench in bench.run(command, on: selection) }
+        }
+        /// The title that the menu tables give the command.
+        func titled(_ run: @escaping EditBench.Run) throws -> Entry {
+            let title = TimelineCommand.menuItems[command]?.title ?? TimelineCommand.keylessTitles[command]
+            return .named(try #require(title), run)
         }
         switch command {
         case .zoomIn, .zoomOut, .zoomToSession, .zoomToSelection, .zoomBack, .zoomForward, .pagePrevious, .pageNext,
@@ -122,34 +127,20 @@ extension UndoRoutingTests {
             .levelOverTime, .removeLevelOverTime, .duck, .splitStereo, .reduceNoise, .repairSound, .reduceBleed,
             .transcribe, .findSilences, .syncClip:
             return .studio
-        case .cut: return .named(.menuEditCut, run())
-        case .cutSelectedTracks: return .named(.menuEditCutSelectedTracks, run())
-        case .delete: return .named(.menuEditDelete, run())
-        case .deleteCloseGap: return .named(.menuEditDeleteCloseGap, run())
-        case .deleteCloseGapSelectedTracks: return .named(.menuEditDeleteCloseGapSelectedTracks, run())
-        case .duplicate: return .named(.menuEditDuplicate, run())
-        case .split: return .named(.menuEditSplit, run())
-        case .nudgeLeft: return .named(.menuEditNudgeLeft, run(set("Q")))
-        case .nudgeRight: return .named(.menuEditNudgeRight, run(set("Q")))
-        case .fade: return .named(.menuEditFade, run(set("R")))
-        case .heal: return .named(.menuEditHeal, run())
-        case .duckSelection: return .named(.menuEditDuckSelection, run())
-        case .closeGaps: return .named(.menuEditCloseGaps, run(set("P@72000", "Q")))
-        case .rollToPlayhead: return .named(.menuEditRollToPlayhead, run())
-        case .slipLeft: return .named(.menuEditSlipContentLeft, run(set("R")))
-        case .slipRight: return .named(.menuEditSlipContentRight, run(set("R")))
-        case .addGainPoint: return .named(.menuEditAddGainPoint, run())
-        case .addMarker: return .named(.menuMarkersAdd, run())
-        case .addChapter: return .named(.menuMarkersAddChapter, run())
-        case .moveMarker: return .named(.menuMarkersMove, run())
-        case .deleteMarker: return .named(.menuMarkersDelete, run())
-        case .restoreOriginal: return .named(.menuToolsRestoreOriginal, run(set("R")))
+        case .cut, .cutSelectedTracks, .delete, .deleteCloseGap, .deleteCloseGapSelectedTracks, .duplicate, .split,
+            .duckSelection, .rollToPlayhead, .addGainPoint, .addMarker, .addChapter, .moveMarker, .deleteMarker:
+            return try titled(run())
+        case .nudgeLeft, .nudgeRight: return try titled(run(set("Q")))
+        case .fade, .slipLeft, .slipRight, .restoreOriginal: return try titled(run(set("R")))
+        case .closeGaps: return try titled(run(set("P@72000", "Q")))
         case .renameTrack:
-            return .named(.menuTrackRename) { bench in
+            return try titled { bench in
                 bench.model.drafts["t1"] = "Ana"
                 bench.model.commitName("t1")
             }
-        case .removeTrack: return .named(.menuTrackRemove) { $0.model.confirmRemoveTracks(["t1"]) }
+        case .removeTrack: return try titled { $0.model.confirmRemoveTracks(["t1"]) }
+        // The menu tables have no entry for the next two.
+        case .heal: return .named(.menuEditHeal, run())
         case .importTranscript:
             return .named(.menuFileImportTranscript) { bench in
                 let url = bench.folder.appending(path: "episode.json")
@@ -206,7 +197,7 @@ extension UndoRoutingTests {
     @Test(.serialized, arguments: WindowEdit.all) func eachEditHasItsName(_ edit: WindowEdit) async throws {
         let system = UndoManager()
         let (run, undo, redo): (EditBench.Run, String?, String?)
-        switch Self.entry(of: edit) {
+        switch try Self.entry(of: edit) {
         case .noEntry(let body): (run, undo, redo) = (body, nil, nil)
         case .studio: return
         case .plain(let body): (run, undo, redo) = (body, system.undoMenuItemTitle, system.redoMenuItemTitle)

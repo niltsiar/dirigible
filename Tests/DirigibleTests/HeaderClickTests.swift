@@ -179,8 +179,11 @@ import Testing
         editor.insertText("Guest", replacementRange: editor.selectedRange())
         await until("the typed name is a draft") { model.drafts["t2"] == "Guest" }
 
-        window.sendEvent(key(.keyDown, "\u{1b}", code: 53, in: window))
-        #expect(window.firstResponder === view.lanes, "Esc gives the focus to the lanes")
+        // The field takes the key only after an update of its focus, and nothing shows that update.
+        await until("Esc gives the focus to the lanes") {
+            window.sendEvent(key(.keyDown, "\u{1b}", code: 53, in: window))
+            return window.firstResponder === view.lanes
+        }
         // The commit at the focus loss comes in a later update.
         await runLoopPass()
         drawNow(window)

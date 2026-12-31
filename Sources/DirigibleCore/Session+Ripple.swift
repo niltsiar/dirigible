@@ -99,7 +99,7 @@ extension Session {
     }
 
     /// `rippleInsert(_:at:on:naming:)`, where no passage of `keeping` changes (`settlePassages`).
-    private mutating func rippleInsert(
+    mutating func rippleInsert(
         _ length: Frames, at frame: Frames, on tracks: [TrackID], naming: [TrackID], keeping: Set<PassageID>
     ) throws(SessionError) {
         guard length.isInRange, frame.isInRange else { throw .frameOutOfRange }

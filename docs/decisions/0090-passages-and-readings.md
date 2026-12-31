@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, and a ripple changes the length of a passage), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -60,7 +60,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 | Cut, split, overwrite, trim, and roll that move the start of a clip | The position moves by the same frames |
 | Ripple trim of the start | The clip start stays. The position moves with the file offset when the passage has a part on another track. Else the ripple measures it (**A ripple**) |
 | Ripple delete, ripple insert, and ripple trim | Each clip of the passage gets its place in it as its position (**A ripple**) |
-| Slip, effect, Restore Original, drag, nudge, and Close Gaps | The position stays |
+| Slip, effect, Restore Original, drag, shuffle, nudge, and Close Gaps | The position stays |
 | Drift correction | The position moves at each cut, and stays when a piece moves by its lag |
 | Heal | It joins two clips with no link, or two clips of one passage when the right position is the left position plus the length of the left clip. The healed clip keeps the left link |
 | Copy, Cut to the clipboard, paste, duplicate, fill, a bin item, and an import from another session | The new clip has no link. An excerpt drops it, because a copy is no part of the passage and the other session does not have the passage |
@@ -111,6 +111,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - When a frame counts, the list gets the reading that plays as it is after the ripple, with the new length. Each linked clip gets its place as its position. A part that was moved before then keeps the place that it has.
 - Several ranges in one ripple delete change the passage one time.
 - These passages do not change: one on a follow track that the edit does not name (0073), because no clip of it is cut; one with parts on two tracks; one with no clip left, because it goes at the end of the edit.
+- A shuffle is a move that is made of two ripples. So `shuffleClose` and `shuffleDrop` give the passage of the moved clip to `keeping`: its readings, its length in the list, and its positions stay. Each other passage of the two tracks follows the ripples. Between the two ripples, a passage of one clip has no clip, and it stays in the session.
 - The track of a swap moves as one piece. So a swap gives the passages of that track to `keeping`, and they do not change. The passages of the other tracks follow the ripple.
 
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:

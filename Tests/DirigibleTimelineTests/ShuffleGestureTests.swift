@@ -1,6 +1,6 @@
-import DirigibleCore
 import Testing
 
+@testable import DirigibleCore
 @testable import DirigibleTimeline
 
 /// C44, C57, and C58: the drags in Shuffle mode. Fixture S: on t1, a at 0 ..< 48000, b at 96000 ..<
@@ -44,6 +44,36 @@ struct ShuffleGestureTests {
         ModeGesture.expectSame(result.session, expected)
         let ripple = result.commit.ripple
         #expect(ripple == true)
+    }
+
+    /// The clip b is a passage with a split at 120000, and its first part goes behind the last one (decision 0090).
+    /// The first drag event drops it in front of a. Control: the close changes the passage.
+    @Test func aDragOfAPartKeepsItsPassage() throws {
+        var session = try Self.fixtureS()
+        try session.removeClips(["b"])
+        var b = Clip(id: "b", file: "f", start: 0, offset: 96_000, length: 48_000)
+        let old = Clip(id: "old", file: "g", start: 0, offset: 0, length: 48_000)
+        session.passages = [
+            try Passage(
+                id: "p", layout: .mono, playing: 2,
+                readings: [
+                    Reading(number: 1, length: 48_000, clips: [old]), Reading(number: 2, length: 48_000, clips: [b]),
+                ], files: session.files)
+        ]
+        b.start = 96_000
+        b.link = PassageLink(passage: "p", position: 0)
+        try session.place(b, on: "t1")
+        try session.split("b", at: 120_000)
+        var expected = session
+        try expected.shuffle("b", to: "t1", start: 120_000)
+
+        var g = ModeGesture(session, .shuffle)
+        let result = try #require(g.committed(g.move(from: 108_000, to: [22_000, 130_000])))
+        ModeGesture.expectSame(result.session, expected)
+        let linked = result.session.tracks[0].clips.filter { $0.link != nil }
+        #expect(linked.map(\.start) == [96_000, 120_000])
+        #expect(linked.map(\.link?.position) == [24_000, 0])
+        #expect(result.session.passages == session.passages)
     }
 
     /// The end of b by -24000 (50 pt) in a ripple trim of t1 alone. Control: the all-tracks scope

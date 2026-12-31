@@ -34,10 +34,14 @@ extension Session {
     /// Insert of its length at `start` on `track`, then the clip at `start`. A Shuffle drag closes the gap
     /// once and calls this at each event. A throw changes nothing.
     package mutating func shuffleDrop(_ clip: Clip, to track: TrackID, start: Frames) throws(SessionError) {
+        guard start.isInRange else { throw .frameOutOfRange }
+        let lane = try trackIndex(track)
         var copy = self
+        // The insert can cut a clip at `start`, and its right part must not get the ID of `clip`.
+        var taken = takenClipIDs.union([clip.id])
         try copy.rippleInsert(
-            clip.length, at: start, on: [track], naming: [track],
-            keeping: Set([clip].compactMap { $0.link?.passage }))
+            clip.length, at: start, lanes: [lane], naming: [track],
+            keeping: Set([clip].compactMap { $0.link?.passage }), taken: &taken)
         var moved = clip
         moved.start = start
         try copy.place(moved, on: track)

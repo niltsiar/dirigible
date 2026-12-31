@@ -101,6 +101,7 @@ extension TranscriptPaneTests {
         #expect(!follow.isOn, "the toggle turns the follow off")
         await model.close()
     }
+
     /// Between two words, and after the last one, no word is current.
     @Test func aNewPaneWithNoCurrentWordKeepsTheScroll() async throws {
         let (model, studio, window, pane) = try await scrolling("gap")

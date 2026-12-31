@@ -330,12 +330,13 @@ extension SessionWindow {
     var canExportTranscript: Bool { exportStudio.map { !$0.session.transcriptNames.isEmpty } == true }
 
     /// File > Export Transcript: the save panel, then the file of `dirigible transcript export` for
-    /// the session of the Save click. The write runs off the main actor (`Studio.exportTranscript`). A
+    /// the session of the Save click. An open correction is saved first, and a refused one stops the
+    /// command. The write runs off the main actor (`Studio.exportTranscript`). A
     /// fault shows its alert, and a session with no word on the timeline shows it with no panel. A written
     /// file shows its banner, and also the banner of `transcriptLeftOut` with subtitles left out because
     /// they have no length, but not after a later clear of the banners.
     func exportTranscript() {
-        guard let studio = exportStudio, let window, let app else { return }
+        guard let studio = exportStudio, let window, let app, !holdsRefusedCorrection() else { return }
         let transcripts = studio.session.transcriptsOnTimeline
         guard !transcripts.isEmpty else {
             exportAlert = .transcriptExport(.cues(.noCue))

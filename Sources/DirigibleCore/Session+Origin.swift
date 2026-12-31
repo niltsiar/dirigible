@@ -18,10 +18,10 @@ extension Session {
         return levels
     }
 
-    /// Each file that a clip of a track or of a bin plays, and each file that such a file names, again
-    /// and again (`AudioFile.namedFiles`). Remove Unused Files keeps these files, so Restore Original, a
-    /// second drift fix, and a new render of a debleed level can read each of them (decisions 0057 D7,
-    /// 0077 D2, and 0087 D7).
+    /// Each file that a clip of a track, of a bin, or of a reading plays, and each file that such a file
+    /// names, again and again (`AudioFile.namedFiles`). Remove Unused Files keeps these files, so Restore
+    /// Original, a second drift fix, a new render of a debleed level, and a swap of a reading can read each
+    /// of them (decisions 0057 D7, 0077 D2, 0087 D7, and 0090).
     package var filesInUse: Set<FileID> {
         var used = clipFiles
         var next = Array(used)

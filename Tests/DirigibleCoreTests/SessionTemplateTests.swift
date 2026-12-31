@@ -137,6 +137,33 @@ struct SessionTemplateTests {
         #expect(try show().filesInUse.contains("source"), "the origin source has no clip and is in use")
     }
 
+    /// C22 of run record-over-range: the readings are of one episode (decision 0090). The file "unused" and
+    /// its capture go with the old reading, and the clip of the new reading loses only its link.
+    @Test func aNewEpisodeHasNoPassage() throws {
+        let show = try show()
+        var source = show
+        let old = Clip(id: "old", file: "unused", start: 0, offset: 0, length: 48_000)
+        var clip = try #require(source.clip("A")?.clip)
+        source.passages = [
+            try Passage(
+                id: "take-2-1", layout: .mono, playing: 2,
+                readings: [
+                    Reading(number: 1, length: 48_000, clips: [old]),
+                    Reading(number: 2, length: clip.length, clips: [clip]),
+                ], files: source.files)
+        ]
+        clip.link = PassageLink(passage: "take-2-1", position: 0)
+        source.tracks[0].clips.replace(at: 0, with: clip)
+
+        let new = try source.newEpisode().session
+
+        #expect(new.passages.isEmpty)
+        let keepsTheTracks = new.tracks == show.tracks
+        #expect(keepsTheTracks, "each clip as before the passage")
+        #expect(Set(new.files.keys) == ["used", "rendered", "source"], "the files")
+        #expect(Set(new.captures.keys) == ["cap1"], "the captures")
+    }
+
     /// T2: a session with a take that is not finalized gives no new episode.
     @Test func aNewEpisodeOfAPendingTakeThrows() throws {
         var source = try show()

@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ ha spostato una parte del take %2$lld fuori sincronia. Annulla la modifica per ripristinarla.";
 "banner.take.sync.broken.unnamed" = "Un agente IA ha spostato una parte del take %lld fuori sincronia. Annulla la modifica per ripristinarla.";
 "banner.take.sync.show" = "Mostra";
-"episode.take.sync.in" = "Il take %1$lld è sincronizzato a %2$@ s.";
 "episode.take.sync.broken" = "Il take %1$lld non è sincronizzato da %2$@.";
 "episode.take.sync.fault" = "Impossibile leggere il file di sincronia dei take %@.";
 "error.file.unreadable" = "Il file della sessione è danneggiato.";

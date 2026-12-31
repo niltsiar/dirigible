@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ movió parte de la toma %2$lld y la dejó sin sincronizar. Deshaz la edición para recuperarla.";
 "banner.take.sync.broken.unnamed" = "Un agente de IA movió parte de la toma %lld y la dejó sin sincronizar. Deshaz la edición para recuperarla.";
 "banner.take.sync.show" = "Mostrar";
-"episode.take.sync.in" = "La toma %1$lld está sincronizada a %2$@ s.";
 "episode.take.sync.broken" = "La toma %1$lld está sin sincronizar desde %2$@.";
 "episode.take.sync.fault" = "No se puede leer el archivo de sincronización de tomas %@.";
 "error.file.unreadable" = "El archivo de la sesión está dañado.";

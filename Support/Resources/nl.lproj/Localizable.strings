@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ heeft een deel van take %2$lld uit de synchronisatie verplaatst. Maak de wijziging ongedaan om dit te herstellen.";
 "banner.take.sync.broken.unnamed" = "Een AI-agent heeft een deel van take %lld uit de synchronisatie verplaatst. Maak de wijziging ongedaan om dit te herstellen.";
 "banner.take.sync.show" = "Toon";
-"episode.take.sync.in" = "Take %1$lld is synchroon bij %2$@ s.";
 "episode.take.sync.broken" = "Take %1$lld is niet synchroon vanaf %2$@.";
 "episode.take.sync.fault" = "Het take-synchronisatiebestand %@ kan niet worden gelezen.";
 "error.file.unreadable" = "Het sessiebestand is beschadigd.";

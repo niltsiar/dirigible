@@ -680,7 +680,6 @@ enum L10n: String, CaseIterable {
     case bannerTakeSyncBroken = "banner.take.sync.broken"
     case bannerTakeSyncBrokenUnnamed = "banner.take.sync.broken.unnamed"
     case bannerTakeSyncShow = "banner.take.sync.show"
-    case episodeTakeSyncIn = "episode.take.sync.in"
     case episodeTakeSyncBroken = "episode.take.sync.broken"
     case episodeTakeSyncFault = "episode.take.sync.fault"
     case errorFileUnreadable = "error.file.unreadable"

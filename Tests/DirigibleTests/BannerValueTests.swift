@@ -62,6 +62,17 @@ struct BannerValueTests {
         }
     }
 
+    /// C7 of run ui-polish-release-10: a take in sync has no line in the Episode tab.
+    @Test func onlyATakeWithAProblemHasALine() {
+        let fault = FinalizeError.readFailed(file: "Capture/take3.anchor", errno: EIO)
+
+        let lines = takeSyncLines(
+            [1: .inSync(offset: 240_000), 2: .broken(from: 2_976_000, shifts: 4)], faults: [fault], sampleRate: 48_000
+        ) { $0.rawValue }
+
+        #expect(lines == ["episode.take.sync.broken", "episode.take.sync.fault"])
+    }
+
     /// The worst case of each builder that joins keys: each row of the banner column and each alert that
     /// builds its text from a prefix and an inner message.
     @Test(.tags(.goodTest)) func eachBannerBuilderGivesTwoSentencesUnder100Characters() async throws {

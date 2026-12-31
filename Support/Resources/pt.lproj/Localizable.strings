@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ moveu parte da tomada %2$lld para fora de sincronia. Desfaça a edição para recolocá-la.";
 "banner.take.sync.broken.unnamed" = "Um agente de IA moveu parte da tomada %lld para fora de sincronia. Desfaça a edição para recolocá-la.";
 "banner.take.sync.show" = "Mostrar";
-"episode.take.sync.in" = "A tomada %1$lld está em sincronia a %2$@ s.";
 "episode.take.sync.broken" = "A tomada %1$lld está fora de sincronia a partir de %2$@.";
 "episode.take.sync.fault" = "Não é possível ler o arquivo de sincronia das tomadas %@.";
 "error.file.unreadable" = "O arquivo da sessão está danificado.";

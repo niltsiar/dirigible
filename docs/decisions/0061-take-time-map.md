@@ -1,4 +1,4 @@
-# 0061. Take time: a map from the take to the timeline, the sync state, and SRT transcripts
+# 0061. Take time: a map from the take to the timeline, the sync state, SRT transcripts, and the transcript export
 
 - Status: accepted
 - Date: 2026-10-22

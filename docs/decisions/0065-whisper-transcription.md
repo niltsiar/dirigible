@@ -99,10 +99,10 @@ Base: A, because each part has one owner: the files own the audio, Core owns the
 
 ```swift
 // App: Tools > Transcribe...
-let report = try await studio.transcribe(
-    track: track, language: .automatic, model: .base, agent: nil,
-    progress: { fraction in banner.fraction = fraction })
-// report.id, report.kept, report.skipped, report.language
+let outcome = try await studio.transcribe(
+    tracks: tracks, replace: [], language: .automatic, model: .catalog(.base),
+    progress: { progress in banner.progress = progress })
+// outcome.done, outcome.skipped, outcome.failed, outcome.end
 
 // CLI: dirigible transcribe Demo.dirigible --track 2 --language es --model base
 ```

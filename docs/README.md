@@ -90,7 +90,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0057](decisions/0057-render-origin.md) | A rendered file keeps its origin: the input file, the treatment, and the added gain | accepted | product |
 | [0059](decisions/0059-diagnostics.md) | Diagnostics: a journal for each launch and a hang watchdog | accepted | product |
 | [0060](decisions/0060-gain-envelope-roles-ducking.md) | Gain envelope, track roles, and ducking | accepted | product |
-| [0061](decisions/0061-take-time-map.md) | Take time: a map from the take to the timeline, the sync state, and SRT transcripts | accepted | product |
+| [0061](decisions/0061-take-time-map.md) | Take time: a map from the take to the timeline, the sync state, SRT transcripts, and the transcript export | accepted | product |
 | [0062](decisions/0062-read-by-time.md) | Read the audio by time: one window scan, silences, the nearest pause, and the range meter | accepted | product |
 | [0063](decisions/0063-agent-batch.md) | Agent batch: many edit calls as one undo step | accepted | product |
 | [0064](decisions/0064-repair-effects.md) | Repair effects: own DSP stages in the clip render, and their origin elements | accepted | product |
@@ -116,7 +116,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0086](decisions/0086-live-deess.md) | Live de-ess: a finite-memory detector in the track stage, after the EQ, and in the record monitor | accepted | product |
 | [0087](decisions/0087-bleed-removal.md) | Bleed reduction: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | accepted | product |
 | [0088](decisions/0088-track-gate.md) | Track noise gate: a downward expander in the compressor detector, one gain with the compressor, in the track stage and the record monitor | accepted | product |
-| [0089](decisions/0089-quint-models.md) | Quint models: search the orders of events of a risky change before its code | accepted | workflow |
+| [0089](decisions/0089-quint-models.md) | Quint: one model of a risky order of events, before its code | accepted | workflow |
 
 ## Research
 

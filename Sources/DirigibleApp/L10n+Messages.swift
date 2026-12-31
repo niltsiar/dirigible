@@ -342,6 +342,7 @@ extension L10n {
             .noJoin, .followOverlap, .pendingTake, .invalidPreset, .unknownPreset, .unknownBin, .unknownBinItem,
             .deessCornerTooHigh,
             .binIndexOutOfRange, .clipPastItemEnd, .unknownPassage, .invalidPassage, .linkedClip,
+            .readingRefused,
             // The window keeps the prefilled name when a rename field is empty.
             .emptyName:
             return errorSessionOther.text

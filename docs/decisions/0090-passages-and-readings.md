@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, and a heal needs links that join), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -80,6 +80,28 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - The present length is the length of the full range, with the covered frames. It can differ from the `length` in the list after a drag, a nudge, Close Gaps, a drift correction, or an edge that moved to the outside. So no code can use the one for the other.
 
 `Session.swapRange(of:)` gives the range for a swap of readings. It refuses a passage with no clip, one with parts on two tracks, and one with a foreign clip in the visible range. A neighbor over an end is no reason to refuse. `passageRange` measures the parts on each track also when a swap is refused.
+
+**The swap.** `Session.useReading(_:of:)` plays another reading of a passage in place of the one that plays. A second swap gives the first audio back, also after edits between the two.
+
+1. The list gets the reading that plays, as it is on the timeline now, with the present length as its `length`. Its clips lose the link and a crossfade at an edge of the reading.
+2. The clips of the passage leave the track, and the clips of the other reading come in from the start of the full range. Each one gets a link, with its start in the reading as its position.
+3. When the lengths differ, the later audio of all tracks moves by the length of the other reading minus the present length. The change is at the end of the visible range (0037), so the markers and the chapters follow the ripple rules.
+4. Each edge with a join gets the automatic crossfade (0036).
+
+- **Covered frames.** They stay covered: the other reading loses the same frames at each end. The covered part of the reading that plays is in no clip of the timeline, so the list keeps it from before. When the neighbor goes, a swap and a swap back bring the part back as a clip of its own.
+- **Level of a covered part.** It gets the gain, the envelope, and the ride of the linked clip beside it when both play one file. When an effect gave that clip another file, the part keeps its file and gets the gain without the added gain of the effect (0057). When the two files come from different recordings, it keeps its level. A drift-corrected file counts as another recording.
+- **Clip IDs.** A stored clip whose ID a clip of a track has gets a new one, "<id>@<frame>".
+- **The edges.** The list has no crossfade at an edge, so a swap back does not bring back a crossfade with another length, or a hard cut. An edge with a fade keeps the fade.
+- A swap to the reading that plays changes nothing.
+
+`SessionError.readingRefused` gives the reason of a refusal, and a refused swap changes nothing. A swap is refused when:
+
+- The passage does not have the reading.
+- `swapRange(of:)` refuses the passage, for parts on two tracks or for a foreign clip inside.
+- The other reading has no audio in the frames that are not covered.
+- Audio moves, and a clip of another track is in the visible range, because the ripple would cut the other voice. A follow track is no reason to refuse (0073).
+
+`Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. When only the reading that plays is left, the passage goes, and its clips stay with no link.
 
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
 

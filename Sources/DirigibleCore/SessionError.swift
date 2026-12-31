@@ -20,6 +20,20 @@ public enum SessionError: Error, Hashable, Sendable {
         case playing(Int)
     }
 
+    /// Why a swap or a removal of a reading is refused (decision 0090).
+    public enum ReadingFault: Hashable, Sendable {
+        case noReading(Int)
+        /// This reading plays, so it cannot go.
+        case plays(Int)
+        case twoTracks
+        /// This clip is not of the passage, and it is between two clips of it.
+        case foreignClip(ClipID)
+        /// The neighbors of the passage cover all audio of this reading.
+        case covered(Int)
+        /// The reading has another length, and this track has a clip in the range.
+        case otherVoice(TrackID)
+    }
+
     case duplicateID(String)
     case unknownCapture(CaptureID)
     case unknownFile(FileID)
@@ -178,6 +192,8 @@ public enum SessionError: Error, Hashable, Sendable {
     case invalidPassage(PassageID, PassageFault)
     /// A clip of a reading or of a bin item links to a passage: only a clip of a track can (decision 0090).
     case linkedClip(ClipID)
+    /// It changes nothing.
+    case readingRefused(PassageID, ReadingFault)
     /// A de-ess edit sets the frequency `hertz` over `limit`, the highest corner that the session
     /// rate takes (decisions 0064 D9 and 0086). It changes nothing.
     case deessCornerTooHigh(hertz: Int, limit: Int)

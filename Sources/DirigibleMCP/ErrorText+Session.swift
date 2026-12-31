@@ -134,6 +134,18 @@ extension SessionError {
             "passage \"\(id)\" plays reading \(number), which it does not have."
         case .linkedClip(let id):
             "clip \"\(id)\" is in a bin or in a reading, so it cannot be a part of a passage."
+        case .readingRefused(let id, .noReading(let number)): "passage \"\(id)\" has no reading \(number)."
+        case .readingRefused(let id, .plays(let number)):
+            "reading \(number) of passage \"\(id)\" plays now, so it cannot be removed. Use another reading first."
+        case .readingRefused(let id, .twoTracks):
+            "passage \"\(id)\" has clips on two tracks. Move them to one track first."
+        case .readingRefused(let id, .foreignClip(let clip)):
+            "clip \"\(clip)\" is between two clips of passage \"\(id)\". Move it or remove it first."
+        case .readingRefused(let id, .covered(let number)):
+            "other clips cover all audio of reading \(number) of passage \"\(id)\"."
+        case .readingRefused(let id, .otherVoice(let track)):
+            "track \"\(track)\" has a clip in the range of passage \"\(id)\", and the reading has another length, so "
+                + "its later audio cannot move."
         case .deessCornerTooHigh(let hertz, let limit):
             limit >= DeEss.hertzRange.lowerBound
                 ? "a de-ess at \(hertz) Hz is refused: the session rate takes a filter corner of \(limit) Hz at most."

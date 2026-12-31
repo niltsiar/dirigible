@@ -67,7 +67,58 @@ extension TranscriptPaneTests {
         #expect(late?.detail == L10n.bannerTranscriptSpeakers.text)
 
         let one = try await banner([("Ana", 1, "Hello"), ("Ana", 6, "Yes")])
-        #expect(one == nil, "one speaker gives no banner")
+        #expect(one?.text == L10n.transcriptImported.text, "one speaker: only the end of the import")
+        await model.close()
+    }
+
+    enum ImportedFile: CaseIterable {
+        case clean, twoSpeakers, wordLeftOut
+
+        /// The segments of a Podcasting 2.0 file. The clip ends at 20 s.
+        var segments: [(speaker: String, start: Int)] {
+            switch self {
+            case .clean: [("Ana", 1), ("Ana", 6)]
+            case .twoSpeakers: [("Ana", 1), ("Luis", 6)]
+            case .wordLeftOut: [("Ana", 1), ("Ana", 25)]
+            }
+        }
+
+        var line: L10n {
+            switch self {
+            case .clean: .transcriptImported
+            case .twoSpeakers: .bannerTranscriptSpeakers
+            case .wordLeftOut: .bannerTranscriptSkippedOne
+            }
+        }
+    }
+
+    /// The banner of an import is a warning only for a word that was left out. A clean import with the tab in
+    /// view has no banner, and VoiceOver reads its line.
+    @Test(arguments: ImportedFile.allCases, [false, true])
+    func anImportSaysThatItIsDone(_ file: ImportedFile, inView: Bool) async throws {
+        let (model, _, _, _) = try await open(try await package(spoken: false))
+        if inView { model.showTranscript() }
+        var heard: [String] = []
+        model.chrome?.announce = { text, _ in heard.append(text) }
+        let rows = file.segments.map {
+            #"{"speaker":"\#($0.speaker)","startTime":\#($0.start),"endTime":\#($0.start + 1),"body":"Yes"}"#
+        }
+        let url = folder.url.appending(path: "episode.json")
+        try Data(#"{"version":"1.0.0","segments":[\#(rows.joined(separator: ","))]}"#.utf8).write(to: url)
+
+        model.importTranscript(from: url, track: "t1")
+        await finishImport(model)
+        await until("the window shows the banners") {
+            model.shown.banners == ChromeState(model: model).shown.banners
+        }
+
+        #expect(model.alert == nil, "the file imports")
+        let banners = model.shown.banners.filter { $0.key.hasPrefix("transcriptImported") }
+        let shows = file != .clean || !inView
+        #expect(banners.map(\.text) == (shows ? [file.line.text] : []))
+        let kind: WindowBanner.Kind = file == .wordLeftOut ? .warning : .info
+        #expect(banners.map(\.kind) == (shows ? [kind] : []))
+        #expect(heard == [file.line.text])
         await model.close()
     }
 }

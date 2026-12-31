@@ -22,8 +22,9 @@ struct TranscribeRequest: Hashable {
     var model: WhisperModelChoice
     /// The transcripts of the jobs before a stop or a fault, so their words do not stop a track that is left.
     var written = JobTranscripts()
-    /// The names of the tracks that finished with no words in those jobs, for the banner at the end.
-    var noWords: [String] = []
+    /// The tracks that finished in those jobs, with words and with none. The banner at the end counts them.
+    var withWords: [Item] = []
+    var noWords: [Item] = []
 }
 
 /// The values of the Tools > Transcribe... sheet (decision 0065, UI council C-2 to C-6).

@@ -104,7 +104,8 @@ import Testing
             hold.open()
             await until("the job ends") { model.transcribe.job == nil }
             #expect(spoken(studio) == ["uno", "dos", "tres"])
-            #expect(model.alert == nil && model.transcribe.notice == nil && studio.canUndo)
+            #expect(model.alert == nil && studio.canUndo)
+            #expect(banners(model).map(\.text) == [L10n.transcribeDone.text])
 
             model.run(.transcribe)
             let again = try #require(model.transcribe.draft)
@@ -162,7 +163,8 @@ import Testing
             model.transcribeAgain()
             #expect(model.transcribe.job?.request == request, "the same job again")
             await until("the second job ends") { model.transcribe.job == nil }
-            #expect(spoken(studio) == ["uno", "dos", "tres"] && model.transcribe.notice == nil)
+            #expect(spoken(studio) == ["uno", "dos", "tres"])
+            #expect(banners(model).map(\.text) == [L10n.transcribeDone.text])
             await model.close()
         }
 

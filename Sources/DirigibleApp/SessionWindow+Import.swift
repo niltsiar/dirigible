@@ -210,10 +210,14 @@ extension SessionWindow {
         let lines = L10n.transcriptImportResult(
             skipped: report.skipped, untimed: report.untimed, repeated: report.repeated, dropped: report.dropped,
             speakers: file.speakers)
-        guard let lines else { return }
+        // With nothing to report and the words in view, only VoiceOver needs the end.
+        if lines == nil, showsTranscript {
+            chrome?.announce(L10n.transcriptImported.text, .medium)
+            return
+        }
         transcriptFollow.importPresses += 1
         transcriptFollow.importReport = TranscriptImportShown(
-            text: lines.text, detail: lines.detail, revision: studio.sessionRevision,
-            press: transcriptFollow.importPresses)
+            text: lines?.text ?? L10n.transcriptImported.text, detail: lines?.detail, leftOut: lines?.leftOut == true,
+            revision: studio.sessionRevision, press: transcriptFollow.importPresses)
     }
 }

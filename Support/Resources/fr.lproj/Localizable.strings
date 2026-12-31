@@ -871,6 +871,7 @@
 "banner.transcript.repeated.one" = "1 mot est sur de l\U2019audio répété.";
 "banner.transcript.dropped" = "%@ n\U2019a pas été chargé. Vérifiez le fichier et importez-le de nouveau.";
 "banner.transcript.speakers" = "Les noms de %lld intervenants ne sont pas conservés.";
+"transcript.imported" = "Transcription importée.";
 "menu.file.export.transcript" = "Exporter la transcription…";
 
 /* Start window */
@@ -970,6 +971,8 @@
 "transcribe.again" = "Transcrire à nouveau";
 "transcribe.nowords" = "Aucun mot trouvé. La piste n’a pas changé.";
 "transcribe.nowords.tracks" = "Aucun mot trouvé sur %@.";
+"transcribe.done" = "Transcription terminée.";
+"transcribe.done.some" = "%1$lld sur %2$lld pistes transcrites.";
 "transcribe.canceled" = "Transcription annulée. La piste n’a pas changé.";
 "transcribe.canceled.tracks" = "Transcription annulée. Les pistes terminées conservent leurs mots.";
 "error.transcribe.load" = "Le modèle vocal ne s\U2019est pas chargé. Supprimez son fichier dans ~/Library/Application Support/Dirigible/Models.";

@@ -21,6 +21,9 @@ import Observation
 }
 
 extension SessionWindow {
+    /// True while the inspector shows the Transcript tab.
+    var showsTranscript: Bool { showsInspector && inspectorTab == .transcript }
+
     /// View > Show Transcript (P1, Shift-Command-T): shows the inspector at the Transcript tab and
     /// gives the focus to the pane. A refused Episode draft keeps the Episode tab.
     func showTranscript() {
@@ -62,7 +65,7 @@ extension SessionWindow {
 
     /// The View item: Hide Transcript hides the inspector while the Transcript tab shows.
     func toggleTranscript() {
-        if showsInspector, inspectorTab == .transcript { toggleInspector() } else { showTranscript() }
+        if showsTranscript { toggleInspector() } else { showTranscript() }
     }
 }
 

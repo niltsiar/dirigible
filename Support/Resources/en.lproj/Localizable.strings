@@ -871,6 +871,7 @@
 "banner.transcript.repeated.one" = "1 word is over repeated audio.";
 "banner.transcript.dropped" = "%@ didn't load. Check the file and import it again.";
 "banner.transcript.speakers" = "The names of %lld speakers aren't kept.";
+"transcript.imported" = "Transcript imported.";
 "menu.file.export.transcript" = "Export Transcript…";
 
 /* Start window */
@@ -970,6 +971,8 @@
 "transcribe.again" = "Transcribe Again";
 "transcribe.nowords" = "No words found. The track is unchanged.";
 "transcribe.nowords.tracks" = "No words found on %@.";
+"transcribe.done" = "Transcription finished.";
+"transcribe.done.some" = "%1$lld of %2$lld tracks transcribed.";
 "transcribe.canceled" = "Transcription canceled. The track is unchanged.";
 "transcribe.canceled.tracks" = "Transcription canceled. Finished tracks keep their words.";
 "error.transcribe.load" = "The speech model didn't load. Delete its file in ~/Library/Application Support/Dirigible/Models.";

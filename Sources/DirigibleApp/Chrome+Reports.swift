@@ -15,7 +15,8 @@ extension ChromeState {
             banners.append(.transcriptLeftOut(count: shown.count, file: shown.file))
         }
         if let shown = model.transcriptFollow.importReport, shown.revision == studio.sessionRevision {
-            banners.append(.transcriptImported(shown.text, detail: shown.detail, press: shown.press))
+            banners.append(
+                .transcriptImported(shown.text, detail: shown.detail, leftOut: shown.leftOut, press: shown.press))
         }
         if let shown = model.levelReport, shown.revision == studio.sessionRevision {
             banners.append(.levelReport(shown.report, press: shown.press))

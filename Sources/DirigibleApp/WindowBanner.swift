@@ -30,6 +30,7 @@ struct DenoiseReportShown: Equatable {
 struct TranscriptImportShown: Equatable {
     let text: String
     let detail: String?
+    let leftOut: Bool
     let revision: Int
     let press: Int
 }
@@ -106,9 +107,9 @@ enum WindowBanner: Equatable {
     /// The refusal text of a Match Voice run that stored nothing. The press number makes a new key for
     /// each run.
     case voiceMatchRefused(String, press: Int)
-    /// What the last Import Transcript skipped, dropped, or did not keep, in one or two lines. The press number
-    /// makes a new key.
-    case transcriptImported(String, detail: String?, press: Int)
+    /// What the last Import Transcript skipped, dropped, or did not keep, in one or two lines, else that it is
+    /// done. A warning when a word was left out. The press number makes a new key.
+    case transcriptImported(String, detail: String?, leftOut: Bool, press: Int)
     /// The files that Remove Unused Files did not move: they stay in `Clips/`.
     case unusedFilesFailed([String])
     /// The session is archived as FLAC, with the Unarchive button (decision 0072).
@@ -143,7 +144,7 @@ enum WindowBanner: Equatable {
     /// A take started during a transcription job (decision 0065, UI council C-7). Its button runs
     /// the tracks that are not done. The press number makes a new key for each stop.
     case transcriptionStopped(TranscribeRequest, press: Int)
-    /// The tracks that got no words from a transcription job that ended.
+    /// How a transcription job ended for its tracks.
     case transcriptionResult(TranscribeResult, press: Int)
     /// The muted call tracks and the left out markers of File > Import Session (decision 0075, C16). The
     /// window announces the whole result line itself.
@@ -202,7 +203,7 @@ enum WindowBanner: Equatable {
         case .debleedResult(_, _, let press): "debleedReport.\(press)"
         case .leveledOverTime(_, let press): "rideReport.\(press)"
         case .voiceMatchRefused(_, let press): "voiceMatchRefused.\(press)"
-        case .transcriptImported(_, _, let press): "transcriptImported.\(press)"
+        case .transcriptImported(_, _, _, let press): "transcriptImported.\(press)"
         case .unusedFilesFailed: "unusedFilesFailed"
         case .archived: "archived"
         case .archiveSaved: "archiveSaved"
@@ -224,7 +225,7 @@ enum WindowBanner: Equatable {
         switch self {
         case .playbackStopped, .lowRecordTime, .savesNothing, .useHeadphones, .monitorHeadphones, .chaptersDropped,
             .chapterImagesOmitted, .titleMissing, .transcriptLeftOut, .duckNoSpeech, .duckUnread, .takeSyncBroken,
-            .transcriptImported, .transcriptionStopped, .exportSetStopped, .exportSetDropped, .voiceMatchRefused,
+            .transcriptionStopped, .exportSetStopped, .exportSetDropped, .voiceMatchRefused,
             .syncNoMatch, .syncCut, .stemsClipped, .stemsMixClipped, .stemsStopped, .sessionImported, .leveledOverTime:
             .warning
         case .missingMedia, .unusedFilesFailed, .archiveDamaged: .error
@@ -235,6 +236,7 @@ enum WindowBanner: Equatable {
         case .debleedResult(_, let warns, _): warns ? .warning : .info
         case .exportReport(let report, _, _): report?.exceedsLevelLimit == true ? .warning : .info
         case .exportSetDone(_, let old): old.isEmpty ? .info : .warning
+        case .transcriptImported(_, _, let leftOut, _): leftOut ? .warning : .info
         }
     }
 
@@ -263,7 +265,7 @@ enum WindowBanner: Equatable {
         case .titleMissing(let file): L10n.bannerExportTitleMissing.format(file)
         case .transcriptLeftOut(let count, let file): L10n.bannerTranscriptLeftOut.format(file, count)
         case .levelReport(let report, _): L10n.message(for: report)
-        case .transcriptImported(let text, _, _): text
+        case .transcriptImported(let text, _, _, _): text
         case .noiseUnchanged: L10n.denoiseUnchanged.text
         case .soundRepaired(let result, _): L10n.repairResult(result)
         case .debleedResult(let text, _, _): text
@@ -289,13 +291,14 @@ enum WindowBanner: Equatable {
         }
     }
 
-    /// The second line of the row: the file names of a missing media banner, the skipped tracks of a
-    /// transcription job that also has tracks with no words, or the lost speaker names of a transcript import.
+    /// The lines under the text: the file names of a missing media banner, the other lines of the result of a
+    /// transcription job, or the lost speaker names of a transcript import.
     var detail: String? {
         switch self {
         case .missingMedia(let paths): paths.joined(separator: ", ")
-        case .transcriptionResult(let result, _): result.lines().dropFirst().first
-        case .transcriptImported(_, let detail, _): detail
+        case .transcriptionResult(let result, _):
+            result.lines().count > 1 ? result.lines().dropFirst().joined(separator: "\n") : nil
+        case .transcriptImported(_, let detail, _, _): detail
         default: nil
         }
     }

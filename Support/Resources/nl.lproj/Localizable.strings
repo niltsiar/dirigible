@@ -871,6 +871,7 @@
 "banner.transcript.repeated.one" = "1 woord ligt over herhaalde audio.";
 "banner.transcript.dropped" = "%@ is niet geladen. Controleer het bestand en importeer het opnieuw.";
 "banner.transcript.speakers" = "De namen van %lld sprekers worden niet bewaard.";
+"transcript.imported" = "Transcript geïmporteerd.";
 "menu.file.export.transcript" = "Exporteer transcript…";
 
 /* Start window */
@@ -970,6 +971,8 @@
 "transcribe.again" = "Transcribeer opnieuw";
 "transcribe.nowords" = "Geen woorden gevonden. Het spoor is niet gewijzigd.";
 "transcribe.nowords.tracks" = "Geen woorden gevonden in %@.";
+"transcribe.done" = "Transcriptie voltooid.";
+"transcribe.done.some" = "%1$lld van %2$lld sporen getranscribeerd.";
 "transcribe.canceled" = "Transcriptie geannuleerd. Het spoor is niet gewijzigd.";
 "transcribe.canceled.tracks" = "Transcriptie geannuleerd. Voltooide sporen behouden hun woorden.";
 "error.transcribe.load" = "Het spraakmodel is niet geladen. Verwijder het bestand in ~/Library/Application Support/Dirigible/Models.";

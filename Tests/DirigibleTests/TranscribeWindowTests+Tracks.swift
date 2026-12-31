@@ -78,7 +78,7 @@ import os
             await jobEnds(model)
             #expect(calls.withLock { $0 }.count == 4)
             #expect(spoken(studio, "t2") == ["uno", "dos", "tres"] && spoken(studio, "t3") == ["uno", "dos", "tres"])
-            #expect(model.alert == nil && model.transcribe.notice == nil)
+            #expect(model.alert == nil && banners(model).contains { $0.text == L10n.transcribeDone.text })
             await model.close()
         }
 
@@ -195,9 +195,11 @@ import os
             }
             let table = try stringsTable("en")
             let lines = result.lines(locale: Locale(identifier: "en")) { table[$0.rawValue] ?? $0.rawValue }
-            #expect(lines == ["No words found on T2.", "Skipped (already has words): T3"])
+            let expected = ["1 of 3 tracks transcribed.", "No words found on T2.", "Skipped (already has words): T3"]
+            #expect(lines == expected)
             let rows = banners(model)
-            #expect(rows.count == 1 && rows.first?.detail == L10n.sheetTranscribeNoteSkipped.text)
+            let detail = L10n.transcribeNoWordsTracks.text + "\n" + L10n.sheetTranscribeNoteSkipped.text
+            #expect(rows.count == 1 && rows.first?.detail == detail)
             await model.close()
         }
 
@@ -239,7 +241,8 @@ import os
             await press(window, request, picks: picks)
 
             #expect(calls.withLock { $0 }.count == 3 && spoken(window.studio) == Self.words.map(\.text))
-            #expect(window.model.alert == nil && window.model.transcribe.notice == nil)
+            #expect(window.model.alert == nil)
+            #expect(banners(window.model).map(\.text) == [L10n.transcribeDone.text])
             await window.model.close()
         }
 

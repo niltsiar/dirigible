@@ -108,11 +108,12 @@ extension L10n {
     /// The one or two lines of the banner of Import Transcript: the first problem only, so the line keeps one fact
     /// and its step, then the names of two or more speakers, which the import does not keep. The dropped
     /// transcripts come first, then the first count that is not zero ("3 words have no clip."). Nil
-    /// when there is nothing to say. `text` gives the value of a key, so a test can read a table.
+    /// when there is nothing to say. `leftOut` is true when a word or a transcript was left out. `text` gives the
+    /// value of a key, so a test can read a table.
     static func transcriptImportResult(
         skipped: Int, untimed: Int, repeated: Int, dropped: [String], speakers: Int,
         text: (L10n) -> String = { $0.text }
-    ) -> (text: String, detail: String?)? {
+    ) -> (text: String, detail: String?, leftOut: Bool)? {
         let counts: [(Int, L10n, L10n)] = [
             (skipped, .bannerTranscriptSkippedOne, .bannerTranscriptSkipped),
             (untimed, .bannerTranscriptUntimedOne, .bannerTranscriptUntimed),
@@ -123,6 +124,6 @@ extension L10n {
             ? counts.first { $0.0 > 0 }.map { counted($0.0, one: $0.1, many: $0.2, text: text) }
             : String(format: text(.bannerTranscriptDropped), dropped.joined(separator: ", "))
         let names = speakers > 1 ? fill(text, .bannerTranscriptSpeakers, speakers) : nil
-        return problem.map { ($0, names) } ?? names.map { ($0, nil) }
+        return problem.map { ($0, names, true) } ?? names.map { ($0, nil, false) }
     }
 }

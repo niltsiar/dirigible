@@ -163,7 +163,8 @@ final class TimelineRuler: NSRulerView {
             let isCurrent = marker.id == current
             defer { if highlights(marker.id) { drawHighlight(of: marker, at: at, left: left) } }
             color.setFill()
-            NSRect(x: at, y: 0, width: isCurrent ? 2 : 1, height: Self.thickness).fill()
+            // The line starts at the flag box, so it crosses no time label.
+            NSRect(x: at, y: 12, width: isCurrent ? 2 : 1, height: Self.thickness - 12).fill()
             let box = RulerGeometry.flagReach.upperBound
             NSRect(x: at, y: 12, width: box, height: box).fill()
             guard top[marker.position] == marker.id else { continue }

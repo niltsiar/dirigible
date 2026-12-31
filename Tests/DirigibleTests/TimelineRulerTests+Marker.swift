@@ -54,4 +54,27 @@ extension TimelineRulerTests {
         window.close()
         await model.close()
     }
+
+    /// C5 of run ui-polish-release-10: the line of a flag starts at its box, so it crosses no time. The flags
+    /// stand clear of the time labels, which are 1 s (93.75 pt) apart.
+    @Test func aMarkerLineStartsAtItsFlag() async throws {
+        let (model, _, window, view) = try await lanes()
+        let current = Marker(id: "m1", name: "Current", position: 122_880, kind: .marker)
+        let other = Marker(id: "m2", name: "Other", position: 168_960, kind: .marker)
+        view.ruler.inputs?.markers = [current.id: current, other.id: other]
+        view.ruler.current = current.id
+
+        for documentX in [240.0, 330] {
+            let x = view.ruler.convert(NSPoint(x: documentX, y: 0), from: view.lanes).x
+            func orange(from y: Double) throws -> Int {
+                try pixelCount(view.ruler, in: NSRect(x: x, y: y, width: 1, height: 12)) {
+                    $0.redComponent > 0.8 && (0.3..<0.75).contains($0.greenComponent) && $0.blueComponent < 0.4
+                }
+            }
+            let (above, below) = (try orange(from: 0), try orange(from: 12))
+            #expect(above == 0 && below > 0, "the line at \(documentX) pt: \(above) above its box, \(below) below")
+        }
+        window.close()
+        await model.close()
+    }
 }

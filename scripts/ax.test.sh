@@ -6,6 +6,8 @@
 set -uo pipefail
 ax="$(cd "$(dirname "$0")" && pwd -P)/ax.swift"
 failures=0
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
 
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
@@ -14,13 +16,18 @@ expect_usage() {
     local name="$1"
     shift
     local err
-    err="$(swift "$ax" "$@" 2>&1 >/dev/null)"
+    err="$("${run[@]}" "$@" 2>&1 >/dev/null)"
     local code=$?
     [[ $code -eq 2 ]] || fail "$name: exit $code, not 2"
     [[ "$err" == *"usage: ax.swift"* ]] || fail "$name: no usage text: $err"
 }
 
+# Users run `swift ax.swift`, so the first case does too. That form compiles on each call, so the
+# other cases run one binary.
+run=(swift "$ax")
 expect_usage "no command"
+swiftc "$ax" -o "$tmp/ax" || exit 1
+run=("$tmp/ax")
 expect_usage "unknown command" walk
 expect_usage "dump with a word" dump deep
 expect_usage "find with no text" find
@@ -31,7 +38,7 @@ expect_usage "step with no action" step AXSplitter
 expect_usage "step with an unknown action" step AXSplitter wiggle
 
 # An empty DIRIGIBLE_BUNDLE_ID is a usage error, before the Accessibility check (exit 3).
-err="$(DIRIGIBLE_BUNDLE_ID= swift "$ax" dump 2>&1 >/dev/null)"
+err="$(DIRIGIBLE_BUNDLE_ID= "${run[@]}" dump 2>&1 >/dev/null)"
 code=$?
 [[ $code -eq 2 && "$err" == *"DIRIGIBLE_BUNDLE_ID"* ]] || fail "empty bundle ID: exit $code: $err"
 
@@ -41,9 +48,7 @@ code=$?
 # 2026-09-30-start-window, Phase 7). A path with an empty title is refused, because a separator has
 # an empty title. The fixture has the lines of a real dump: an AXMenu has no title, and a separator
 # is an AXMenuItem with "Title=". The item File > File has the title of its menu.
-tree="$(mktemp -d)"
-trap 'rm -rf "$tree"' EXIT
-cat >"$tree/dump.txt" <<'DUMP'
+cat >"$tmp/dump.txt" <<'DUMP'
 Role=AXApplication RoleDescription=application Title=Dirigible
  Role=AXWindow RoleDescription=standard window Title=Welcome to Dirigible
   Role=AXButton RoleDescription=button Title=Clear Menu Help=Removes the rows
@@ -80,9 +85,9 @@ expect_press() {
     shift 4
     local out err extra=()
     [[ -n "${ROLE:-}" ]] && extra=(--role "$ROLE")
-    out="$(swift "$ax" press "$path" --tree "$tree/${DUMP:-dump.txt}" ${extra[@]+"${extra[@]}"} 2>"$tree/err")"
+    out="$("${run[@]}" press "$path" --tree "$tmp/${DUMP:-dump.txt}" ${extra[@]+"${extra[@]}"} 2>"$tmp/err")"
     local code=$?
-    err="$(cat "$tree/err")"
+    err="$(cat "$tmp/err")"
     [[ $code -eq $want_code ]] || fail "$name: exit $code, not $want_code: $err"
     [[ "$out" == "$want_out" ]] || fail "$name: stdout: $out"
     local text
@@ -119,13 +124,13 @@ expect_press "a wrong title in the middle" "File > Recent > Clear Menu" 1 "" "No
 expect_press "a part of a title" "clear" 1 "" "Paths that hold the title:" \
     "Dirigible > Welcome to Dirigible > Clear Menu" "Dirigible > File > Open Recent > Clear Menu"
 expect_press "a title that no element holds" "Zork" 1 "" "No element matches"
-[[ "$(cat "$tree/err")" != *"Paths that hold"* ]] || fail "a title that no element holds: a path list: $(cat "$tree/err")"
+[[ "$(cat "$tmp/err")" != *"Paths that hold"* ]] || fail "a title that no element holds: a path list: $(cat "$tmp/err")"
 
 # A menu title that ends in the ellipsis character (U+2026) matches a press path part of three
 # periods, as a person types it. The character comes from an escape: the typography hook refuses it
 # in a command. A part that ends in two periods, or a title with no ellipsis, does not match.
 ell=$'\xe2\x80\xa6'
-cat >"$tree/ell.txt" <<'DUMP'
+cat >"$tmp/ell.txt" <<'DUMP'
 Role=AXApplication RoleDescription=application Title=Dirigible
  Role=AXMenuBar RoleDescription=menu bar
   Role=AXMenuBarItem RoleDescription=menu bar item Title=File MenuItemCmdModifiers=0
@@ -134,8 +139,8 @@ Role=AXApplication RoleDescription=application Title=Dirigible
     Role=AXMenuItem RoleDescription=menu item Title=SettingsELL MenuItemCmdModifiers=0
     Role=AXMenuItem RoleDescription=menu item Title=Dots... MenuItemCmdModifiers=0
 DUMP
-sed -i '' "s/ELL/$ell/" "$tree/ell.txt"
-printf 'Role=AXApplication RoleDescription=application Title=Dirigible\n Role=AXMenuBar RoleDescription=menu bar\n  Role=AXMenuBarItem RoleDescription=menu bar item Title=File\n   Role=AXMenu RoleDescription=menu\n    Role=AXMenuItem RoleDescription=menu item Title=Settings\n' >"$tree/plain.txt"
+sed -i '' "s/ELL/$ell/" "$tmp/ell.txt"
+printf 'Role=AXApplication RoleDescription=application Title=Dirigible\n Role=AXMenuBar RoleDescription=menu bar\n  Role=AXMenuBarItem RoleDescription=menu bar item Title=File\n   Role=AXMenu RoleDescription=menu\n    Role=AXMenuItem RoleDescription=menu item Title=Settings\n' >"$tmp/plain.txt"
 DUMP=ell.txt expect_press "three periods for the ellipsis" "File > Export Transcript..." 0 "match: Dirigible > File > Export Transcript$ell"
 DUMP=ell.txt expect_press "three periods on another item" "File > Settings..." 0 "match: Dirigible > File > Settings$ell"
 DUMP=ell.txt expect_press "the ellipsis character itself" "File > Settings$ell" 0 "match: Dirigible > File > Settings$ell"
@@ -145,16 +150,16 @@ DUMP=plain.txt expect_press "three periods for a title with no ellipsis" "File >
 
 # dump --tree prints the lines of a dump file. --witness <text> exits 1 when no line of the same
 # dump has the text, so a read in a transient state that already ended is void, not a pass.
-out="$(swift "$ax" dump --tree "$tree/dump.txt" 2>&1)"
+out="$("${run[@]}" dump --tree "$tmp/dump.txt" 2>&1)"
 code=$?
-[[ $code -eq 0 && "$out" == "$(cat "$tree/dump.txt")" ]] || fail "dump --tree: exit $code: $out"
-out="$(swift "$ax" dump --tree "$tree/dump.txt" --witness "Title=Close" 2>&1)"
+[[ $code -eq 0 && "$out" == "$(cat "$tmp/dump.txt")" ]] || fail "dump --tree: exit $code: $out"
+out="$("${run[@]}" dump --tree "$tmp/dump.txt" --witness "Title=Close" 2>&1)"
 code=$?
-[[ $code -eq 0 && "$out" == "$(cat "$tree/dump.txt")" ]] || fail "dump --witness with a match: exit $code: $out"
-err="$(swift "$ax" dump --tree "$tree/dump.txt" --witness "Title=Absent" 2>&1 >/dev/null)"
+[[ $code -eq 0 && "$out" == "$(cat "$tmp/dump.txt")" ]] || fail "dump --witness with a match: exit $code: $out"
+err="$("${run[@]}" dump --tree "$tmp/dump.txt" --witness "Title=Absent" 2>&1 >/dev/null)"
 code=$?
 [[ $code -eq 1 && "$err" == *"no witness: Title=Absent"* ]] || fail "dump --witness with no match: exit $code: $err"
-expect_usage "dump with --witness and no text" dump --tree "$tree/dump.txt" --witness
+expect_usage "dump with --witness and no text" dump --tree "$tmp/dump.txt" --witness
 expect_usage "dump with --tree and no file" dump --tree
 
 [[ $failures -eq 0 ]] && echo "ax tests: all passed" || { echo "ax tests: $failures failed"; exit 1; }

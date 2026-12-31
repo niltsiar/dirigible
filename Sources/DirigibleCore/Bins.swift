@@ -76,6 +76,7 @@ extension Session {
                 if let record = excerpt.files[clip.file], let present = files[clip.file], present != record {
                     throw .foreignFile(clip.file)
                 }
+                try Self.checkText(clip.id.rawValue)
                 try check(clip, on: track)
                 guard clip.end <= excerpt.length else { throw .clipPastItemEnd(clip.id) }
             }

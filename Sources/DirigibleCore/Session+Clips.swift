@@ -187,6 +187,7 @@ extension Session {
         let index = try trackIndex(track)
         var taken = clipIDs
         for clip in clips {
+            try Self.checkText(clip.id.rawValue)
             try check(clip, on: tracks[index])
             guard taken.insert(clip.id).inserted else { throw .duplicateID(clip.id.rawValue) }
         }

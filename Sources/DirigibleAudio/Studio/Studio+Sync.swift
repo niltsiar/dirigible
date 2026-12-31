@@ -20,7 +20,7 @@ extension Studio {
             throw .session(error)
         }
         return try await runReadJob(
-            .syncing, cancelled: .syncCancelled, agent: agent, progress: progress,
+            .syncing, name: .syncClip, cancelled: .syncCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
                 readSync(
                     clip, to: track, span: span, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
@@ -56,7 +56,8 @@ extension Studio {
         let name = session.clip(clip).map { session.name(of: $0.clip) } ?? clip.rawValue
         let environment = environment
         return try await blockingRun(
-            name: name, kind: .drift, cancelled: .syncCancelled, yielded: .syncCancelled, ripple: false, agent: agent
+            name: name, kind: .drift, cancelled: .syncCancelled, yielded: .syncCancelled, ripple: false, agent: agent,
+            undoName: .syncClip
         ) { session, lock, flags in
             await correctDriftOffMain(
                 clip, to: track, within: within, of: session, lock: lock, environment: environment, flags: flags,

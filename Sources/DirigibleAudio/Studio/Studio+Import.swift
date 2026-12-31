@@ -83,7 +83,7 @@ extension Studio {
         let environment = environment
         return try await blockingRun(
             name: source.lastPathComponent, kind: .file, cancelled: .audioImport(.cancelled),
-            yielded: .importYielded(file: source.lastPathComponent), ripple: false, agent: agent
+            yielded: .importYielded(file: source.lastPathComponent), ripple: false, agent: agent, undoName: .importAudio
         ) { session, lock, flags in
             let done = await convertImport(
                 source, target, of: session, lock: lock, level: level, environment: environment, flags: flags,
@@ -117,14 +117,14 @@ extension Studio {
     /// task sets the flag. `work` gets the session of its turn, the lock, and the flags, and gives
     /// the files that it made; after it, a set flag removes them with `removeMadeFiles`, writes
     /// nothing, and throws `cancelled`, or `yielded` for a take in another studio (decision 0049).
-    /// Else the run saves, records one undo entry with `agent`, and loads the peaks of new files,
+    /// Else the run saves, records one undo entry with `agent` and `undoName`, and loads the peaks of new files,
     /// unless `work` gives the session of its turn back: then it saves nothing, records nothing, and
     /// removes the made files.
     /// `importProgress` starts at 0 for each run. From the end of the refusals to its end, the run
     /// holds a user-initiated activity that stops idle sleep and App Nap (decision 0040).
     func blockingRun<Value: Sendable>(
         name: String, kind: ImportRun.Kind, cancelled: StudioError, yielded: StudioError, ripple: Bool,
-        agent: AgentName? = nil,
+        agent: AgentName? = nil, undoName: History.Name?,
         work:
             @escaping @Sendable (Session, PackageLock, ImportFlags) async -> Result<
                 (Session, Value, made: [URL]), StudioError
@@ -139,7 +139,6 @@ extension Studio {
         let flags = ImportFlags()
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled], reason: environment.blockingRunReason)
-        let undoName: History.Name? = kind == .session ? .importSession : nil
         let task = Task {
             await blockingTurn(
                 flags, stopped, cancelled: cancelled, yielded: yielded, agent: agent, undoName: undoName, work: work)

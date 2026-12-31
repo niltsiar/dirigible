@@ -29,7 +29,7 @@ extension Studio {
         try checkIdle()
         let plan = try MatchPlan(reference: reference, range: range, tracks: tracks, in: session)
         return try await runReadJob(
-            .matching, cancelled: .matchCancelled, agent: agent, progress: progress,
+            .matching, name: .matchVoice, cancelled: .matchCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
                 readMatch(plan, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },

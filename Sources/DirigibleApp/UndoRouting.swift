@@ -57,7 +57,7 @@ func undoTarget(firstResponder: NSResponder?) -> UndoTarget {
     }
 
     /// "Undo <name> Edit" after an agent edit (C11), "Undo Agent Edit" for an agent with no valid
-    /// name, the title of `History.Name` after an edit of the window that has one, else the plain title of the
+    /// name, the title of `History.Name` after a user edit that has one, else the plain title of the
     /// system.
     private func title(_ agent: AgentName?, _ name: History.Name?, redo: Bool) -> String {
         switch (agent, agent?.name) {
@@ -111,6 +111,26 @@ extension History.Name {
         case .importTranscript: command = .menuFileImportTranscript
         case .savePreset: command = .exportPresetsSaveAs
         case .move: command = .undoNameMove
+        case .autoLevel: command = .menuToolsLevel
+        case .autoLevelPerTrack: command = .menuToolsLevelTrack
+        case .levelOverTime: command = .menuToolsLevelOverTime
+        case .removeLevelOverTime: command = .menuToolsRemoveLevelOverTime
+        case .duck: command = .menuToolsDuck
+        case .matchVoice: command = .menuTrackMatch
+        case .syncClip: command = .menuToolsSyncClip
+        case .findSilences: command = .menuToolsSilences
+        case .splitStereo: command = .menuToolsSplitStereo
+        case .reduceNoise: command = .menuToolsReduceNoise
+        case .repairSound: command = .menuToolsRepairSound
+        case .reduceBleed: command = .menuToolsReduceBleed
+        case .importAudio: command = .menuFileImport
+        case .paste: command = .menuEditPaste
+        case .insert: command = .menuEditInsert
+        case .replace: command = .menuEditReplace
+        case .fill: command = .menuEditFill
+        case .transcribe: command = .sheetTranscribeStart
+        case .record: command = .menuRecordStart
+        case .place: command = .menuUnplacedPlace
         }
         // German, for example, has a space before the ellipsis.
         let action = text(command).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{2026}")))

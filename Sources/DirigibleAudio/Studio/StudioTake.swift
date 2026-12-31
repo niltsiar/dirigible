@@ -314,7 +314,7 @@ extension Studio {
             level: level)
         takeError = outcome.error
         if outcome.error == nil { takeEnded(outcome.session) } else { dropLiveTake() }
-        try apply(outcome)
+        try apply(outcome, name: .record)
         sweepRaw()
     }
 
@@ -341,7 +341,7 @@ extension Studio {
             let outcome = await completePlacement(
                 segment, track: track, start: start, of: session, lock: lock, environment: environment,
                 recordings: recordings, previous: url)
-            do throws(StudioError) { try apply(outcome) } catch { return error }
+            do throws(StudioError) { try apply(outcome, name: .place) } catch { return error }
             sweepRaw()
             return nil
         }

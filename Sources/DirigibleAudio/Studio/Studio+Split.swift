@@ -18,7 +18,7 @@ extension Studio {
         let environment = environment
         let (parts, derived) = try await blockingRun(
             name: url.deletingPathExtension().lastPathComponent, kind: .split, cancelled: .split(.cancelled),
-            yielded: .splitYielded, ripple: false, agent: agent
+            yielded: .splitYielded, ripple: false, agent: agent, undoName: .splitStereo
         ) { session, lock, flags in
             await splitOffMain(
                 clips, names: names, of: session, lock: lock, environment: environment, flags: flags,

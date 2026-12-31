@@ -308,8 +308,8 @@ import Observation
     }
 
     /// The end of a finalize or a placement, on the main actor: the package path, the disk facts,
-    /// and the transport; then the error, or the undo entries of the take and of its level (0031).
-    func apply(_ outcome: TakeOutcome) throws(StudioError) {
+    /// and the transport; then the error, or the undo entries: `name`, then the level of a take (0031).
+    func apply(_ outcome: TakeOutcome, name: History.Name) throws(StudioError) {
         if let package = outcome.package { url = package }
         transport = .idle
         segmentsWithAudio = outcome.segmentsWithAudio
@@ -320,8 +320,8 @@ import Observation
         if let error = outcome.error { throw error }
         saveError = nil
         let before = session.files
-        if let beforeLevel = outcome.beforeLevel { history.edit { $0 = beforeLevel } }
-        history.edit { $0 = outcome.session }
+        if let beforeLevel = outcome.beforeLevel { history.edit(name: name) { $0 = beforeLevel } }
+        history.edit(name: outcome.beforeLevel == nil ? name : .autoLevel) { $0 = outcome.session }
         savedRevision = sessionRevision
         poolChanged(from: before, transitions: false)
     }

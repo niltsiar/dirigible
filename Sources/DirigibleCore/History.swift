@@ -26,6 +26,13 @@ public struct History: Hashable, Sendable {
         case savePreset
         /// A drag of clips or of a marker flag.
         case move
+        /// Tools > Auto Level, and the automatic gain of a take.
+        case autoLevel
+        case autoLevelPerTrack, levelOverTime, removeLevelOverTime, duck, matchVoice, syncClip, findSilences
+        case splitStereo, reduceNoise, repairSound, reduceBleed
+        case importAudio, paste, insert, replace, fill, transcribe
+        /// A take, and the placement of a segment of a take.
+        case record, place
     }
 
     /// The session on the other side of one recorded change, the agent that made the change

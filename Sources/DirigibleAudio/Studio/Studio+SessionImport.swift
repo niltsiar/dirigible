@@ -18,7 +18,7 @@ extension Studio {
         let environment = environment
         return try await blockingRun(
             name: name, kind: .session, cancelled: .sessionImport(.paste(.cancelled), source: name),
-            yielded: .sessionImportYielded(source: name), ripple: false, agent: agent
+            yielded: .sessionImportYielded(source: name), ripple: false, agent: agent, undoName: .importSession
         ) { session, lock, flags in
             await importSessionOffMain(
                 source, into: session, lock: lock, at: at, markers: markers, environment: environment, flags: flags,

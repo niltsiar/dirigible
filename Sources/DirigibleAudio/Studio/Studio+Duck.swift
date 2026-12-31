@@ -21,7 +21,7 @@ extension Studio {
             throw .session(error)
         }
         return try await runReadJob(
-            .ducking, cancelled: .duckCancelled, agent: agent, progress: progress,
+            .ducking, name: .duck, cancelled: .duckCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
                 readSpeech(
                     speech, of: session, lock: lock, scope: scope, shape: shape, progress: progress,

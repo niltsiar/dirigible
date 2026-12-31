@@ -23,7 +23,9 @@ extension Studio {
         // In the lead of a pre-roll take the head is before 0 (decision 0070).
         let marker = Marker(id: MarkerID(), name: name, position: max(.zero, head), kind: kind)
         do throws(SessionError) {
-            try recordEdit(agent: nil) { session throws(SessionError) in try session.setMarker(marker) }
+            try recordEdit(agent: nil, name: kind == .chapter ? .addChapter : .addMarker) {
+                session throws(SessionError) in try session.setMarker(marker)
+            }
         } catch { throw .session(error) }
         return marker
     }

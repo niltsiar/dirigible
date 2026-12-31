@@ -63,7 +63,7 @@ extension SessionWindow {
         }
         debleedReport = nil
         render(
-            draft.clips, request: request, studio: studio, canceled: .debleedCanceled,
+            draft.clips, request: request, name: .reduceBleed, studio: studio, canceled: .debleedCanceled,
             refused: { [weak self] in self?.showDebleedFinding($0) ?? false },
             show: { [weak self] report, revision in self?.showDebleedReport(report, revision: revision) })
         debleedDraft = nil

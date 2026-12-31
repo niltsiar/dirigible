@@ -49,7 +49,7 @@ struct TrackHeaders: View {
 /// during a take or a monitor also the meter and the state, with the fader from
 /// `TrackHeaders.faderLiveWidth`. In a lower lane, one line: the buttons,
 /// the name, the layout, a route symbol menu, and the compact meter and state.
-private struct TrackRow: View {
+struct TrackRow: View {
     let model: SessionWindow
     weak var studio: Studio?
     let track: Track
@@ -231,19 +231,6 @@ private struct TrackRow: View {
             }
     }
 
-    /// The route during a take: quiet text, as the route cannot change.
-    private var takeRoute: some View {
-        Text(verbatim: routeText).foregroundStyle(Color(nsColor: .headerQuietText)).lineLimit(1).truncationMode(.tail)
-            .accessibilityLabel(Text(L10n.trackRouteLabel.key)).accessibilityValue(Text(verbatim: routeText))
-    }
-
-    /// The route of a one-line row during a take: the symbol, with the route text for VoiceOver
-    /// and as its tooltip.
-    private var takeRouteSymbol: some View {
-        Image(systemName: "mic").foregroundStyle(.secondary).help(Text(verbatim: routeText))
-            .accessibilityLabel(Text(L10n.trackRouteLabel.key)).accessibilityValue(Text(verbatim: routeText))
-    }
-
     /// A click selects at once. `HeaderHost` takes the second click of a double-click on the name;
     /// on the row background that click does nothing more.
     private func click() {
@@ -261,57 +248,6 @@ private struct TrackRow: View {
             set: { text in
                 model.drafts[track.id] = text == studio?.session.track(track.id)?.name ? nil : text
             })
-    }
-
-    /// The route as a symbol menu, with the route text for VoiceOver and as its tooltip.
-    private var compactRoute: some View {
-        Menu {
-            routeItems
-        } label: {
-            Image(systemName: "mic")
-        }
-        .menuStyle(.button)
-        .buttonStyle(.borderless)
-        .fixedSize()
-        .disabled(!model.canEdit)
-        .accessibilityLabel(Text(verbatim: routeText))
-        .help(Text(verbatim: routeText))
-    }
-
-    private var routeMenu: some View {
-        Menu {
-            routeItems
-        } label: {
-            Text(verbatim: routeText).lineLimit(1).truncationMode(.tail)
-        }
-    }
-
-    @ViewBuilder private var routeItems: some View {
-        Button(L10n.trackRouteNone.key) { model.setRoute(nil, device: nil, track: track.id) }
-        ForEach(Array(zip(model.devices, deviceNames(model.devices))), id: \.0.uid) { device, name in
-            Section(name) {
-                ForEach(routeOptions(channelCount: device.channelCount), id: \.self) { channels in
-                    Button(channelsText(channels)) { model.setRoute(channels, device: device, track: track.id) }
-                }
-            }
-        }
-        Divider()
-        // A15: the running apps, read off the main actor when the menu opens.
-        Section(L10n.trackRouteApps.key) {
-            ForEach(appMenuItems(model.apps, tapsAvailable: model.tapsAvailable), id: \.self) { item in
-                switch item {
-                case .app(let bundleID, let name):
-                    Button {
-                        model.setAppRoute(bundleID, track: track.id)
-                    } label: {
-                        Text(verbatim: name)
-                    }
-                case .unavailable:
-                    Button(L10n.trackRouteAppsUnavailable.key) {}.disabled(true)
-                }
-            }
-        }
-        .onAppear { model.refreshApps() }
     }
 
     /// The state of a listened track that plays no monitor sound (decision 0044).
@@ -345,34 +281,11 @@ private struct TrackRow: View {
             }
         }
     }
-
-    /// The source of the route: a device name or an app name; empty with no route.
-    private var sourceLabel: String {
-        switch track.route {
-        case nil: ""
-        case .app(let bundleID): model.appName(bundleID)
-        case .device(let uid, _): routeLabel(uid: uid, devices: model.devices)
-        }
-    }
-
-    private var routeText: String {
-        // "No Input" reads as a state; the label asks for the action. The item stays "No Input".
-        guard let route = track.route else { return L10n.trackRouteChoose.text }
-        guard case .device(_, let channels) = route else { return sourceLabel }
-        return L10n.trackRoute.format(sourceLabel, channelsText(channels))
-    }
 }
 
 extension SessionWindow {
     /// Counts a body run of the track headers or of one row, for the tests.
     func countHeaderRun(row: Bool) {
         if row { headerRuns.rows += 1 } else { headerRuns.headers += 1 }
-    }
-}
-
-private func channelsText(_ channels: Route.Channels) -> String {
-    switch channels {
-    case .mono(let channel): L10n.trackRouteChannel.format(channel)
-    case .stereo(let left, let right): L10n.trackRouteChannels.format(left, right)
     }
 }

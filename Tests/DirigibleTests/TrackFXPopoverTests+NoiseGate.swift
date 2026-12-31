@@ -56,9 +56,9 @@ extension TrackFXPopoverTests {
     /// A take turns the noise gate controls off, and a change during it makes no edit and no preview.
     @Test func theNoiseGateControlsAreOffDuringATake() async throws {
         let (model, studio) = try await model()
-        #expect(model.canChangeNoiseGate("t1") && !model.canChangeNoiseGate("ghost"))
+        #expect(model.canChangeEffects("t1") && !model.canChangeEffects("ghost"))
         studio.transport = .recording(take: 1)
-        #expect(!model.canChangeNoiseGate("t1"), "the noise gate controls are off during a take")
+        #expect(!model.canChangeEffects("t1"), "the noise gate controls are off during a take")
         let revision = studio.sessionRevision
         model.previewNoiseGate(gate(-40), track: "t1")
         model.setNoiseGatePower(true, track: "t1")
@@ -66,7 +66,7 @@ extension TrackFXPopoverTests {
         #expect(studio.play.preview == nil && studio.sessionRevision == revision, "no edit during a take")
         #expect(try noiseGate(studio) == .off)
         studio.transport = .idle
-        #expect(model.canChangeNoiseGate("t1"))
+        #expect(model.canChangeEffects("t1"))
         model.setNoiseGatePower(true, track: "t1")
         #expect(try noiseGate(studio) == gate(-55), "the same call on an idle studio edits")
         await model.close()

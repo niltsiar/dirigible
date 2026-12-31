@@ -166,15 +166,15 @@ import Testing
     /// A take turns the EQ controls off, and a change during it makes no edit and no preview.
     @Test func theEQControlsAreOffDuringATake() async throws {
         let (model, studio) = try await model()
-        #expect(model.canChangeEQ("t1") && !model.canChangeEQ("ghost"))
+        #expect(model.canChangeEffects("t1") && !model.canChangeEffects("ghost"))
         studio.transport = .recording(take: 1)
-        #expect(!model.canChangeEQ("t1"), "the EQ controls are off during a take")
+        #expect(!model.canChangeEffects("t1"), "the EQ controls are off during a take")
         let voice = TrackEQ.Preset.voice.eq
         model.previewEQ(voice, track: "t1")
         model.applyEQPreset(.voice, track: "t1")
         #expect(studio.play.preview == nil && studio.session.track("t1")?.eq == .flat, "no edit during a take")
         studio.transport = .idle
-        #expect(model.canChangeEQ("t1"))
+        #expect(model.canChangeEffects("t1"))
         await model.close()
     }
 

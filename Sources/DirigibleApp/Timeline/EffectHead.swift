@@ -8,7 +8,8 @@ struct EffectHead<Trailing: View>: View {
     let power: Binding<Bool>?
     /// Nil for a section that does not fold.
     var folds: Binding<EffectFolds>?
-    /// False turns the switch and the control off. The disclosure makes no edit, so it stays on.
+    /// False turns the switch off. The control has its own rule, and the disclosure, which makes no edit,
+    /// stays on.
     var enabled = true
     /// The text under the name in place of the purpose of the effect.
     var line: String?
@@ -30,7 +31,7 @@ struct EffectHead<Trailing: View>: View {
                     .help(Text(effect.purpose.key))
                     .onTapGesture { if power != nil, let folds { folds.wrappedValue.toggle(effect) } }
                 Spacer(minLength: 0)
-                trailing.disabled(!enabled)
+                trailing
                 if power != nil, let folds { FoldButton(effect: effect, folds: folds) }
             }
             if power == nil || isFolded {

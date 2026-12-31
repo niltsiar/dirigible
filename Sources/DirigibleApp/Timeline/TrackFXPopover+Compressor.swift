@@ -16,7 +16,7 @@ struct CompressorSection: View {
     private var plays: Bool { track.compressor.playedAmount != nil }
 
     var body: some View {
-        let enabled = model.canChangeCompressor(track.id)
+        let enabled = model.canChangeEffects(track.id)
         VStack(alignment: .leading, spacing: 8) {
             EffectHead(effect: .compressor, power: playing, folds: folds, enabled: enabled)
             if folds?.wrappedValue.isFolded(.compressor) != true {

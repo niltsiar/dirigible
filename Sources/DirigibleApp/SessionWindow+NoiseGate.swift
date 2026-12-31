@@ -24,9 +24,6 @@ extension TrackNoiseGate {
 /// The Noise Gate controls of the effects popover (decision 0088). Each change is one studio edit, as
 /// an EQ edit, so a take refuses it.
 extension SessionWindow {
-    /// The noise gate controls act on an idle studio, as the EQ controls: a take turns them off.
-    func canChangeNoiseGate(_ track: TrackID) -> Bool { idleStudio?.session.track(track) != nil }
-
     /// One edit. A value equal to the session noise gate makes no edit. Returns true for an edit.
     @discardableResult func setNoiseGate(_ gate: TrackNoiseGate, track: TrackID) -> Bool {
         guard let old = idleStudio?.session.track(track)?.noiseGate, old != gate else { return false }

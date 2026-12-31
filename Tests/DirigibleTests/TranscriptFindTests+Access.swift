@@ -7,7 +7,7 @@ import Testing
 @testable import DirigibleApp
 
 /// One gate for each pause after a letter.
-@MainActor private final class Pauses {
+@MainActor final class Pauses {
     var gates: [AsyncGate] = []
 
     func wait() async {

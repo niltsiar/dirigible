@@ -20,6 +20,18 @@ import Observation
     var canCorrect = false
 }
 
+/// The row under the text of the pane. It is a value of its own, so a new text does not run the body of the pane.
+@Observable @MainActor final class TranscriptLost {
+    /// True with words on two tracks or more, also while the row is empty, so a selection moves no text.
+    var isShown = false
+    /// The other words that Cut removes, or empty: "Guest (4): yes and then we".
+    var words = ""
+    var line: String { words.isEmpty ? "" : String(format: text(.transcriptCutAlso), words) }
+    @ObservationIgnored var text: (L10n) -> String = { $0.text }
+    /// Medium, so VoiceOver ends the word count first.
+    @ObservationIgnored var announce: (String) -> Void = { postAnnouncement($0, priority: .medium) }
+}
+
 extension SessionWindow {
     /// True while the inspector shows the Transcript tab.
     var showsTranscript: Bool { showsInspector && inspectorTab == .transcript }

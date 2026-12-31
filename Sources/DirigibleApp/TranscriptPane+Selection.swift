@@ -29,12 +29,18 @@ extension TranscriptTextView {
         }
         let range = NSRange(location: noticeLength + snapped.lowerBound, length: snapped.count)
         super.setSelectedRanges([NSValue(range: range)], affinity: affinity, stillSelecting: stillSelecting)
-        let words = text.units[text.unitIndexes(touching: snapped)].map(\.track)
-        let tracks = session.cuttingTracks(session.tracks.map(\.id), naming: words)
-        writeRange(.range(Marks(inPoint: frames.lowerBound, outPoint: frames.upperBound, tracks: Set(tracks))))
+        let units = text.units[text.unitIndexes(touching: snapped)]
+        let tracks = session.cuttingTracks(session.tracks.map(\.id), naming: units.map(\.track))
+        let marks = Marks(inPoint: frames.lowerBound, outPoint: frames.upperBound, tracks: Set(tracks))
+        writeRange(.range(marks))
+        guard !stillSelecting else { return }
+        let words = Dictionary(grouping: units, by: \.track).mapValues { Set($0.map(\.occurrence.word)) }
+        ownRange = OwnRange(marks: marks, words: words, speaks: !picking)
+        countLost()
     }
 
     private func writeRange(_ selection: Selection) {
+        dropOwnRange()
         wrote = selection
         if model?.timeline.selection != selection { model?.timeline.selection = selection }
     }
@@ -44,6 +50,7 @@ extension TranscriptTextView {
     func show(_ selection: Selection) {
         guard selection != shownSelection else { return }
         shownSelection = selection
+        if selection.marks != ownRange?.marks { dropOwnRange() }
         if selection != wrote, selectedRange().length > 0 {
             selfSelecting = true
             setSelectedRange(NSRange(location: selectedRange().location, length: 0))

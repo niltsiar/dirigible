@@ -47,6 +47,7 @@ An older build skips an element that it does not know, and its next save deletes
 - A passage ID or a clip ID with a character that the text rule of 0003 refuses.
 - A clip that a track with `layout` could not hold, a clip with a link, and two clips of one reading with one ID.
 - A reading with no clip, or with a length that is not in 1...2^40. Clips that overlap, that are not in start order, or that end after the reading.
+- A crossfade with no partner in the reading: one at an edge of the reading, or one where the clip that touches it does not have the same length of crossfade.
 - A reading number that is not in 1...999,999,999, two readings with one number, and a `playing` that names no reading.
 
 The reader refuses what needs the whole file: a second `<passages>`, two passages with one ID, one of `passage` and `at` alone, an `at` outside ±2^40, and a link to an unknown passage or to one with another layout than the track. A clip of a bin cannot have a link.
@@ -127,7 +128,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 
 ## Alternatives considered
 
-- **A `ClipLane` in a reading.** Rejected: the lane refuses a crossfade with no partner (0036), and the partner of a clip at an edge of a reading is not in the reading.
+- **A `ClipLane` in a reading.** Rejected: the lane sorts its clips, so it cannot refuse a file with clips out of order. `Passage` makes a lane only to check the crossfades (0036).
 - **The ID of the passage alone as the link.** Rejected: a slip changes the file offset of a clip and not its place, so the offsets do not give the start of the passage. The position does.
 - **A `didSet` on the tracks that removes the passage.** Rejected: a move takes the clip out of a track and puts it in again, so the passage would go between the two steps.
 - **The clip edges as the range.** Rejected: after a trim of one frame, a swap would move the later audio by that frame.

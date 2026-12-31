@@ -103,8 +103,10 @@ extension SessionFileTests {
             return Data(text.utf8)
         }
 
-        static func clip(_ id: String, file: String = "f1", start: Int, _ link: String = "") -> String {
-            #"<clip id="\#(id)" file="\#(file)" start="\#(start)" offset="0" length="10" gain="0" \#(link)/>"#
+        static func clip(
+            _ id: String, file: String = "f1", start: Int, offset: Int = 0, _ more: String = ""
+        ) -> String {
+            #"<clip id="\#(id)" file="\#(file)" start="\#(start)" offset="\#(offset)" length="10" gain="0" \#(more)/>"#
         }
 
         /// Reading 3 with these clips, and the end of the passage.
@@ -174,6 +176,17 @@ extension SessionFileTests {
             Damage(
                 "clips out of order", [first: "\(first)\(clip("e", start: 9_000))"],
                 .invalidSession(.overlap("c1@96000", "e"))),
+            Damage(
+                "a crossfade at an edge of a reading", [#"id="c1@96000""#: #"id="c1@96000" crossfadeOut="4""#],
+                .invalidSession(.crossfadeWithoutJoin("c1@96000"))),
+            Damage(
+                "a crossfade with no partner in a reading",
+                ["</passage>": added(clip("e", start: 0, #"crossfadeOut="4""#), clip("g", start: 10, offset: 2))],
+                valid: [
+                    "</passage>": added(
+                        clip("e", start: 0, #"crossfadeOut="4""#),
+                        clip("g", start: 10, offset: 2, #"crossfadeIn="4""#))
+                ], .invalidSession(.crossfadeWithoutJoin("e"))),
             Damage(
                 "a clip past its reading", [first: #"<reading number="1" length="8999">"#],
                 valid: [first: #"<reading number="1" length="9000">"#],

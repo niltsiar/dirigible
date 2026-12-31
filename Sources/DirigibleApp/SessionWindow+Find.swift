@@ -16,6 +16,11 @@ import Observation
     @ObservationIgnored fileprivate var isCurrent = false
     /// The match that is the selection of the pane, or nil.
     fileprivate(set) var place: Int?
+    /// The units of the match that is the selection of the pane, or nil while `matches` are not those of the shown text.
+    var shownMatch: Range<Int>? {
+        guard isCurrent, let place else { return nil }
+        return matches?[place]
+    }
     @ObservationIgnored weak var field: TranscriptSearchField?
     /// True from Find in Transcript until the field has the focus. The field may not exist yet.
     @ObservationIgnored fileprivate(set) var focusRequest = false
@@ -92,6 +97,7 @@ extension SessionWindow {
         (find.query, find.isCurrent) = (query, false)
         (find.typed, find.showing, find.waiting) = (true, true, nil)
         runFind()
+        transcriptFollow.pane?.markMatch()
     }
 
     /// The pane shows the text of the session again. With `changed`, it is a new text, so the search and its unit
@@ -156,7 +162,7 @@ extension SessionWindow {
         TranscriptSearch(text)
     }
 
-    /// Sets the place from the selection of the pane.
+    /// Sets the place from the selection of the pane, and marks its match.
     func updateFindPlace() {
         let find = transcriptFind
         guard find.isCurrent, let matches = find.matches, let pane = transcriptFollow.pane,
@@ -166,6 +172,7 @@ extension SessionWindow {
         let place = matches.firstIndex { text.units[$0.lowerBound].text.lowerBound >= selected.lowerBound }
             .flatMap { !selected.isEmpty && text.range(of: matches[$0]) == selected ? $0 : nil }
         if place != find.place { find.place = place }
+        pane.markMatch()
     }
 
     /// Find Next and Find Previous: selects the first match after the selection, or the last one before it, and puts

@@ -21,10 +21,10 @@ import Testing
     /// The starts of the three matches of "word".
     static let starts: [Frames] = [48_000, 288_000, 528_000]
 
-    func open(_ words: [(Double, Double, String)] = Self.words) async throws
+    func open(_ words: [(Double, Double, String)] = Self.words, name: String = "a") async throws
         -> (SessionWindow, Studio, NSWindow, TranscriptTextView)
     {
-        let (model, studio, window, _) = try await base.open(try await base.package(words: words))
+        let (model, studio, window, _) = try await base.open(try await base.package(name: name, words: words))
         model.transcriptFind.announce = { _ in }
         model.showTranscript()
         return (model, studio, window, try await base.waitForPane(window))

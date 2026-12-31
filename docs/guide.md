@@ -563,7 +563,7 @@ Choose **Edit > Find in Transcript...** to put the text cursor in the find field
 - Type a word, a part of a word, or several words. The case, the accents, and the marks around a word do not matter: "cafe con" finds "Café, con". The words must be in one speech: a match can go from one paragraph of a long speech into the next, but not over a pause or a change of track.
 - As you type, the text selects the first match at or after the playhead. The playhead stays where it is, and the number of matches shows beside the field.
 - Press Return to put the playhead at the match. Press Return again to go to the next match, and press Shift-Return to go to the one before. The arrow buttons, **Edit > Find Next** (Command-G), and **Edit > Find Previous** (Shift-Command-G) do the same with the focus in the text. After the last match, the search starts again at the first one.
-- A match is a selection: the lanes select its time, and Cut, Copy, and Delete act on it. While a match is selected, its place shows beside the field, for example "3 of 17".
+- A match is a selection: the lanes select its time, and Cut, Copy, and Delete act on it. While a match is selected, its words are black on yellow, and its place shows beside the field, for example "3 of 17".
 - Press Esc to go back to the text. The search stays, so Command-G still goes to the next match.
 - When no word matches, "No matches" shows beside the field, and the selection stays. After an edit, the matches are those of the new text.
 - While the text cursor is in the find field, the pane does not follow the playhead, so a match stays in view during a play.

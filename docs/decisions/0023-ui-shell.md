@@ -24,7 +24,7 @@
 - Amends: 0014 (the window shell and the keys), 0015 (the Monitor Inputs toggle), 0016 (the transport bar), 0017 (the track headers), 0022 (the surface capacity, if the header drag needs it).
 - Amended: 2026-12-27, run `2026-12-27-first-episode`. The take banner names replaced audio, VoiceOver hears track faults and the take result (**Take banner and speech**), and the empty session has a line for a call (**Window size**).
 - Amended: 2026-12-30, run `2026-12-30-correct-words`. The Transcript tab has a find field over its text, and Return corrects words. See **Transcript pane**.
-- Amended: 2026-12-31, run `2026-12-31-ui-polish-release-10`. The row of the result of the last take is a warning, with the tracks with no signal and no sound first (**Take banner and speech**). Export Transcript and Export Chapters have a banner with Show in Finder (**Subtitle and banners**). The end of a transcription and of an import has a banner while the Transcript tab does not show (**Subtitle and banners**). A match of the Transcript tab can cross two paragraphs of a long speech (**Transcript pane: find**).
+- Amended: 2026-12-31, run `2026-12-31-ui-polish-release-10`. The row of the result of the last take is a warning, with the tracks with no signal and no sound first (**Take banner and speech**). Export Transcript and Export Chapters have a banner with Show in Finder (**Subtitle and banners**). The end of a transcription and of an import has a banner while the Transcript tab does not show (**Subtitle and banners**). A match of the Transcript tab can cross two paragraphs of a long speech, and its words have the find color (**Transcript pane: find**).
 
 ## Context
 
@@ -68,6 +68,7 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 **Transcript pane: find (amended 2026-12-30).** A row over the text has the find field, the count, and the buttons Find Previous and Find Next. `TranscriptFind` holds the query, the matches, and the place, and `SessionWindow` is its one writer. `TranscriptSearch` (`DirigibleTimeline`) finds the words, with the fold rule of `transcript words --match`. It is made off the main actor, only while the field has text, and again for each new text of the pane. A match stays in one speech. The pane cuts a long speech into paragraphs (0061, **Text file**), and a match can cross them. VoiceOver reads the words of the match, with no header.
 
 - **A match is the selection of the text.** So the lanes show its range, and Cut, Copy, and Delete act on it. The place shows only while the selection is a match.
+- **The words of the selected match have the find color** (`findHighlightColor`) behind black text, in light and in dark. A header between them does not. Other selections and the tint of the range stay gray.
 - **Typing moves no playhead.** It selects the first match at or after the playhead. The first Find Next or Return in the field then goes to that match. Find Previous goes to the match before it. Each other step starts from the selection, not from a stored place, so an edit of a match skips none.
 - **A step before the new text shows waits for it.** The pane then has no range and no time of the session.
 - **An edit keeps the selected words** while they have the same timeline range. Else the caret goes to the first of them, or to the word that took its time.

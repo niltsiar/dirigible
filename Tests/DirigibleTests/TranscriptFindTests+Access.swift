@@ -44,18 +44,20 @@ extension TranscriptFindTests {
         await model.close()
     }
 
+    /// One speech in two paragraphs: "omegazzz." ends the first one and "alphazzzz" starts the second one.
+    static let longSpeech: [(Double, Double, String)] = (0..<80).map { index in
+        let text =
+            switch index {
+            case 69: "omegazzz."
+            case 70: "alphazzzz"
+            default: index % 10 == 9 ? "abcdefgh." : "abcdefghi"
+            }
+        return (1 + Double(index) * 0.2, 1.2 + Double(index) * 0.2, text)
+    }
+
     /// A match over two paragraphs of one speech has a header inside its range, and VoiceOver reads only the words.
     @Test func voiceOverReadsNoHeader() async throws {
-        let words = (0..<80).map { index in
-            let text =
-                switch index {
-                case 69: "omegazzz."
-                case 70: "alphazzzz"
-                default: index % 10 == 9 ? "abcdefgh." : "abcdefghi"
-                }
-            return (1 + Double(index) * 0.2, 1.2 + Double(index) * 0.2, text)
-        }
-        let (model, _, window, _) = try await open(words)
+        let (model, _, window, _) = try await open(Self.longSpeech)
         var said: [String] = []
         model.transcriptFind.announce = { said.append($0) }
 

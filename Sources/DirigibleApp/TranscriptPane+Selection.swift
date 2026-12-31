@@ -58,12 +58,17 @@ extension TranscriptTextView {
     /// selection color of the lanes. A rendering attribute changes no text and no selection. Only
     /// the runs that differ from the runs on screen change, so a drag step costs the size of the
     /// step. `replaced` is true after a storage replacement, which drops all attributes.
+    ///
+    /// The match of the search has the find color over the tint. Both are the background, so the tint comes back where a
+    /// mark goes. AppKit draws the color of the selection over both, so the selection of a match has no color.
     func tint(replaced: Bool = false) {
         guard let manager = textLayoutManager else { return }
+        let hadMatch = !matchMarks.isEmpty
         if replaced {
             manager.removeRenderingAttribute(.backgroundColor, for: manager.documentRange)
+            manager.removeRenderingAttribute(.foregroundColor, for: manager.documentRange)
             redraw(manager.documentRange)
-            tinted = []
+            (tinted, matchMarks) = ([], [])
         }
         var runs: [Range<Int>] = []
         if let text = shown?.text, let session = model?.studio?.session,
@@ -71,19 +76,47 @@ extension TranscriptTextView {
         {
             runs = text.tintRuns(range.range, tracks: Set(range.tracks))
         }
+        let marks = shownMatchRuns
+        if marks.isEmpty == hadMatch {
+            selectedTextAttributes = marks.isEmpty ? Self.plainSelection : [.backgroundColor: NSColor.clear]
+        }
+        let gone = marks == matchMarks ? [] : matchMarks
+        for mark in gone {
+            guard let span = textRange(of: mark) else { continue }
+            manager.removeRenderingAttribute(.backgroundColor, for: span)
+            manager.removeRenderingAttribute(.foregroundColor, for: span)
+            redraw(span)
+        }
         let (old, new) = (Set(tinted), Set(runs))
         for run in tinted where !new.contains(run) {
             guard let span = textRange(of: run) else { continue }
             manager.removeRenderingAttribute(.backgroundColor, for: span)
             redraw(span)
         }
-        for run in runs where !old.contains(run) {
+        for run in runs where !old.contains(run) || gone.contains(where: { $0.overlaps(run) }) {
             guard let span = textRange(of: run) else { continue }
             manager.addRenderingAttribute(
                 .backgroundColor, value: NSColor.unemphasizedSelectedContentBackgroundColor, for: span)
             redraw(span)
         }
-        tinted = runs
+        for mark in marks {
+            guard let span = textRange(of: mark) else { continue }
+            manager.addRenderingAttribute(.backgroundColor, value: NSColor.findHighlightColor, for: span)
+            manager.addRenderingAttribute(.foregroundColor, value: NSColor.black, for: span)
+            redraw(span)
+        }
+        (tinted, matchMarks) = (runs, marks)
+    }
+
+    /// Moves the find color to the match that is the selection now.
+    func markMatch() {
+        if shownMatchRuns != matchMarks { tint() }
+    }
+
+    /// The words of the match that is the selection. A match over two paragraphs has a header between its runs.
+    private var shownMatchRuns: [Range<Int>] {
+        guard let text = shown?.text, let units = model?.transcriptFind.shownMatch else { return [] }
+        return text.runs(of: units)
     }
 
     /// Redraws the views of the paragraphs of `span` that are in view: AppKit does not redraw them when a rendering

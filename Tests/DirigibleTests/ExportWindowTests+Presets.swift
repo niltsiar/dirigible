@@ -186,6 +186,22 @@ extension ExportWindowTests {
         await model.close()
     }
 
+    @Test func aPresetSetWithAMissingFileNamesEachFile() async throws {
+        let (model, studio, _) = try await window(audio: false)
+        await model.exportWithPresets()
+        model.answerExportQuestion(export: true)
+        let sheet = try #require(model.presetSheet)
+        sheet.target = PresetFolder(folder: folder.url, prefix: "show")
+        sheet.checked = [Self.masterRef, Self.podcastRef]
+        model.runPresets()
+        await until("the set ends") {
+            model.exportStep == nil && studio.exportProgress == nil && model.exportSet != nil
+        }
+        #expect(model.alert == .exportedSet(media: ["f1.wav"], parts: ["show.wav", "show.mp3"]))
+        #expect(!ChromeState.reportBanners(model, studio).contains { $0.key == "exportSetDone" })
+        await model.close()
+    }
+
     @Test func anItemAtATargetAsksBeforeTheSet() async throws {
         let (model, _, window, sheet) = try await presetSheet()
         let old = folder.url.appending(path: "show.wav")

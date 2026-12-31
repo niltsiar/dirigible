@@ -121,19 +121,15 @@ struct WindowBanners: View {
 }
 
 /// The running transcription job of the window or of an agent (decision 0065, UI council C-4): the stage,
-/// the percent, the elapsed time, a bar, and Cancel. The window stays editable.
+/// the percent, a bar, and Cancel. The window stays editable.
 struct TranscribeBanner: View {
     let model: SessionWindow
 
     var body: some View {
         if let row = model.transcribeRow() {
-            TimelineView(.periodic(from: .now, by: model.bannerTick)) { _ in
-                let text = row.text + "  " + TakeBanner.elapsed(since: row.since)
-                BannerRow(kind: .info, text: text, detail: row.hint) {
-                    ProgressView(value: row.fraction).frame(width: 160).accessibilityLabel(Text(verbatim: text))
-                    Button(L10n.importCancel.key) { model.cancelTranscribe() }.keyboardShortcut(
-                        ".", modifiers: .command)
-                }
+            BannerRow(kind: .info, text: row.text, detail: row.hint) {
+                ProgressView(value: row.fraction).frame(width: 160).accessibilityLabel(Text(verbatim: row.text))
+                Button(L10n.importCancel.key) { model.cancelTranscribe() }.keyboardShortcut(".", modifiers: .command)
             }
         }
     }

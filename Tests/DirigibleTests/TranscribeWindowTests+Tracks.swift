@@ -109,7 +109,7 @@ import os
         @Test func theBannerNamesTheTrackAndItsNumber() throws {
             let table = try stringsTable("en")
             func text(_ tracks: [TrackID], _ stage: TranscribeProgress) -> String {
-                TranscribeJobShown(request: Self.request(tracks), stage: stage, since: .now)
+                TranscribeJobShown(request: Self.request(tracks), stage: stage)
                     .row { table[$0.rawValue] ?? $0.rawValue }.text
             }
             #expect(

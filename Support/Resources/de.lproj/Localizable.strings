@@ -833,7 +833,7 @@
 "banner.kind.info" = "Information";
 "error.transcript.empty" = "Das Transkript hat kein Wort in der Timeline. Transkribiere eine Spur und exportiere erneut.";
 "error.transcript.gone" = "Das Transkript ist nicht mehr in der Session. Importiere es erneut und exportiere dann.";
-"error.transcript.unloaded" = "Die Datei des Transkripts fehlt oder ist beschädigt. Importiere das Transkript erneut mit einem Agenten oder dem Befehl dirigible.";
+"error.transcript.unloaded" = "Die Transkriptdatei fehlt oder ist beschädigt. Nutze Ablage > Transkript importieren.";
 "error.transcript.unheard" = "Jede Spur mit Wörtern ist stummgeschaltet oder nicht auf Solo. Hebe Stummschaltung und Solo auf und exportiere erneut.";
 "transcript.notloaded" = "Die Datei von Transkript %lld (%@) fehlt oder ist beschädigt. Importiere das Transkript erneut.";
 "menu.file.import.transcript" = "Transkript importieren …";

@@ -833,7 +833,7 @@
 "banner.kind.info" = "Informatie";
 "error.transcript.empty" = "Het transcript heeft geen woord op de tijdlijn. Transcribeer een spoor en exporteer opnieuw.";
 "error.transcript.gone" = "Het transcript staat niet meer in de sessie. Importeer het opnieuw en exporteer dan.";
-"error.transcript.unloaded" = "Het bestand van het transcript ontbreekt of is beschadigd. Importeer het transcript opnieuw met een agent of het commando dirigible.";
+"error.transcript.unloaded" = "Het transcriptbestand ontbreekt of is beschadigd. Gebruik Archief > Importeer transcript.";
 "error.transcript.unheard" = "Alle sporen met woorden hebben geluid uit of geen solo. Zet het geluid aan en solo uit, en exporteer opnieuw.";
 "transcript.notloaded" = "Het bestand van transcript %lld (%@) ontbreekt of is beschadigd. Importeer het transcript opnieuw.";
 "menu.file.import.transcript" = "Importeer transcript…";

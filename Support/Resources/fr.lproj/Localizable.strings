@@ -833,7 +833,7 @@
 "banner.kind.info" = "Information";
 "error.transcript.empty" = "La transcription n\U2019a aucun mot sur la timeline. Transcrivez une piste, puis exportez de nouveau.";
 "error.transcript.gone" = "La transcription n\U2019est plus dans la session. Importez-la de nouveau, puis exportez.";
-"error.transcript.unloaded" = "Le fichier de la transcription est manquant ou endommagé. Importez de nouveau la transcription avec un agent ou la commande dirigible.";
+"error.transcript.unloaded" = "Fichier de transcription manquant ou endommagé. Utilisez Fichier > Importer la transcription.";
 "error.transcript.unheard" = "Toutes les pistes avec des mots sont muettes ou hors solo. Réactivez le son et désactivez le solo, puis exportez de nouveau.";
 "transcript.notloaded" = "Le fichier de la transcription %lld (%@) est manquant ou endommagé. Importez à nouveau la transcription.";
 "menu.file.import.transcript" = "Importer la transcription…";

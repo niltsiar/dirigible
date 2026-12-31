@@ -4,10 +4,10 @@ import DirigibleTimeline
 
 /// The click and Return in a header (run transcript-1, landing 2, criteria P5, P21).
 extension TranscriptTextView {
-    /// A click at `point` (view coordinates) puts the playhead at the start of the unit under it.
-    /// A header, a track name, and the space after a paragraph do not seek. The click makes no range.
+    /// A click at `point` (view coordinates) puts the playhead at the start of the unit under it, or of the first unit
+    /// under a header. A track name and the space after a line do not seek. The click makes no range.
     func click(at point: NSPoint) {
-        guard let unit = unit(at: point) else { return }
+        guard let unit = unit(at: point) ?? headerUnit(at: point) else { return }
         clicked = unit.text
         // Else the seek turns the follow on and scrolls to the word of the old playhead.
         model?.transcriptFollow.isOn = true
@@ -21,6 +21,16 @@ extension TranscriptTextView {
         let index = characterIndexForInsertion(at: point) - noticeLength
         return [index, index - 1].lazy.compactMap { text.unit(atTextLocation: $0) }
             .first { unit in segmentFrames(of: unit.text).contains { $0.contains(point) } }
+    }
+
+    /// The first unit of the paragraph whose header has its text at `point`.
+    private func headerUnit(at point: NSPoint) -> TranscriptText.Unit? {
+        guard let text = currentText else { return nil }
+        let index = characterIndexForInsertion(at: point) - noticeLength
+        guard let header = text.headers.first(where: { index <= $0.range.upperBound }),
+            segmentFrames(of: header.range).contains(where: { $0.contains(point) })
+        else { return nil }
+        return text.headerUnit(atTextLocation: index)
     }
 
     /// The top of the visible text, in the coordinates of the text.

@@ -40,6 +40,38 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
+    /// A click on the text of a header puts the playhead at the first unit of its paragraph, stopped and in play. A click
+    /// after the end of the line and a click in a take do not.
+    @Test func aClickOnAHeaderSeeks() async throws {
+        let (model, studio, _, pane) = try await opened("header")
+        let text = try #require(pane.shown).text
+        try #require(text.headers.count == 3)
+        let lines = try text.headers.map { try #require(try segments(of: $0.range, in: pane).first) }
+        func click(_ x: Double, _ line: CGRect) async {
+            pane.click(at: NSPoint(x: x, y: line.midY))
+            await model.settleTransport()
+        }
+
+        await click(lines[1].midX, lines[1])
+        #expect(studio.playhead == Self.second && studio.playback == .stopped, "paragraph 2")
+        await click(lines[2].maxX + 20, lines[2])
+        #expect(studio.playhead == Self.second, "a click after the end of the line moved the playhead")
+
+        studio.transport = .recording(take: 1)
+        await click(lines[2].midX, lines[2])
+        #expect(studio.playhead == Self.second, "a click in a take moved the playhead")
+        studio.transport = .idle
+
+        model.transport(.playStop)
+        await model.settleTransport()
+        try #require(studio.playback != .stopped, "the play started")
+        await click(lines[2].midX, lines[2])
+        let from = text.units[4].frames.lowerBound
+        #expect(studio.playback != .stopped, "the play goes on")
+        #expect(studio.playhead >= from && studio.playhead < from + 48_000, "paragraph 3")
+        await model.close()
+    }
+
     /// P5, P9: a click on a unit seeks and keeps the timeline range: a lanes range, and the range
     /// that a pane selection wrote. A click is the seek of `mouseDown` and the insertion point that
     /// the text view then puts at the unit.

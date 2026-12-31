@@ -89,7 +89,7 @@ extension Session {
         let base = old.gain.dB - (fix.first?.addedGain.dB ?? 0)
         let others = tracks[fix.track].clips.filter { $0.id != clip }
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         var (placed, made, head) = ([ClipID](), [FileID](), Frames.zero)
         copy.tracks[fix.track].clips.remove(ids: [clip])
         for (k, file) in written.enumerated() {

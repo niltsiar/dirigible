@@ -42,6 +42,17 @@ An older build skips an element that it does not know, and its next save deletes
 
 **Version.** `session.xml` is version 30 (`passageSessionVersion`) with a passage or with a link. A session with neither writes no element and no attribute, and keeps its version (0024 P6). The reader refuses `<passages>` and `passage` in a lower version. When this format is on `main`, each change of it takes a new version number, also when no file has a passage: a tester can have that build.
 
+**Refusals.** `Passage` has one initializer, and it checks the passage against the pool. The reader and each edit that stores a reading call it, so no edit can write a passage that the reader refuses. It refuses:
+
+- A passage ID or a clip ID with a character that the text rule of 0003 refuses.
+- A clip that a track with `layout` could not hold, a clip with a link, and two clips of one reading with one ID.
+- A reading with no clip, or with a length that is not in 1...2^40. Clips that overlap, that are not in start order, or that end after the reading.
+- A reading number less than 1, two readings with one number, and a `playing` that names no reading.
+
+The reader refuses what needs the whole file: a second `<passages>`, two passages with one ID, one of `passage` and `at` alone, an `at` outside ±2^40, and a link to an unknown passage or to one with another layout than the track. A clip of a bin cannot have a link.
+
+**Clip IDs.** `Session.clipIDs` holds the IDs of the clips of the tracks. `takenClipIDs` adds those of the readings, and each edit that makes a clip ID starts from it. So a new clip never gets the ID of a clip that a swap can bring back. A level edit of a clip that is only in a reading throws `.unknownClip`.
+
 ## Consequences
 
 - A build whose newest version is 29 refuses a session with a passage, and does not change it (0024 P3 and P4).

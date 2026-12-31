@@ -22,7 +22,7 @@ extension Session {
     package mutating func shuffleClose(_ clip: Clip, on track: TrackID) throws(SessionError) {
         let lane = try trackIndex(track)
         var copy = self
-        var taken = clipIDs
+        var taken = takenClipIDs
         try copy.rippleDelete([clip.range], lanes: [lane], naming: [track], taken: &taken)
         self = copy
     }

@@ -78,6 +78,7 @@ extension Session {
                 }
                 try Self.checkText(clip.id.rawValue)
                 try check(clip, on: track)
+                guard clip.link == nil else { throw .linkedClip(clip.id) }
                 guard clip.end <= excerpt.length else { throw .clipPastItemEnd(clip.id) }
             }
             for (left, right) in zip(lane.clips, lane.clips.dropFirst()) where right.start < left.end {

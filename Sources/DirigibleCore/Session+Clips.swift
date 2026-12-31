@@ -16,7 +16,7 @@ extension Session {
         try Self.checkText(clip.id.rawValue)
         try check(clip, on: tracks[index])
         if self.clip(clip.id) != nil { throw .duplicateID(clip.id.rawValue) }
-        var taken = clipIDs.union([clip.id])
+        var taken = takenClipIDs.union([clip.id])
         tracks[index].clips.overwrite(with: clip) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
     }
 
@@ -25,7 +25,7 @@ extension Session {
     /// at its turn, so an ID that an earlier track frees is free again.
     public mutating func clear(_ range: Range<Frames>, on tracks: [TrackID]) throws(SessionError) {
         for index in try trackIndices(tracks) {
-            var taken = clipIDs
+            var taken = takenClipIDs
             self.tracks[index].clips.clear([range]) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
         }
     }
@@ -36,7 +36,7 @@ extension Session {
     public mutating func split(_ id: ClipID, at frame: Frames, rightID: ClipID? = nil) throws(SessionError) -> ClipID {
         let (track, index) = try position(of: id)
         guard tracks[track].clips.index(cutting: frame) == index else { throw .frameOutsideClip(id, frame) }
-        var taken = clipIDs
+        var taken = takenClipIDs
         let right = rightID ?? Self.derivedID(of: id, at: frame, taken: &taken)
         try Self.checkText(right.rawValue)
         if self.clip(right) != nil { throw .duplicateID(right.rawValue) }
@@ -200,6 +200,11 @@ extension Session {
     /// crossfade half has media handle in the file (decision 0036). No gain point is after the end of
     /// the file (decision 0060), and no ride point. `ClipLane` checks the pairing.
     func check(_ clip: Clip, on track: Track) throws(SessionError) {
+        try Self.check(clip, on: track, files: files)
+    }
+
+    /// `check(_:on:)` with the pool as an argument.
+    static func check(_ clip: Clip, on track: Track, files: [FileID: AudioFile]) throws(SessionError) {
         guard clip.start.isInRange else { throw .frameOutOfRange }
         guard clip.offset >= .zero else { throw .clipOutsideFile(clip.id) }
         guard let file = files[clip.file] else { throw .unknownFile(clip.file) }
@@ -228,8 +233,15 @@ extension Session {
         throw .unknownClip(id)
     }
 
+    /// The IDs of the clips of the tracks.
     var clipIDs: Set<ClipID> {
         Set(tracks.flatMap { $0.clips.map(\.id) })
+    }
+
+    /// `clipIDs` and the IDs of the clips of the readings (decision 0090). An edit that makes an ID starts
+    /// from it, so no new clip has the ID of a clip that a swap can bring back.
+    var takenClipIDs: Set<ClipID> {
+        clipIDs.union(passages.lazy.flatMap(\.readings).flatMap(\.clips).map(\.id))
     }
 
     /// The first free ID of "<id>@<frame>", "<id>@<frame>-2", and so on. It goes into `taken`, so

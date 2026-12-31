@@ -83,11 +83,11 @@ import Testing
             id: "A", file: "fa", start: 0, offset: 0, length: 4_000, ride: envelope([(1_200, -1.37), (6_000, 2.5)]))
         let new = Clip(id: "P", file: "fb", start: 0, offset: 1_000, length: 3_500)
         session.passages = [
-            Passage(
+            try Passage(
                 id: "take-2-1", layout: .mono, playing: 2,
                 readings: [
                     Reading(number: 1, length: 4_000, clips: [old]), Reading(number: 2, length: 3_500, clips: [new]),
-                ])
+                ], files: session.files)
         ]
         session.archive = .flac
         #expect(session.fileVersion == sessionVersion, "the corpus has each versioned feature")

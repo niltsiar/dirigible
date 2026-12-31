@@ -30,6 +30,16 @@ struct ClipCopyTests: StereoClipSuite {
         #expect(copy.copy(id: "A") == source)
     }
 
+    /// The crossfade at the end adds half of its length, and becomes the fade of that edge.
+    @Test func theSoundingClipKeepsItsOtherFields() {
+        let expected = part {
+            $0.length = 100_480
+            $0.fades = Fades(fadeIn: 480, fadeOut: 960)!
+            $0.crossfades = .zero
+        }
+        #expect(Self.source.sounding == expected)
+    }
+
     enum Edit: CaseIterable { case cut, trim, rippleTrim, split, paste, splitStereo }
 
     /// Decisions 0035 and 0036 give the fades and the crossfade of each part.

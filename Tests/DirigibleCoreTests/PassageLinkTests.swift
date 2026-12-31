@@ -64,15 +64,17 @@ struct PassageLinkTests: StereoClipSuite {
         #expect(Self.places(session) == expected)
     }
 
-    /// The clip start stays, and the frames at it change as after a ripple delete of the head.
+    /// The clip start stays, and the frames at it change as after a ripple delete of the head. A passage with a part
+    /// on another track has no range, so the ripple does not measure the positions again.
     @Test func aRippleTrimMovesThePositionAtTheStartEdgeOnly() throws {
         let cases: [(edge: Fades.Edge, delta: Frames, position: Frames)] = [
             (.start, 3, 503), (.start, -3, 497), (.end, -3, 500),
         ]
         for (edge, delta, position) in cases {
             var session = try Self.session()
+            try session.move(session.split("A", at: 15_000), to: "u", start: 40_000)
             try session.rippleTrim("A", edge: edge, by: delta, on: ["t"], naming: [])
-            #expect(Self.places(session) == [[10_000, position]], "\(edge) by \(delta)")
+            #expect(Self.places(session) == [[10_000, position], [40_000, 5_500]], "\(edge) by \(delta)")
         }
     }
 

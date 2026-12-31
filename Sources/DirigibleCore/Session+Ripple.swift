@@ -17,6 +17,13 @@ extension Session {
     public mutating func rippleDelete(_ ranges: [Range<Frames>], on tracks: [TrackID], naming: [TrackID])
         throws(SessionError)
     {
+        try rippleDelete(ranges, on: tracks, naming: naming, keeping: [])
+    }
+
+    /// `rippleDelete(_:on:naming:)`, where no passage of `keeping` changes (`settlePassages`).
+    private mutating func rippleDelete(
+        _ ranges: [Range<Frames>], on tracks: [TrackID], naming: [TrackID], keeping: Set<PassageID>
+    ) throws(SessionError) {
         guard ranges.allSatisfy({ $0.lowerBound.isInRange && $0.upperBound.isInRange }) else {
             throw .frameOutOfRange
         }
@@ -26,7 +33,7 @@ extension Session {
         guard !cuttingTracks(tracks, naming: naming).isEmpty else { throw .noRippleTrack }
         var copy = self
         var taken = takenClipIDs
-        try copy.rippleDelete(merged, lanes: lanes, naming: naming, taken: &taken)
+        try copy.rippleDelete(merged, lanes: lanes, naming: naming, keeping: keeping, taken: &taken)
         if listsEveryTrack(tracks) { try copy.joinChapters(from: self) }
         self = copy
     }
@@ -88,29 +95,38 @@ extension Session {
     public mutating func rippleInsert(_ length: Frames, at frame: Frames, on tracks: [TrackID], naming: [TrackID])
         throws(SessionError)
     {
+        try rippleInsert(length, at: frame, on: tracks, naming: naming, keeping: [])
+    }
+
+    /// `rippleInsert(_:at:on:naming:)`, where no passage of `keeping` changes (`settlePassages`).
+    private mutating func rippleInsert(
+        _ length: Frames, at frame: Frames, on tracks: [TrackID], naming: [TrackID], keeping: Set<PassageID>
+    ) throws(SessionError) {
         guard length.isInRange, frame.isInRange else { throw .frameOutOfRange }
         let lanes = try trackIndices(tracks)
         guard length != .zero, !lanes.isEmpty else { return }
         guard !cuttingTracks(tracks, naming: naming).isEmpty else { throw .noRippleTrack }
         var copy = self
         var taken = takenClipIDs
-        try copy.rippleInsert(length, at: frame, lanes: lanes, naming: naming, taken: &taken)
+        try copy.rippleInsert(length, at: frame, lanes: lanes, naming: naming, keeping: keeping, taken: &taken)
         self = copy
     }
 
     /// Makes `range` longer or shorter by `change` frames, on each track of `tracks` in one edit: a ripple
     /// insert at its end, or a ripple delete of its last frames. So the later material moves by `change`. The
     /// range has at least the frames that it loses. A `change` of 0 changes nothing. The tracks, `naming`, and
-    /// the refusals are those of `rippleInsert` and `rippleDelete`. A throw changes nothing.
+    /// the refusals are those of `rippleInsert` and `rippleDelete`. A throw changes nothing. Give each passage of
+    /// a track that moves as one piece to `keeping`: it keeps its length and its positions (decision 0090).
     package mutating func changeLength(
-        of range: Range<Frames>, by change: Frames, on tracks: [TrackID], naming: [TrackID]
+        of range: Range<Frames>, by change: Frames, on tracks: [TrackID], naming: [TrackID],
+        keeping: Set<PassageID> = []
     ) throws(SessionError) {
         let end = range.upperBound
         assert(range.lowerBound <= end + change, "The range loses more frames than it has")
         if change > .zero {
-            try rippleInsert(change, at: end, on: tracks, naming: naming)
+            try rippleInsert(change, at: end, on: tracks, naming: naming, keeping: keeping)
         } else if change < .zero {
-            try rippleDelete((end + change)..<end, on: tracks, naming: naming)
+            try rippleDelete([(end + change)..<end], on: tracks, naming: naming, keeping: keeping)
         }
     }
 
@@ -156,24 +172,32 @@ extension Session {
         var taken = takenClipIDs
         copy.tracks[own].clips.ripple(at: index, with: trimmed)
         if change < .zero {
-            try copy.rippleDelete(
-                [edge == .end ? (at - span)..<at : at..<(at + span)], lanes: others, naming: naming, taken: &taken)
+            let removed = [edge == .end ? (at - span)..<at : at..<(at + span)]
+            try copy.settlePassages(on: own, after: .removed(removed), of: self, keeping: [], taken: &taken)
+            try copy.rippleDelete(removed, lanes: others, naming: naming, taken: &taken)
             if listsEveryTrack(tracks + [self.tracks[own].id]) { try copy.joinChapters(from: self) }
         } else {
+            try copy.settlePassages(
+                on: own, after: .inserted(span, at: at, longer: clip.link?.passage), of: self, keeping: [],
+                taken: &taken)
             try copy.rippleInsert(span, at: at, lanes: others, naming: naming, taken: &taken)
         }
         self = copy
     }
 
     /// The ripple delete of `lanes` and the markers, in one pass. The ranges are in range and
-    /// merged (`merged`). A lane that `cuttingTracks` leaves out follows.
+    /// merged (`merged`). A lane that `cuttingTracks` leaves out follows. On each other lane, each passage
+    /// that is not in `keeping` gets its new length (`settlePassages`).
     mutating func rippleDelete(
-        _ ranges: [Range<Frames>], lanes: [Int], naming: [TrackID], taken: inout Set<ClipID>
+        _ ranges: [Range<Frames>], lanes: [Int], naming: [TrackID], keeping: Set<PassageID> = [],
+        taken: inout Set<ClipID>
     ) throws(SessionError) {
+        let before = self
         let cutting = Set(cuttingTracks(lanes.map { tracks[$0].id }, naming: naming))
         for index in lanes {
             if cutting.contains(tracks[index].id) {
                 tracks[index].clips.rippleDelete(ranges) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
+                try settlePassages(on: index, after: .removed(ranges), of: before, keeping: keeping, taken: &taken)
             } else {
                 try tracks[index].clips.follow { $0.afterRippleDelete(of: ranges) }
             }
@@ -186,10 +210,12 @@ extension Session {
     }
 
     /// The ripple insert of `lanes` and the markers. The length and the frame are in range. A lane
-    /// that `cuttingTracks` leaves out follows: no clip splits.
+    /// that `cuttingTracks` leaves out follows: no clip splits. `keeping` is that of the ripple delete.
     mutating func rippleInsert(
-        _ length: Frames, at frame: Frames, lanes: [Int], naming: [TrackID], taken: inout Set<ClipID>
+        _ length: Frames, at frame: Frames, lanes: [Int], naming: [TrackID], keeping: Set<PassageID> = [],
+        taken: inout Set<ClipID>
     ) throws(SessionError) {
+        let before = self
         let cutting = Set(cuttingTracks(lanes.map { tracks[$0].id }, naming: naming))
         for index in lanes {
             let cuts = cutting.contains(tracks[index].id)
@@ -206,6 +232,11 @@ extension Session {
                 tracks[index].clips.split(at: at, frame: frame, rightID: right)
             }
             tracks[index].clips.shift(from: frame, by: length)
+            if cuts {
+                try settlePassages(
+                    on: index, after: .inserted(length, at: frame, longer: nil), of: before, keeping: keeping,
+                    taken: &taken)
+            }
         }
         // `setMarker` refuses a position past `Frames.limit`; the caller discards its copy.
         for marker in markers.values where marker.position >= frame {

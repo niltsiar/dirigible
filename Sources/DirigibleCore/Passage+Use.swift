@@ -43,7 +43,10 @@ extension Session {
             readings: passage.readings.map { $0.number == present.number ? present : $0 }, files: files)
         copy.tracks[index].clips.remove(ids: Set(tracks[index].clips.filter { $0.link?.passage == id }.map(\.id)))
         // The visible range is empty on this track now, so its other clips move and none is cut.
-        try copy.changeLength(of: range.visible, by: moved, on: tracks.map(\.id), naming: [track])
+        // The passages beside this one keep their places, so a swap back gives them back as they were.
+        try copy.changeLength(
+            of: range.visible, by: moved, on: tracks.map(\.id), naming: [track],
+            keeping: Set(tracks[index].clips.compactMap { $0.link?.passage }))
 
         let onTracks = copy.clipIDs
         var taken = copy.takenClipIDs
@@ -93,42 +96,46 @@ extension Session {
         }
     }
 
-    /// The reading that plays, as it is now: the linked clips on `track`, at their places in `range`, which is the
-    /// range of the passage there. The frames that a neighbor covers come from the list. Those at the end stay
-    /// at the end, also when the passage has another length now.
+    /// The reading that plays, as it is now: the linked clips on `track`, and the covered frames of `range`, which
+    /// is the range of the passage there.
+    func presentReading(of passage: Passage, on track: Track, in range: PassageRange) -> Reading {
+        var taken = takenClipIDs
+        return Reading(
+            number: passage.playing,
+            clips: track.clips.filter { $0.link?.passage == passage.id }
+                + coveredClips(of: passage, on: track, in: range, taken: &taken), in: range.full)
+    }
+
+    /// The frames of the reading that plays that a neighbor covers, at their places on the timeline and in order.
+    /// They come from the list. Those at the end stay at the end, also when the passage has another length now.
+    /// `range` is the range of the passage on `track`, which has a linked clip.
     ///
     /// A gain edit changes only the clips on the timeline. So a covered clip gets the level of the linked clip
-    /// next to it. No clip has a link, or a crossfade at an edge of the reading.
-    func presentReading(of passage: Passage, on track: Track, in range: PassageRange) -> Reading {
+    /// next to it. A clip with the ID of a linked clip gets a new one, which goes into `taken`.
+    func coveredClips(
+        of passage: Passage, on track: Track, in range: PassageRange, taken: inout Set<ClipID>
+    ) -> [Clip] {
         let listed = passage.readings.first { $0.number == passage.playing }!
-        var linked = track.clips.filter { $0.link?.passage == passage.id }
-        for index in linked.indices {
-            linked[index].start = linked[index].start - range.full.lowerBound
-            linked[index].link = nil
-        }
+        let linked = track.clips.filter { $0.link?.passage == passage.id }
         var used = Set(linked.map(\.id))
         func covered(_ frames: Range<Frames>, movedBy offset: Frames, beside neighbor: Clip) -> [Clip] {
             listed.parts(in: frames).map { part in
+                let start = part.start + offset
                 var id = part.id
                 if !used.insert(id).inserted {
-                    var taken = takenClipIDs.union(used)
-                    let place = range.full.lowerBound + part.start + offset
-                    id = Self.derivedID(of: id, at: place, taken: &taken)
+                    id = Self.derivedID(of: id, at: start, taken: &taken)
                     used.insert(id)
                 }
                 var clip = leveled(part, as: neighbor).copy(id: id)
-                clip.start = part.start + offset
+                clip.start = start
                 return clip
             }
         }
-        let before = covered(.zero..<range.coveredAtStart, movedBy: .zero, beside: linked[0])
+        let before = covered(.zero..<range.coveredAtStart, movedBy: range.full.lowerBound, beside: linked[0])
         let after = covered(
-            (listed.length - range.coveredAtEnd)..<listed.length, movedBy: range.length - listed.length,
+            (listed.length - range.coveredAtEnd)..<listed.length, movedBy: range.full.upperBound - listed.length,
             beside: linked[linked.count - 1])
-        // The lane drops each crossfade with no partner in the reading.
-        var lane = ClipLane()
-        lane.insert(sorted: before + linked + after)
-        return Reading(number: listed.number, length: range.length, clips: Array(lane))
+        return before + after
     }
 
     /// The clip with the level of `other`: the gain, the envelope, and the ride when both play one file. When
@@ -169,6 +176,21 @@ extension Session {
 }
 
 extension Reading {
+    /// The clips of the timeline as a reading over `range`. No clip has a link, or a crossfade at an edge of the
+    /// reading.
+    init(number: Int, clips: [Clip], in range: Range<Frames>) {
+        let placed = clips.map { clip in
+            var clip = clip
+            clip.start = clip.start - range.lowerBound
+            clip.link = nil
+            return clip
+        }
+        // The lane drops each crossfade with no partner in the reading.
+        var lane = ClipLane()
+        lane.insert(sorted: placed.sorted { $0.start < $1.start })
+        self.init(number: number, length: range.upperBound - range.lowerBound, clips: Array(lane))
+    }
+
     /// The parts of the clips in `range`, at their places in the reading.
     fileprivate func parts(in range: Range<Frames>) -> [Clip] {
         clips.filter { $0.range.overlaps(range) }.map { $0.cut(to: $0.range.clamped(to: range), id: $0.id) }

@@ -325,6 +325,22 @@ struct ReadingUseTests {
         _ = try session.checkedData()
     }
 
+    /// A split, a trim, a move, or a new neighbor near the passage. An edit that throws changes nothing.
+    static func randomEdit(_ session: inout Session, using random: inout SplitMix) {
+        let clip = session.tracks.flatMap(\.clips).randomElement(using: &random)!
+        let frame = Frames(Int.random(in: 94...116, using: &random))
+        let delta = Frames(Int.random(in: -3...3, using: &random))
+        switch Int.random(in: 0..<5, using: &random) {
+        case 0: _ = try? session.split(clip.id, at: frame)
+        case 1: try? session.trim(clip.id, to: min(clip.start + delta, clip.end - 1)..<clip.end)
+        case 2: try? session.trim(clip.id, to: clip.start..<max(clip.end + delta, clip.start + 1))
+        case 3: try? session.move(clip.id, to: "t", start: frame)
+        default:
+            let new = Clip(id: ClipID("n\(frame)"), file: "g", start: frame, offset: 300, length: 3)
+            try? session.place(new, on: "t")
+        }
+    }
+
     /// The rules `roundTrip`, `laterStays`, and `listValid` of the model, on edits that no table has.
     @Test func aSwapBackGivesTheSameAudioAfterRandomEdits() throws {
         var random = SplitMix(seed: 91)
@@ -338,18 +354,7 @@ struct ReadingUseTests {
             ]
             var session = try Self.session(old: parts, length: Frames(length))
             for _ in 0..<Int.random(in: 0...6, using: &random) {
-                let clip = session.tracks.flatMap(\.clips).randomElement(using: &random)!
-                let frame = Frames(Int.random(in: 94...116, using: &random))
-                let delta = Frames(Int.random(in: -3...3, using: &random))
-                switch Int.random(in: 0..<5, using: &random) {
-                case 0: _ = try? session.split(clip.id, at: frame)
-                case 1: try? session.trim(clip.id, to: min(clip.start + delta, clip.end - 1)..<clip.end)
-                case 2: try? session.trim(clip.id, to: clip.start..<max(clip.end + delta, clip.start + 1))
-                case 3: try? session.move(clip.id, to: "t", start: frame)
-                default:
-                    let new = Clip(id: ClipID("n\(frame)"), file: "g", start: frame, offset: 300, length: 3)
-                    try? session.place(new, on: "t")
-                }
+                Self.randomEdit(&session, using: &random)
             }
             let before = session
             guard let use = try? session.useReading(1, of: "p") else {

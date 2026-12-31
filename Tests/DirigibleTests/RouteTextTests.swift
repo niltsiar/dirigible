@@ -13,8 +13,8 @@ struct RouteTextTests {
                 channelsPerBuffer: [inputs], latency: 0))
     }
 
-    /// C13: the button cuts the end of its text, so the channel comes first. A device with one input shows no
-    /// channel, and a missing device keeps its channel.
+    /// C13: the button cuts the end of its text, so the channel comes first. Channel 1 of a device with one input
+    /// shows no channel. A route that the device cannot record and a missing device keep their channel.
     @Test(arguments: [
         ("en", "Ch 2: Duo", "Ch 1+2: Duo", "Ch 1: Device Not Connected"),
         ("de", "Kan. 2: Duo", "Kan. 1+2: Duo", "Kan. 1: Ger\u{e4}t nicht verbunden"),
@@ -32,6 +32,8 @@ struct RouteTextTests {
             routeButtonText(channels, uid: uid, devices: devices) { table[$0.rawValue] ?? $0.rawValue }
         }
         #expect(text("solo", .mono(1)) == "Desk Mic", "one input")
+        #expect(text("solo", .mono(2)) == mono.replacing("Duo", with: "Desk Mic"), "channel 2 of one input")
+        #expect(text("solo", .stereo(1, 2)) == pair.replacing("Duo", with: "Desk Mic"), "a pair of one input")
         #expect(text("duo", .mono(2)) == mono)
         #expect(text("duo", .stereo(1, 2)) == pair)
         #expect(text("gone", .mono(1)) == missing)

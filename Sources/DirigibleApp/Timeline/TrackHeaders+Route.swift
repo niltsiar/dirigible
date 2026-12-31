@@ -94,12 +94,12 @@ extension TrackRow {
 }
 
 /// The text of the input button: the channel first, because a narrow button cuts the end of its text.
-/// A connected device with one input needs no channel.
+/// Channel 1 of a connected device with one input needs no channel.
 func routeButtonText(
     _ channels: Route.Channels, uid: String, devices: [InputDevice], text: (L10n) -> String = { $0.text }
 ) -> String {
     let device = routeLabel(uid: uid, devices: devices, text: text)
-    if devices.first(where: { $0.uid == uid })?.channelCount == 1 { return device }
+    if channels == .mono(1), devices.first(where: { $0.uid == uid })?.channelCount == 1 { return device }
     return switch channels {
     case .mono(let channel): String(format: text(.trackRouteShort), channel, device)
     case .stereo(let left, let right): String(format: text(.trackRouteShortPair), left, right, device)

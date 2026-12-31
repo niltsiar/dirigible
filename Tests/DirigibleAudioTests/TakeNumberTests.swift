@@ -1,8 +1,8 @@
-import DirigibleCore
 import Foundation
 import Testing
 
 @testable import DirigibleAudio
+@testable import DirigibleCore
 
 /// A take number is never reused in a package (criterion 16).
 struct TakeNumberTests {
@@ -38,6 +38,24 @@ struct TakeNumberTests {
         #expect(try SegmentName.nextTake(in: package, session: session) == 10)
         try session.setRecording(Recording(take: 12, playheadFrame: 0, takeStartHostTimeNanos: 0, armedTracks: []))
         #expect(try SegmentName.nextTake(in: package, session: session) == 13)
+    }
+
+    /// The name of a take or of an import becomes a clip ID, and a swap can bring back the clip of a reading
+    /// (decision 0090).
+    @Test func aNewNameAvoidsTheClipIDsOfTheReadings() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 100))
+        let clip = Clip(id: "take9-1-1", file: "f", start: 0, offset: 0, length: 100)
+        session.passages = [
+            try Passage(
+                id: "take-2-1", layout: .mono, playing: 1, readings: [Reading(number: 1, length: 100, clips: [clip])],
+                files: session.files)
+        ]
+
+        #expect(try SegmentName.nextTake(in: package, session: session) == 10, "a new take")
+        let source = URL(filePath: "/x/take9-1-1.wav")
+        let stem = importStem(of: source, in: session, package: package, taken: [])
+        #expect(stem == "take9-1-1 2", "a new import")
     }
 
     /// A `Capture/` that does not list hides the takes that it holds. Control: the same folder with

@@ -51,7 +51,7 @@ An older build skips an element that it does not know, and its next save deletes
 
 The reader refuses what needs the whole file: a second `<passages>`, two passages with one ID, one of `passage` and `at` alone, an `at` outside ±2^40, and a link to an unknown passage or to one with another layout than the track. A clip of a bin cannot have a link.
 
-**Clip IDs.** `Session.clipIDs` holds the IDs of the clips of the tracks. `takenClipIDs` adds those of the readings, and each edit that makes a clip ID starts from it. So a new clip never gets the ID of a clip that a swap can bring back. A level edit of a clip that is only in a reading throws `.unknownClip`.
+**Clip IDs.** `Session.clipIDs` holds the IDs of the clips of the tracks. `takenClipIDs` adds those of the readings, and each edit that makes a clip ID starts from it. So a new clip never gets the ID of a clip that a swap can bring back. The name of a new clip file and the number of a new take avoid these IDs too, because each one becomes a clip ID. A level edit of a clip that is only in a reading throws `.unknownClip`.
 
 ## Consequences
 

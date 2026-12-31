@@ -57,7 +57,7 @@ public struct SegmentName: Hashable, Comparable, Sendable, CustomStringConvertib
         let files = captures + ((try? FileManager.default.contentsOfDirectory(atPath: clips)) ?? [])
         let ids =
             session.captures.keys.map(\.rawValue) + session.files.keys.map(\.rawValue)
-            + session.tracks.flatMap { $0.clips.map(\.id.rawValue) }
+            + session.takenClipIDs.map(\.rawValue)
         let takes =
             files.compactMap { $0.prefixMatch(of: /take([1-9][0-9]{0,8})(?![0-9])/).map { Int($0.1)! } }
             + ids.compactMap { SegmentName(id: $0)?.take }

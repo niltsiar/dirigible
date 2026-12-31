@@ -73,6 +73,17 @@ struct ShuffleTests: SessionSuite {
         #expect(["m1", "m2", "m3"].map { end.markers[MarkerID($0)]?.position } == [152_000, 96_000, 352_000])
     }
 
+    /// The clip "a@20000" is the right part of a split of a, and the drop cuts a at the same frame again. Control: the
+    /// new right part gets the ID of the moved clip, and the shuffle throws `.duplicateID`.
+    @Test mutating func aDropThatCutsAClipLeavesTheIDOfTheMovedClip() throws {
+        let part = try session.split("a", at: 20_000)
+        try session.shuffle(part, to: "t2", start: 480_000)
+        try session.trim("a", to: 0..<40_000)
+        try session.shuffle(part, to: "t1", start: 20_000)
+        #expect(lane("t1").map(\.id) == ["a", "a@20000", "a@20000-2", "b", "c", "d"])
+        #expect(lane("t1").prefix(3).map(\.start) == [0, 20_000, 48_000])
+    }
+
     /// C43 with decision 0073: the source and the target lane are named, so a follow target splits and a
     /// follow source closes; a third follow track `t3` stays as it is.
     @Test mutating func aFollowTrackThatIsNotTheTargetStays() throws {

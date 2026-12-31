@@ -72,6 +72,25 @@ extension SessionFileTests {
         #expect(read5?.tracks.first?.isMuted == true, "control: muted in version 5 reads")
     }
 
+    /// `XMLDocument` writes a tab in an attribute as it is and reads it as a space, so a session with such an
+    /// ID opens and then does not save.
+    @Test func aClipIDWithATabIsRefused() throws {
+        let files = #"<file id="f1" path="a.wav" channels="1" length="10"/>"#
+        let clip = #"<clip id="c&#x9;1" file="f1" start="0" offset="0" length="10" gain="0"/>"#
+        let track = #"<track id="t1" name="A" gain="0" layout="mono">\#(clip)</track>"#
+        let item =
+            #"<item id="i1" name="I" kind="clips" length="10"><lane source="t1" name="A" layout="mono">\#(clip)</lane></item>"#
+        let bins = #"<bins><bin id="b1" name="B">\#(item)</bin></bins>"#
+        for (place, xml) in [
+            ("a track", document(files: files, tracks: track)),
+            ("a bin", document(version: "\(binSessionVersion)", files: files, recording: bins)),
+        ] {
+            #expect(throws: SessionFileError.invalidSession(.invalidText("c\t1")), "a clip of \(place)") {
+                try Session(xml: Data(xml.utf8))
+            }
+        }
+    }
+
     /// Crossfades F1: the reader refuses each bad crossfade, and reads a written 0 as none.
     @Test func theReaderRefusesEachBadCrossfade() throws {
         let files =

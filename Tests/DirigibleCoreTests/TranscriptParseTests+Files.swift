@@ -3,7 +3,7 @@ import Testing
 
 @testable import DirigibleCore
 
-/// The WebVTT and SRT files of other programs (run release-10-hardening, criteria H1 to H3).
+/// The WebVTT and SRT files of other programs (run release-10-hardening, criteria H1 to H4).
 extension TranscriptParseTests {
     /// A file, and the start in seconds and the text of each cue that it gives. Each cue has 1 s.
     struct CueFile: CustomTestStringConvertible {
@@ -199,4 +199,48 @@ extension TranscriptParseTests {
 
     /// H3. A fix for the files of other programs changes none of these.
     @Test(arguments: goodFiles) func filesThatReadWellStay(file: CueFile) throws { try file.check() }
+
+    static let whisperJSON = #"{"segments":[{"words":[{"word":"Olé","start":1,"end":2}]}]}"#
+    static let podcastJSON = #"{"segments":[{"startTime":1,"endTime":2,"body":"Olé"}]}"#
+
+    /// The bytes of `text`, after `mark`.
+    static func bytes(_ text: String, _ encoding: String.Encoding, mark: [UInt8] = []) -> Data {
+        Data(mark) + text.data(using: encoding)!
+    }
+
+    /// H4. A file in UTF-16 with its byte order mark reads as the same text in UTF-8.
+    @Test(arguments: [whisperSRT, numberedVTT, whisperJSON, podcastJSON], [false, true])
+    func utf16ReadsAsUTF8(text: String, bigEndian: Bool) throws {
+        let data =
+            bigEndian
+            ? Self.bytes(text, .utf16BigEndian, mark: [0xFE, 0xFF])
+            : Self.bytes(text, .utf16LittleEndian, mark: [0xFF, 0xFE])
+        #expect(try TranscriptFile(data: data) == parse(text))
+    }
+
+    static let accented: String = whisperSRT.replacing("Hello", with: "Olé")
+    static let otherEncodings: [(name: String, data: Data)] = [
+        ("Windows-1252", bytes(accented, .windowsCP1252)),
+        ("UTF-16 with no mark and an accent", bytes(accented, .utf16LittleEndian)),
+        ("SRT in little endian", bytes(whisperSRT, .utf16LittleEndian)),
+        ("SRT in big endian", bytes(whisperSRT, .utf16BigEndian)),
+        ("WebVTT in little endian", bytes(numberedVTT, .utf16LittleEndian)),
+        ("WebVTT in big endian", bytes(numberedVTT, .utf16BigEndian)),
+        ("JSON in big endian", bytes(#"{"words":[{"word":"Hi","start":0,"end":1}]}"#, .utf16BigEndian)),
+        ("UTF-32", bytes(whisperSRT, .utf32LittleEndian)),
+        ("UTF-32 with its mark", bytes(whisperSRT, .utf32LittleEndian, mark: [0xFF, 0xFE, 0, 0])),
+    ]
+
+    /// H4. Each file in another encoding says so, also with only ASCII letters, where UTF-16 is valid UTF-8.
+    @Test(arguments: otherEncodings) func theEncodingOfAFile(name: String, data: Data) {
+        #expect(throws: TranscriptFileError.notUTF8, "\(name)") { try TranscriptFile(data: data) }
+    }
+
+    /// H4. A text that is no transcript keeps its reason, also in UTF-16.
+    @Test func aReadableTextIsNotAnEncodingFault() {
+        let text = "not a transcript"
+        for data in [Data(text.utf8), Self.bytes(text, .utf16LittleEndian, mark: [0xFF, 0xFE])] {
+            #expect(throws: TranscriptFileError.unreadable) { try TranscriptFile(data: data) }
+        }
+    }
 }

@@ -861,6 +861,7 @@
 "error.correct.busy" = "La session est occupée. Appuyez de nouveau sur Retour quand elle est prête.";
 "panel.transcript.track" = "Piste\U00A0:";
 "alert.transcript.badfile" = "%@ n\U2019est pas une transcription JSON, WebVTT ou SRT avec des mots horodatés.";
+"alert.transcript.encoding" = "%@ n\U2019est pas du texte UTF-8. Enregistrez le fichier en UTF-8, puis importez-le à nouveau.";
 "alert.transcript.take" = "La transcription n\U2019a pas été importée pendant qu\U2019une prise était en cours.";
 "alert.transcript.unreadable" = "%@ n\U2019a pas pu être lu. %@";
 "alert.transcript.busy" = "La transcription n\U2019a pas été importée pendant que la session était occupée.";

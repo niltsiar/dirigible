@@ -14,7 +14,7 @@ struct TranscriptParseTests {
         let url = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../scripts/eval/agent-transcript.json")
         let file = try TranscriptFile(data: Data(contentsOf: url))
-        #expect(file.units.count == 95 && file.untimed == 0 && !file.cues)
+        #expect(file.units.count == 95 && file.untimed == 0 && file.kind == .words)
         #expect(
             file.units.prefix(2) == [
                 .init(start: 6.0, end: 6.42, text: "Welcome"), .init(start: 6.5, end: 6.75, text: "to"),
@@ -32,8 +32,19 @@ struct TranscriptParseTests {
                 + #"{"start":5,"end":6,"text":"x","words":[{"word":"Four","start":5.1,"end":5.5}]}]}"#)
         #expect(file.units.map(\.text) == ["One two.", "Three", "Four"])
         #expect(file.units.map(\.start) == [1, 3, 5.1])
-        #expect(file.cues, "two segments have no word times")
-        #expect(try parse(#"{"segments":[{"start":1,"end":2,"text":"One."}]}"#).cues, "no segment has words")
+        #expect(file.kind == .mixed, "two segments have no word times")
+        #expect(try parse(#"{"segments":[{"start":1,"end":2,"text":"One."}]}"#).kind == .cues, "no segment has words")
+    }
+
+    /// A segment with no words and no text, or with no time, gives no unit, so it does not make the file mixed.
+    @Test(
+        arguments: [
+            (#"{"start":3,"end":4,"text":" "}"#, .words), (#"{"start":4,"end":3,"text":"Back."}"#, .words),
+            (#"{"start":3,"end":4,"text":"And tea."}"#, .mixed),
+        ] as [(String, TranscriptFile.Kind)])
+    func aSegmentWithNoTextIsNoCue(segment: String, kind: TranscriptFile.Kind) throws {
+        let words = #"{"words":[{"word":" We","start":1,"end":2},{"word":" had","start":2,"end":3}]}"#
+        #expect(try parse(#"{"segments":[\#(words),\#(segment)]}"#).kind == kind)
     }
 
     /// T1. The top-level words of the API win over its segments, which have no words.
@@ -109,7 +120,7 @@ struct TranscriptParseTests {
             file.units == [
                 .init(start: 1, end: 2.5, text: "Hi there everyone & you"), .init(start: 3, end: 4, text: "Hello"),
             ])
-        #expect(file.cues)
+        #expect(file.kind == .cues)
     }
 
     /// T2. mm:ss.ttt and hh:mm:ss.ttt, CRLF lines.
@@ -137,7 +148,7 @@ struct TranscriptParseTests {
         for text in empty + [onlyBadTimes] {
             #expect(throws: TranscriptFileError.noTimedWord, "\(text)") { try parse(text) }
         }
-        #expect(throws: TranscriptFileError.unreadable) { try TranscriptFile(data: Data([0xFF, 0xFE, 0x00])) }
+        #expect(throws: TranscriptFileError.notUTF8) { try TranscriptFile(data: Data([0xFF, 0xFE, 0x00])) }
     }
 
     /// A Podcasting 2.0 JSON file of `segments`. A nil speaker or end is left out.
@@ -175,7 +186,7 @@ struct TranscriptParseTests {
                 .init(start: 1.5, end: 2, text: "your"), .init(start: 2.25, end: 2.5, text: "father."),
                 .init(start: 2.75, end: 3, text: "Nooooo"),
             ])
-        #expect(file.untimed == 0 && !file.cues && file.speakers == 2)
+        #expect(file.untimed == 0 && file.kind == .words && file.speakers == 2)
     }
 
     /// C7. A space segment gives no unit, and a punctuation segment joins its word. No word joins the word of
@@ -189,7 +200,7 @@ struct TranscriptParseTests {
                 .init(start: 2.5, end: 3, text: "So"), .init(start: 3.5, end: 4, text: "we"),
                 .init(start: 4.5, end: 5, text: "go"), .init(start: 5, end: 5.5, text: "Because"),
             ])
-        #expect(!spaced.cues)
+        #expect(spaced.kind == .words)
         let bare = try Self.podcast("Ana", ["All", "right", ".", "So"])
         #expect(bare.units.map(\.text) == ["All", "right", ".", "So"])
     }
@@ -207,9 +218,9 @@ struct TranscriptParseTests {
                 .init(start: 1, end: 3, text: "And two chairs."), .init(start: 3, end: 4, text: "Yes."),
                 .init(start: 4, end: 5, text: "No."),
             ])
-        #expect(phrases.cues)
+        #expect(phrases.kind == .cues)
         let words = try Self.podcast("Ana", ["We had one microphone.", "And", "chairs."])
-        #expect(words.units.count == 3 && !words.cues)
+        #expect(words.units.count == 3 && words.kind == .words)
     }
 
     /// C9. A segment with no end goes to the next later start, also with two segments at one start and with a later

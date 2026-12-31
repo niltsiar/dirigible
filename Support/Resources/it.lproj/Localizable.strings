@@ -861,6 +861,7 @@
 "error.correct.busy" = "La sessione è occupata. Premi di nuovo Invio quando è pronta.";
 "panel.transcript.track" = "Traccia:";
 "alert.transcript.badfile" = "%@ non è una trascrizione JSON, WebVTT o SRT con parole temporizzate.";
+"alert.transcript.encoding" = "%@ non è testo UTF-8. Salva il file in UTF-8, poi importalo di nuovo.";
 "alert.transcript.take" = "La trascrizione non è stata importata mentre un take era in corso.";
 "alert.transcript.unreadable" = "Impossibile leggere %@. %@";
 "alert.transcript.busy" = "La trascrizione non è stata importata mentre la sessione era occupata.";

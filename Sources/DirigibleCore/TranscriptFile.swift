@@ -4,6 +4,8 @@ import Foundation
 public enum TranscriptFileError: Error, Hashable, Sendable {
     /// The data is not WebVTT, not JSON of the Whisper or the Podcasting 2.0 shape, and has no SRT timing line.
     case unreadable
+    /// The data is not text in UTF-8, or in UTF-16 with a byte order mark.
+    case notUTF8
     /// No unit with a usable time and a text is left.
     case noTimedWord
 }
@@ -18,40 +20,33 @@ public struct TranscriptFile: Hashable, Sendable {
         public let text: String
     }
 
+    /// What the units are. A cue has no word times, so a cut removes it whole: a WebVTT or SRT cue, a Whisper segment
+    /// with no words, as a WhisperX segment that did not align, or each segment of Podcasting 2.0 JSON with a phrase in
+    /// at least half of its segments.
+    public enum Kind: Hashable, Sendable { case words, cues, mixed }
+
+    private typealias RawUnit = (start: Double?, end: Double?, text: String, isCue: Bool)
+
     /// The units with a usable time and a text, in file order.
     public let units: [Unit]
     /// The count of units with no usable time: none (an unaligned WhisperX word), end before start,
     /// negative, or not finite. A unit with no length keeps its text, so a match finds it.
     public let untimed: Int
-    /// True when a unit has no word times: WebVTT or SRT cues, a Whisper segment with no words, as a
-    /// WhisperX segment that did not align, or Podcasting 2.0 JSON with a phrase in at least half of its
-    /// segments. A cut removes such a unit whole.
-    public let cues: Bool
+    public let kind: Kind
     /// The count of the names of speakers in Podcasting 2.0 JSON. 0 for each other format.
     public let speakers: Int
 
-    /// After an optional byte order mark, `WEBVTT` is WebVTT, and `{` or `[` after white space is JSON:
-    /// Podcasting 2.0 when a segment has a `body`, else Whisper. Other text is SRT.
     public init(data: Data) throws(TranscriptFileError) {
-        guard let text = String(data: data, encoding: .utf8) else { throw .unreadable }
-        let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
-        let raw: [(Double?, Double?, String)]
-        let cues: Bool
-        var speakers = 0
-        if body.hasPrefix("WEBVTT") {
-            (raw, cues) = (Self.cues(body), true)
-        } else if let first = body.first(where: { !$0.isWhitespace }), "{[".contains(first) {
-            if let podcast = try Self.podcast(data) {
-                (raw, cues, speakers) = podcast
-            } else {
-                (raw, cues) = try Self.whisper(data)
-            }
-        } else {
-            (raw, cues) = (try Self.srt(body), true)
+        guard let text = Self.text(of: data) else { throw .notUTF8 }
+        let raw: [RawUnit]
+        let speakers: Int
+        do throws(TranscriptFileError) { (raw, speakers) = try Self.read(text) } catch {
+            // UTF-16 with no byte order mark is valid UTF-8 for ASCII letters: each second byte is 0.
+            throw error == .unreadable && text.unicodeScalars.contains("\0") ? .notUTF8 : error
         }
         var units: [Unit] = []
-        var untimed = 0
-        for (start, end, text) in raw {
+        var (untimed, cues) = (0, 0)
+        for (start, end, text, isCue) in raw {
             let text = Self.cleaned(text)
             guard !text.isEmpty else { continue }
             guard let start, let end, start.isFinite, end.isFinite, start >= 0, end >= start else {
@@ -59,12 +54,34 @@ public struct TranscriptFile: Hashable, Sendable {
                 continue
             }
             units.append(Unit(start: start, end: end, text: text))
+            if isCue { cues += 1 }
         }
         guard !units.isEmpty else { throw .noTimedWord }
         self.units = units
         self.untimed = untimed
-        self.cues = cues
         self.speakers = speakers
+        kind = cues == 0 ? .words : cues == units.count ? .cues : .mixed
+    }
+
+    /// The text of UTF-8, or of UTF-16 with a byte order mark.
+    private static func text(of data: Data) -> String? {
+        if let text = String(data: data, encoding: .utf8) { return text }
+        let isMarked = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        guard isMarked, data.count.isMultiple(of: 2) else { return nil }
+        return String(data: data, encoding: .utf16)
+    }
+
+    /// The units and the count of the speakers. After an optional byte order mark, `WEBVTT` is WebVTT, and `{` or `[`
+    /// after white space is JSON: Podcasting 2.0 when a segment has a `body`, else Whisper. Other text is SRT.
+    private static func read(_ text: String) throws(TranscriptFileError) -> ([RawUnit], speakers: Int) {
+        let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        if body.hasPrefix("WEBVTT") { return (cues(body), 0) }
+        guard let first = body.first(where: { !$0.isWhitespace }), "{[".contains(first) else {
+            return (try srt(body), 0)
+        }
+        let data = Data(body.utf8)
+        if let podcast = try Self.podcast(data) { return podcast }
+        return (try whisper(data), 0)
     }
 
     /// The text with each run of white space as one space, no other control character, and no space
@@ -97,9 +114,8 @@ public struct TranscriptFile: Hashable, Sendable {
         let segments: [Segment]
     }
 
-    /// The units, true when they are cues, and the count of the speakers. Nil when no segment has a `body`.
-    private static func podcast(_ data: Data) throws(TranscriptFileError) -> ([(Double?, Double?, String)], Bool, Int)?
-    {
+    /// The units and the count of the speakers. Nil when no segment has a `body`.
+    private static func podcast(_ data: Data) throws(TranscriptFileError) -> ([RawUnit], speakers: Int)? {
         guard let keys = try? JSONDecoder().decode(PodcastKeys.self, from: data),
             keys.segments.contains(where: \.hasBody)
         else { return nil }
@@ -137,9 +153,9 @@ public struct TranscriptFile: Hashable, Sendable {
         let words = runs.flatMap(\.words)
         let spaced = !cues && areSpaced(words)
         // No word joins over a change of speaker, also with no space segment there.
-        let units = runs.flatMap { Self.units($0.words, spaced: spaced) }
+        let units = runs.flatMap { Self.units($0.words, spaced: spaced, areCues: cues) }
         let speakers = Set(runs.map { cleaned($0.speaker ?? "") }).subtracting([""])
-        return (units, cues, speakers.count)
+        return (units, speakers.count)
     }
 
     private struct Whisper: Decodable {
@@ -158,20 +174,19 @@ public struct TranscriptFile: Hashable, Sendable {
         let words: [Word]?
     }
 
-    /// The units, and true when a unit is a segment with no words.
-    private static func whisper(_ data: Data) throws(TranscriptFileError) -> ([(Double?, Double?, String)], Bool) {
+    /// The words, and each segment with no words as a cue.
+    private static func whisper(_ data: Data) throws(TranscriptFileError) -> [RawUnit] {
         guard let file = try? JSONDecoder().decode(Whisper.self, from: data) else { throw .unreadable }
         // The API gives segments with no words and the words at the top level: the words win.
-        if let words = file.words, !words.isEmpty { return (units(words, spaced: areSpaced(words)), false) }
+        if let words = file.words, !words.isEmpty { return units(words, spaced: areSpaced(words)) }
         let segments = file.segments ?? []
         let spaced = areSpaced(segments.flatMap { $0.words ?? [] })
-        let units = segments.flatMap { segment in
+        return segments.flatMap { segment -> [RawUnit] in
             guard let words = segment.words, !words.isEmpty else {
-                return [(segment.start, segment.end, segment.text ?? "")]
+                return [(segment.start, segment.end, segment.text ?? "", true)]
             }
             return Self.units(words, spaced: spaced)
         }
-        return (units, segments.contains { ($0.words ?? []).isEmpty })
     }
 
     /// True for the words of Whisper, which writes a space before each new word. WhisperX and the API write none.
@@ -181,17 +196,17 @@ public struct TranscriptFile: Hashable, Sendable {
 
     /// The units of the words of one segment. In `spaced` words, a word with no space before it is the rest of the word
     /// before it, as ".5" after " 3", but a word of a script that writes no spaces is not.
-    private static func units(_ words: [Whisper.Word], spaced: Bool) -> [(Double?, Double?, String)] {
-        var units: [(start: Double?, end: Double?, text: String)] = []
+    private static func units(_ words: [Whisper.Word], spaced: Bool, areCues: Bool = false) -> [RawUnit] {
+        var units: [RawUnit] = []
         for word in words {
             if spaced, let last = units.last, let end = last.text.last, let first = word.word.first,
                 !first.isWhitespace, !(end.isUnspaced && first.isUnspaced)
             {
                 // A rest with no time, or with a bad one, keeps the time of its word.
                 let ends = [last.end, word.end].compactMap(\.self)
-                units[units.count - 1] = (last.start ?? word.start, ends.max(), last.text + word.word)
+                units[units.count - 1] = (last.start ?? word.start, ends.max(), last.text + word.word, areCues)
             } else {
-                units.append((word.start, word.end, word.word))
+                units.append((word.start, word.end, word.word, areCues))
             }
         }
         return units
@@ -246,7 +261,7 @@ public struct TranscriptFile: Hashable, Sendable {
     /// and a time there that does not parse gives a unit with no time. In the header, both times must parse.
     /// A later line with two times starts a cue too, but a range such as "10:00 --> 11:00" is text when the times of
     /// the cue have a fraction.
-    private static func cues(_ text: String) -> [(Double?, Double?, String)] {
+    private static func cues(_ text: String) -> [RawUnit] {
         let blocks = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").components(separatedBy: "\n\n")
         var reader = CueLines()
         for (index, block) in blocks.enumerated() {
@@ -268,7 +283,7 @@ public struct TranscriptFile: Hashable, Sendable {
             reader.close()
         }
         return reader.cues.map { cue in
-            (cue.start, cue.end, decoded(cue.lines.joined(separator: " ").replacing(/<[^>]*>/, with: "")))
+            (cue.start, cue.end, decoded(cue.lines.joined(separator: " ").replacing(/<[^>]*>/, with: "")), true)
         }
     }
 
@@ -308,7 +323,7 @@ public struct TranscriptFile: Hashable, Sendable {
     /// One unit per cue: a timing line `hh:mm:ss,ttt --> hh:mm:ss,ttt`, then the text lines, to the
     /// next blank line. The index before a timing line is ignored, and so are the tags of
     /// the text: `<...>` and `{\...}`. A comma reads as a dot. No timing line is no SRT.
-    private static func srt(_ text: String) throws(TranscriptFileError) -> [(Double?, Double?, String)] {
+    private static func srt(_ text: String) throws(TranscriptFileError) -> [RawUnit] {
         var reader = CueLines()
         for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             if line.allSatisfy(\.isWhitespace) {
@@ -321,7 +336,7 @@ public struct TranscriptFile: Hashable, Sendable {
         }
         guard !reader.cues.isEmpty else { throw .unreadable }
         return reader.cues.map { cue in
-            (cue.start, cue.end, cue.lines.joined(separator: " ").replacing(/<[^>]*>|\{\\[^}]*\}/, with: ""))
+            (cue.start, cue.end, cue.lines.joined(separator: " ").replacing(/<[^>]*>|\{\\[^}]*\}/, with: ""), true)
         }
     }
 

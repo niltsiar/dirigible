@@ -18,7 +18,7 @@ extension TranscriptParseTests {
                 .init(start: 1, end: 3.5, text: "Hello there."), .init(start: 3.5, end: 5.12, text: "How are you?"),
                 .init(start: 3723.004, end: 3724, text: "Fine, thanks."),
             ])
-        #expect(file.cues && file.untimed == 0)
+        #expect(file.kind == .cues && file.untimed == 0)
     }
 
     /// C9. CRLF, CR, and a byte order mark read as LF; the index line is optional; a dot before the
@@ -46,6 +46,6 @@ extension TranscriptParseTests {
         #expect(try parse("WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n").units.map(\.text) == ["Hi"])
         let marked = "\u{FEFF}WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n"
         #expect(try parse(marked).units.map(\.text) == ["Hi"], "WebVTT after a BOM")
-        #expect(try !parse(word).cues && parse(Self.whisperSRT).cues)
+        #expect(try parse(word).kind == .words && parse(Self.whisperSRT).kind == .cues)
     }
 }

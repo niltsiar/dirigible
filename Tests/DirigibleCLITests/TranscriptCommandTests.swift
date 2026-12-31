@@ -131,6 +131,27 @@ struct TranscriptCommandTests {
                 == CLIResult(status: 0, stdout: "1\ntake 1: 3 words placed, 0 skipped\n", stderr: report))
     }
 
+    /// A Whisper file with words and one segment with no word times counts words, and says that some are cues. An empty
+    /// segment is no cue.
+    @Test(
+        arguments: [
+            ("And tea.", 3, ": some are cues, and a cut removes a whole cue."), ("", 2, ""),
+        ])
+    func importReportsSomeCues(text: String, count: Int, note: String) async throws {
+        let file = package.folder.appending(path: "t.json")
+        let words = #"{"words":[{"word":" We","start":1,"end":2},{"word":" had","start":2,"end":3}]}"#
+        try Data(#"{"segments":[\#(words),{"start":3,"end":4,"text":"\#(text)"}]}"#.utf8).write(to: file)
+
+        let whole = try await package.run("transcript", "import", "PKG", file.path, "--track", "host")
+        let take = try TranscriptTakeImportTests.oneTake()
+        let inTake = try await take.run("transcript", "import", "PKG", file.path, "--track", "t1", "--take", "1")
+
+        let end = note.isEmpty ? "." : note
+        #expect(whole == CLIResult(status: 0, stdout: "1\nImported \(count) words\(end)\n", stderr: ""))
+        #expect(
+            inTake == CLIResult(status: 0, stdout: "1\ntake 1: \(count) words placed, 0 skipped\(note)\n", stderr: ""))
+    }
+
     /// Code gate 2 item 2: a word with no length stays matchable text, and a cut of only that word
     /// exits 1 with the nothing-to-cut text and changes nothing.
     @Test func cutOfAWordWithNoLengthExits1() async throws {
@@ -165,12 +186,14 @@ struct TranscriptCommandTests {
                     stderr: "Skipped 1 word over audio that an earlier clip already gave.\n"))
     }
 
-    /// T3: a file that is not a transcript, and one with no timed word, exit 1 with the file and the
-    /// reason, and change nothing.
+    /// T3: a file that is not a transcript, one in another encoding, and one with no timed word, exit 1 with the file
+    /// and the reason, and change nothing.
     @Test func badFileChangesNothing() async throws {
         let before = try package.xml()
         let text = package.folder.appending(path: "notes.txt")
         try Data("not a transcript".utf8).write(to: text)
+        let latin = package.folder.appending(path: "latin.srt")
+        try #require("1\n00:00:01,000 --> 00:00:02,000\nOlé".data(using: .windowsCP1252)).write(to: latin)
         let untimed = package.folder.appending(path: "untimed.json")
         try Data(#"{"words":[{"word":"a"}]}"#.utf8).write(to: untimed)
         #expect(
@@ -179,6 +202,12 @@ struct TranscriptCommandTests {
                     status: 1, stdout: "",
                     stderr:
                         "Error: \(text.path): the file is not WebVTT, SRT, Whisper JSON, or Podcasting 2.0 JSON.\n"))
+        #expect(
+            try await package.run("transcript", "import", "PKG", latin.path, "--track", "host")
+                == CLIResult(
+                    status: 1, stdout: "",
+                    stderr:
+                        "Error: \(latin.path): the file is not UTF-8 text. Save it as UTF-8, then import it again.\n"))
         #expect(
             try await package.run("transcript", "import", "PKG", untimed.path, "--track", "host")
                 == CLIResult(status: 1, stdout: "", stderr: "Error: \(untimed.path): no word has a usable time.\n"))

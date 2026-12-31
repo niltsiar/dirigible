@@ -749,6 +749,7 @@ enum L10n: String, CaseIterable {
     case errorCorrectBusy = "error.correct.busy"
     case panelTranscriptTrack = "panel.transcript.track"
     case alertTranscriptBadFile = "alert.transcript.badfile"
+    case alertTranscriptEncoding = "alert.transcript.encoding"
     case alertTranscriptTake = "alert.transcript.take"
     case alertTranscriptUnreadable = "alert.transcript.unreadable"
     case alertTranscriptBusy = "alert.transcript.busy"

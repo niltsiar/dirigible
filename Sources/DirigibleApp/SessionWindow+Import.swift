@@ -128,6 +128,7 @@ extension SessionWindow {
 enum TranscriptReadError: Error, Sendable {
     case unreadable(reason: String)
     case notTranscript
+    case notUTF8
 }
 
 extension SessionWindow {
@@ -165,7 +166,7 @@ extension SessionWindow {
             do throws(TranscriptFileError) {
                 return .success(try TranscriptFile(data: data))
             } catch {
-                return .failure(.notTranscript)
+                return .failure(error == .notUTF8 ? .notUTF8 : .notTranscript)
             }
         }
         importJob?.task = Task { [weak self] in
@@ -186,6 +187,9 @@ extension SessionWindow {
             return
         case .failure(.notTranscript):
             alert = .transcriptImport(L10n.alertTranscriptBadFile.format(url.lastPathComponent))
+            return
+        case .failure(.notUTF8):
+            alert = .transcriptImport(L10n.alertTranscriptEncoding.format(url.lastPathComponent))
             return
         }
         guard case .open(let studio) = phase else { return }

@@ -861,6 +861,7 @@
 "error.correct.busy" = "De sessie is bezig. Druk opnieuw op Return als die klaar is.";
 "panel.transcript.track" = "Spoor:";
 "alert.transcript.badfile" = "%@ is geen JSON-, WebVTT- of SRT-transcript met woorden met tijden.";
+"alert.transcript.encoding" = "%@ is geen UTF-8-tekst. Bewaar het bestand als UTF-8 en importeer het opnieuw.";
 "alert.transcript.take" = "Het transcript is niet geïmporteerd terwijl een take bezig was.";
 "alert.transcript.unreadable" = "%@ kon niet worden gelezen. %@";
 "alert.transcript.busy" = "Het transcript is niet geïmporteerd terwijl de sessie bezig was.";

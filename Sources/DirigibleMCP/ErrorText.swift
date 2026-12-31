@@ -182,6 +182,7 @@ extension TranscriptFileError {
     package var message: String {
         switch self {
         case .unreadable: "the file is not WebVTT, SRT, Whisper JSON, or Podcasting 2.0 JSON."
+        case .notUTF8: "the file is not UTF-8 text. Save it as UTF-8, then import it again."
         case .noTimedWord: "no word has a usable time."
         }
     }

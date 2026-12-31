@@ -37,6 +37,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 land="$here/land.sh"
+source "$here/hook-cases.sh"
 failures=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -235,6 +236,74 @@ no_side_effects() {
   ! git -C "$c/origin.git" show-ref -q --verify refs/heads/feat/x || fail "$1: the branch is on origin"
 }
 
+# row_case <ok|nowiki|dirty|nogoal|late>: a land with a run.md; sets rows to the run log.
+row_case() {
+  setup
+  old="$(git -C "$c/other" rev-parse HEAD)"
+  [[ "$1" != nogoal ]] || printf '# Run case\n\n- Status: open\n' > "$c/run.md"
+  [[ "$1" == nogoal ]] || printf '# Run case\n\n- Status: open\n- Goal: demo-goal\n- Branch: feat/x\n' > "$c/run.md"
+  export DIRIGIBLE_WIKI="$tmp/wiki-$1"
+  "$here/wiki.py" init > /dev/null || fail "row $1: wiki init"
+  [[ "$1" != nowiki ]] || export FAKE_WIKI_GONE=1
+  [[ "$1" != dirty ]] || echo stray > "$DIRIGIBLE_WIKI/stray.txt"
+  land_in "Add x" "$c/pr.md"
+  code=$?
+  new="$(git -C "$c/origin.git" rev-parse main)"
+  [[ $code -eq 0 ]] || fail "row $1: exit $code: $(cat "$c/out")"
+  grep -qx "range: $old..$new" "$c/out" || fail "row $1: no commit range: $(cat "$c/out")"
+  unset FAKE_WIKI_GONE
+  rows="$("$here/wiki.py" runs 2>/dev/null)"
+}
+# A branch that changes Sources/ also needs a docs pass row and log (check-governance.sh), so a case
+# that lands one calls docs_pass_row after its last Sources/ commit.
+docs_pass_row() {
+  mkdir -p "$c/logs"
+  echo 'no hit' > "$c/logs/docs-pass.log"
+  printf '%s\t7\tdocs pass: no hit\tw\tlogs/docs-pass.log\tdone\n' "$(date +%FT%R)" >> "$c/decisions.tsv"
+}
+# The stamp cases. stamp_setup puts the branch on origin/main, so the rebase of the land keeps
+# the commits. stamp <base> appends a stamp line for HEAD, as a passing check does.
+stamp_setup() {
+  setup
+  git -C "$c/work" fetch -q
+  git -C "$c/work" rebase -q origin/main
+}
+stamp() { (cd "$c/work" && "$here/check-stamp.sh" write "$(git rev-parse HEAD)" clean "$(git rev-parse "$1")" check test-slow) > /dev/null; }
+commit_file() {
+  mkdir -p "$(dirname "$c/work/$1")"
+  echo "$1" > "$c/work/$1"
+  git -C "$c/work" add -A && git -C "$c/work" commit -q -m "$1"
+}
+makes() { grep '^make [^:]' "$c/log"; }
+# stamp_case <name> <stamp line> <make calls>: the land merges, prints the stamp line, and runs
+# only the make calls (one per line, or none).
+stamp_case() {
+  land_in "Add x" "$c/pr.md"
+  code=$?
+  [[ $code -eq 0 ]] || fail "$1: exit $code: $(cat "$c/out")"
+  grep -qx "$2" "$c/out" || fail "$1: no '$2' line: $(cat "$c/out")"
+  [[ "$(makes)" == "$3" ]] || fail "$1: make calls [$(makes)], want [$3]"
+  grep -q '^gh pr merge' "$c/log" || fail "$1: no merge: $(cat "$c/log")"
+}
+# main_commit <path> [<text>]: origin/main gets a commit of one file, as another run that landed.
+main_commit() {
+  mkdir -p "$(dirname "$c/other/$1")"
+  echo "${2:-$1}" > "$c/other/$1"
+  git -C "$c/other" add -A && git -C "$c/other" commit -q -m "$1" && git -C "$c/other" push -q origin main
+}
+# A second land of a branch whose PR exists (the first land stopped at the merge). resume_start:
+# the first land makes the PR and its merge fails, so the PR stays open; the logs and the merge
+# count restart for the second land.
+resume_start() {
+  FAKE_MERGE=fail:3 land_in "Add x" "$c/pr.md"
+  code=$?
+  [[ $code -ne 0 ]] || fail "resume: the first land exit 0"
+  grep -q '^gh pr create ' "$c/log" || fail "resume: the first land made no PR: $(cat "$c/log")"
+  : > "$c/log"
+  rm -f "$c/log.view" "$c/log.merges"
+}
+
+if case_block landing; then
 # Happy path: rebase, check, push, create, merge, then main is up to date.
 setup
 old="$(git -C "$c/other" rev-parse HEAD)"
@@ -261,23 +330,6 @@ grep -qx 'stamp: none (no stamp)' "$c/out" || fail "happy: no stamp line: $(cat 
 # The run log: after the merge the land writes `| <run> | <goal> | done | <PR URL> (<range>) |` with
 # scripts/wiki.py. A missing wiki, a refused write, or a run.md with no Goal line gives a warning on
 # stderr and leaves the exit status 0.
-row_case() {
-  setup
-  old="$(git -C "$c/other" rev-parse HEAD)"
-  [[ "$1" != nogoal ]] || printf '# Run case\n\n- Status: open\n' > "$c/run.md"
-  [[ "$1" == nogoal ]] || printf '# Run case\n\n- Status: open\n- Goal: demo-goal\n- Branch: feat/x\n' > "$c/run.md"
-  export DIRIGIBLE_WIKI="$tmp/wiki-$1"
-  "$here/wiki.py" init > /dev/null || fail "row $1: wiki init"
-  [[ "$1" != nowiki ]] || export FAKE_WIKI_GONE=1
-  [[ "$1" != dirty ]] || echo stray > "$DIRIGIBLE_WIKI/stray.txt"
-  land_in "Add x" "$c/pr.md"
-  code=$?
-  new="$(git -C "$c/origin.git" rev-parse main)"
-  [[ $code -eq 0 ]] || fail "row $1: exit $code: $(cat "$c/out")"
-  grep -qx "range: $old..$new" "$c/out" || fail "row $1: no commit range: $(cat "$c/out")"
-  unset FAKE_WIKI_GONE
-  rows="$("$here/wiki.py" runs 2>/dev/null)"
-}
 row_case ok
 [[ "$rows" == *"| case | demo-goal | done | https://github.com/o/r/pull/7 ($old..$new) |"* ]] ||
   fail "row ok: the done row is missing: [$rows]"
@@ -355,7 +407,9 @@ land_in "Add x" "$c/pr.md"
 code=$?
 [[ $code -eq 0 ]] || fail "main diverged: exit $code: $(cat "$c/out")"
 grep -q 'the merge is done, but the fast-forward of main in .*/case/wt failed' "$c/out" || fail "main diverged: no failure line: $(cat "$c/out")"
+fi # landing
 
+if case_block refusals; then
 # A red check stops before the push.
 setup
 FAKE_MAKE=red land_in "Add x" "$c/pr.md"
@@ -440,13 +494,6 @@ no_side_effects 'governance'
 # log row alone is not the pass, and a pass row older than the last Sources/ commit of the branch
 # (its author minute) does not cover the tree that lands. Else the land stops before the checks
 # and the push.
-# A branch that changes Sources/ also needs a docs pass row and log (check-governance.sh), so a case
-# that lands one calls docs_pass_row after its last Sources/ commit.
-docs_pass_row() {
-  mkdir -p "$c/logs"
-  echo 'no hit' > "$c/logs/docs-pass.log"
-  printf '%s\t7\tdocs pass: no hit\tw\tlogs/docs-pass.log\tdone\n' "$(date +%FT%R)" >> "$c/decisions.tsv"
-}
 # risk_setup [<path>]: a branch that changes the path (a file of the risk floor, by default under Sources/).
 risk_setup() {
   local path="${1:-Sources/DirigibleAudio/A.swift}"
@@ -518,32 +565,9 @@ land_in "Add x" "$c/pr.md" 2026-10-01T01:00
 code=$?
 [[ $code -eq 0 ]] || fail "risk with a why row: exit $code: $(cat "$c/out")"
 grep -q '^gh pr merge' "$c/log" || fail "risk with a why row: no merge: $(cat "$c/log")"
+fi # refusals
 
-# The stamp cases. stamp_setup puts the branch on origin/main, so the rebase of the land keeps
-# the commits. stamp <base> appends a stamp line for HEAD, as a passing check does.
-stamp_setup() {
-  setup
-  git -C "$c/work" fetch -q
-  git -C "$c/work" rebase -q origin/main
-}
-stamp() { (cd "$c/work" && "$here/check-stamp.sh" write "$(git rev-parse HEAD)" clean "$(git rev-parse "$1")" check test-slow) > /dev/null; }
-commit_file() {
-  mkdir -p "$(dirname "$c/work/$1")"
-  echo "$1" > "$c/work/$1"
-  git -C "$c/work" add -A && git -C "$c/work" commit -q -m "$1"
-}
-makes() { grep '^make [^:]' "$c/log"; }
-# stamp_case <name> <stamp line> <make calls>: the land merges, prints the stamp line, and runs
-# only the make calls (one per line, or none).
-stamp_case() {
-  land_in "Add x" "$c/pr.md"
-  code=$?
-  [[ $code -eq 0 ]] || fail "$1: exit $code: $(cat "$c/out")"
-  grep -qx "$2" "$c/out" || fail "$1: no '$2' line: $(cat "$c/out")"
-  [[ "$(makes)" == "$3" ]] || fail "$1: make calls [$(makes)], want [$3]"
-  grep -q '^gh pr merge' "$c/log" || fail "$1: no merge: $(cat "$c/log")"
-}
-
+if case_block stamp; then
 # A matching stamp: no check runs. A later line with a base that is not on main (the reflect
 # check) does not hide it.
 stamp_setup
@@ -636,12 +660,9 @@ grep -qxF "$want_hooks" "$c/out" || fail "base off main, tooling branch: no hook
   fail "base off main, tooling branch: the hooks pass line is not before the push check line: $(cat "$c/out")"
 grep -q 'Run the hooks pass first' "$c/out" || fail "base off main, tooling branch: the stderr line does not name the hooks pass first: $(cat "$c/out")"
 [[ -z "$(makes)" ]] || fail "base off main, tooling branch: make calls [$(makes)], want none"
-# main_commit <path> [<text>]: origin/main gets a commit of one file, as another run that landed.
-main_commit() {
-  mkdir -p "$(dirname "$c/other/$1")"
-  echo "${2:-$1}" > "$c/other/$1"
-  git -C "$c/other" add -A && git -C "$c/other" commit -q -m "$1" && git -C "$c/other" push -q origin main
-}
+fi # stamp
+
+if case_block rebase; then
 # The land reads the stamp before its rebase, and runs the targets of the tree diff from the
 # stamped commit to the rebased HEAD. In each case, origin/main moves and is fetched first, then
 # the stamp has origin/main as its base, as the land has.
@@ -795,18 +816,9 @@ git -C "$c/work" add -A && git -C "$c/work" commit -q -m ratchet
 (cd "$c/work" && make -s check-changed BASE=origin/main) > "$c/make.out" 2>&1 || fail "ratchet: make check-changed failed: $(cat "$c/make.out")"
 grep -qx 'stub-ok ran' "$c/make.out" || fail "ratchet: the check ran no target: $(cat "$c/make.out")"
 stamp_case 'ratchet' "stamp: reuse $(git -C "$c/work" rev-parse HEAD)" ''
+fi # rebase
 
-# A second land of a branch whose PR exists (the first land stopped at the merge). resume_start:
-# the first land makes the PR and its merge fails, so the PR stays open; the logs and the merge
-# count restart for the second land.
-resume_start() {
-  FAKE_MERGE=fail:3 land_in "Add x" "$c/pr.md"
-  code=$?
-  [[ $code -ne 0 ]] || fail "resume: the first land exit 0"
-  grep -q '^gh pr create ' "$c/log" || fail "resume: the first land made no PR: $(cat "$c/log")"
-  : > "$c/log"
-  rm -f "$c/log.view" "$c/log.merges"
-}
+if case_block resume; then
 # resume_refused <name> <reason>: the second land stopped, with the reason, before it made or
 # merged a PR.
 resume_refused() {
@@ -1020,7 +1032,9 @@ grep -q 'commits after the head of the pull request' "$c/out" || fail "resume me
 ! git -C "$c/origin.git" show-ref -q --verify refs/heads/feat/x || fail "resume merged with another head: the push made the remote branch again"
 [[ "$(git -C "$c/work" branch --show-current)" == feat/x && "$(git -C "$c/work" rev-parse HEAD)" == "$head" ]] ||
   fail 'resume merged with another head: the branch changed'
+fi # resume
 
+if case_block retry; then
 # merges prints the count of gh pr merge calls of the log.
 merges() { grep -c '^gh pr merge' "$c/log"; }
 
@@ -1175,7 +1189,9 @@ code=$?
 git -C "$c/work" merge-base --is-ancestor origin/main HEAD || fail 'main merged in the branch after the push: HEAD does not hold origin/main'
 grep -q 'origin/main moved' "$c/out" || fail "main merged in the branch after the push: no reason: $(cat "$c/out")"
 ! grep -q '^gh pr merge' "$c/log" || fail "main merged in the branch after the push: the merge ran: $(cat "$c/log")"
+fi # retry
 
+if case_block flakes; then
 # The flake rows: before the push, each dirigible-flakes line of a commit of the branch (an
 # ancestor of HEAD before or after the rebase) gives one flake row in the decisions.tsv of the run
 # and leaves the file. A line of another commit stays.
@@ -1249,7 +1265,9 @@ sleep 1'
 [[ $code -ne 0 ]] || fail "a TERM in the rows: exit 0"
 [[ "$(flakes_now)" == "$(sort "$c/flakes")" && "$(copies)" == 0 ]] || fail "a TERM in the rows: flakes [$(flakes_now)], $(copies) copies"
 no_side_effects_push 'a TERM in the rows'
+fi # flakes
 
+if case_block body; then
 # A body with a run-internal ID refuses before any step, also before the fetch, and names the
 # writing-for-humans skill. The remote main moved after the clone, so a fetch would show.
 setup
@@ -1322,7 +1340,9 @@ code=$?
 [[ $code -eq 0 ]] || fail "a partial stamp: exit $code: $(cat "$c/out")"
 ! grep -q '^stamp: reuse' "$c/out" || fail "a partial stamp: the land reused it: $(cat "$c/out")"
 grep -qx "targets: RERUN=$head:fast:aFast+slow:" "$c/log" || fail "a partial stamp: no RERUN word: $(cat "$c/log")"
+fi # body
 
+if case_block commits; then
 # The tool-author guard (check-commits.sh --authors, run by land.sh and .githooks/pre-push).
 # ident_commit <author name> <author email> <committer name> <committer email> <message> adds an
 # empty commit to the work branch. guard <args> runs check-commits.sh in the work clone.
@@ -1477,6 +1497,7 @@ code=$?
 [[ $code -eq 1 ]] || fail "land with a secret: exit $code: $(cat "$c/out")"
 grep -q 'found a secret' "$c/out" && grep -q 'nothing is pushed' "$c/out" || fail "land with a secret: no reason: $(cat "$c/out")"
 no_side_effects 'land with a secret'
+fi # commits
 
 [[ $failures -eq 0 ]] && echo "land tests: all passed"
 exit $((failures > 0))

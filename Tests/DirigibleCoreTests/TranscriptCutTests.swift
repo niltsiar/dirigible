@@ -176,6 +176,51 @@ struct TranscriptCutTests {
         #expect(session.words(matching: "in we won").map(\.text) == ["In", "we", "won"])
         #expect(try session.cutWords(session.occurrences([1, 2, 3])) == [48_000..<120_000])
     }
+
+    /// The word before a pause of 6 s goes alone: 1.0 s to 1.5 s in each source with an end time. A
+    /// Podcasting 2.0 word with no `endTime` ends 1.5 s after its start, and "all" has 3 of the 5 letters of "we all".
+    @Test(
+        arguments: [
+            ("Whisper JSON", whisperJSON, nil, 48_000..<72_000),
+            (
+                "WebVTT",
+                "WEBVTT\n\n00:00.500 --> 00:01.000\nso\n\n00:01.000 --> 00:01.500\nwe\n\n00:07.500 --> 00:08.000\ngo\n",
+                nil, 48_000..<72_000
+            ),
+            (
+                "SRT",
+                "1\n00:00:00,500 --> 00:00:01,000\nso\n\n2\n00:00:01,000 --> 00:00:01,500\nwe\n\n"
+                    + "3\n00:00:07,500 --> 00:00:08,000\ngo\n",
+                nil, 48_000..<72_000
+            ),
+            (
+                "Podcasting 2.0 JSON",
+                #"{"segments":[{"startTime":0.5,"endTime":1,"body":"so"},{"startTime":1,"endTime":1.5,"body":"we"},"#
+                    + #"{"startTime":7.5,"endTime":8,"body":"go"}]}"#,
+                nil, 48_000..<72_000
+            ),
+            (
+                "Podcasting 2.0 JSON with no endTime",
+                #"{"segments":[{"startTime":0.5,"body":"so"},{"startTime":1,"body":"we"},{"startTime":7.5,"body":"go"}]}"#,
+                nil, 48_000..<120_000
+            ),
+            ("correction", whisperJSON, "we all", 57_600..<72_000),
+        ] as [(String, String, String?, Range<Frames>)])
+    func aCutBeforeAPauseTakesOnlyTheWord(
+        source: String, text: String, correction: String?, expected: Range<Frames>
+    ) throws {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 480_000), on: "host")
+        try session.importTranscript(try TranscriptFile(data: Data(text.utf8)), name: source, track: "host", at: 0)
+        if let correction { try session.correct([2], to: correction) }
+
+        let word = try #require(session.words().dropLast().last)
+        #expect(try session.cutWords([word.occurrence]) == [expected])
+    }
+
+    private static let whisperJSON =
+        #"{"segments":[{"words":[{"word":" so","start":0.5,"end":1},{"word":" we","start":1,"end":1.5},"#
+        + #"{"word":" go","start":7.5,"end":8}]}]}"#
 }
 
 /// The text of an occurrence token.

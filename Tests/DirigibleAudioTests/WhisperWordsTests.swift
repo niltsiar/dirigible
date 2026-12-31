@@ -1,3 +1,4 @@
+import DirigibleCore
 import Foundation
 import Testing
 
@@ -81,6 +82,23 @@ struct WhisperWordsTests {
             words == [
                 TimedWord(text: "soir\(mark)", start: 100, end: 130), TimedWord(text: "Non", start: 960, end: 990),
             ])
+    }
+
+    /// The word ends at 1.5 s, and its mark comes after a pause of about 6 s.
+    @Test func aCutBeforeAPauseTakesOnlyTheJoinedWord() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("host", name: "host", layout: .mono)
+        try session.addFile(AudioFile(id: "h", path: "h.wav", layout: .mono, length: 480_000))
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 480_000), on: "host")
+        let words = WhisperWords.join([
+            Self.token(" so", 50, 100), Self.token(" pod", 100, 130), Self.token("cast", 130, 150),
+            Self.token(" ?", 740, 750), Self.token(" go", 750, 800),
+        ])
+        let map = SpanMap(clips: try #require(session.track("host")).clips, session: session)
+        try session.addTranscript(map.fileWords([words], in: [0..<map.length]).words, name: "t", derived: [])
+
+        let word = try #require(session.words().first { $0.text == "podcast ?" })
+        #expect(try session.cutWords([word.occurrence]) == [48_000..<72_000])
     }
 
     /// A second decode can replace the words of segment 1, and it does not know the word before them.

@@ -253,8 +253,9 @@ struct TrackRow: View {
     private var name: Binding<String> {
         Binding(
             get: { model.drafts[track.id] ?? studio?.session.track(track.id)?.name ?? track.name },
-            // At the start of a rename, the field sends its text with nothing typed.
+            // A focus change sends the shown text with nothing typed, also when the saved name is a later one.
             set: { text in
+                if model.drafts[track.id] == nil && text == track.name { return }
                 model.drafts[track.id] = text == studio?.session.track(track.id)?.name ? nil : text
             })
     }

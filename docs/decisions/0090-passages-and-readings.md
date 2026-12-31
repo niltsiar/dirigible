@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, and a ripple changes the length of a passage), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -58,7 +58,8 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 | Edit | Link |
 |---|---|
 | Cut, split, overwrite, trim, and roll that move the start of a clip | The position moves by the same frames |
-| Ripple trim of the start | The position moves with the file offset. The clip start stays |
+| Ripple trim of the start | The clip start stays. The position moves with the file offset when the passage has a part on another track. Else the ripple measures it (**A ripple**) |
+| Ripple delete, ripple insert, and ripple trim | Each clip of the passage gets its place in it as its position (**A ripple**) |
 | Slip, effect, Restore Original, drag, nudge, and Close Gaps | The position stays |
 | Drift correction | The position moves at each cut, and stays when a piece moves by its lag |
 | Heal | It joins two clips with no link, or two clips of one passage when the right position is the left position plus the length of the left clip. The healed clip keeps the left link |
@@ -103,6 +104,15 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 
 `Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. When only the reading that plays is left, the passage goes, and its clips stay with no link.
 
+**A ripple.** A ripple edit (0037) changes the length of a passage, and a neighbor only covers it. So the frames of the ripple leave the reading that plays, or come into it, in the list and on the timeline. The other readings stay whole, and a swap moves the later audio by the difference. `Session.settlePassages` is the rule. It runs one time for each track that a ripple cuts: in the ripple delete, in the ripple insert, and on the own track of a ripple trim.
+
+- A removed frame counts when it is in the full range, also under a neighbor. The covered part of the list loses it too.
+- An insert counts when it is between the start and the end of the visible range. An insert at one of the two, or at a covered frame, only moves or covers the passage. The frames that a ripple trim adds to a clip of the passage count at an edge too.
+- When a frame counts, the list gets the reading that plays as it is after the ripple, with the new length. Each linked clip gets its place as its position. A part that was moved before then keeps the place that it has.
+- Several ranges in one ripple delete change the passage one time.
+- These passages do not change: one on a follow track that the edit does not name (0073), because no clip of it is cut; one with parts on two tracks; one with no clip left, because it goes at the end of the edit.
+- The track of a swap moves as one piece. So a swap gives the passages of that track to `keeping`, and they do not change. The passages of the other tracks follow the ripple.
+
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
 
 - The reader, at its end. A file with such a passage opens without it, and the next edit adds no Undo step for it.
@@ -120,4 +130,5 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - **The ID of the passage alone as the link.** Rejected: a slip changes the file offset of a clip and not its place, so the offsets do not give the start of the passage. The position does.
 - **A `didSet` on the tracks that removes the passage.** Rejected: a move takes the clip out of a track and puts it in again, so the passage would go between the two steps.
 - **The clip edges as the range.** Rejected: after a trim of one frame, a swap would move the later audio by that frame.
+- **A ripple as a neighbor.** Rejected: after a ripple trim of one breath at an end, the old reading would lose the same frames for good, because no clip is there to remove.
 - **The present length as a field.** Rejected: a drag, a nudge, a trim, and a drift correction change the range on the timeline, so each of them would have to write the field too.

@@ -128,6 +128,8 @@ extension SessionError {
         case .invalidPassage(let id, .length(let reading)):
             "reading \(reading) of passage \"\(id)\" has a length that is not in 1...2^40."
         case .invalidPassage(let id, .noClip(let reading)): "reading \(reading) of passage \"\(id)\" has no clip."
+        case .invalidPassage(let id, .layout(let file)):
+            "file \"\(file)\" does not have the layout of passage \"\(id)\"."
         case .invalidPassage(let id, .clipPastEnd(let clip, let reading)):
             "clip \"\(clip)\" ends after the end of reading \(reading) of passage \"\(id)\"."
         case .invalidPassage(let id, .playing(let number)):

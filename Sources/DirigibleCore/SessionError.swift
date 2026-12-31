@@ -15,6 +15,8 @@ public enum SessionError: Error, Hashable, Sendable {
         /// The length of this reading is not in `1...Frames.limit`.
         case length(reading: Int)
         case noClip(reading: Int)
+        /// This file of a clip does not have the layout of the passage.
+        case layout(FileID)
         case clipPastEnd(ClipID, reading: Int)
         /// No reading has the number that plays.
         case playing(Int)

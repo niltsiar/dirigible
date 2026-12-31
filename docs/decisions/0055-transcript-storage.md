@@ -177,7 +177,7 @@ When words share a time:
 - An autosave of a session with a 27 000-word transcript writes only the reference. A change of the words makes a new name, and its first save encodes, checks, and writes about 0.9 MB once. At 3 h, optimized p90 (`TranscriptSaveBenchmark`, budgets 5 ms and 300 ms): the undo compare of an edit 0.009 ms, an autosave 47 ms, the first save after a change of the words 220 ms, and an open 103 ms. A backup grows by one line per transcript.
 - A version 7 build refuses a session with a transcript (0024 P3).
 - Split stereo shows the words on both new tracks. A word cut on one track ripples all tracks.
-- Each parser gives a `TranscriptFile`, so a new file format needs no storage change. whisper.cpp in the app gives file words through `Session.addTranscript` (0065), with no storage change. Speakers need a format change.
+- Each parser gives a `TranscriptFile`, so a new file format needs no storage change. whisper.cpp in the app gives file words through `Session.addTranscript` (0065), with no storage change. The speaker of a word is the name of its track (0061). To store another speaker name needs a format change.
 
 ## Alternatives considered
 

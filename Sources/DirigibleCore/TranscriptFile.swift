@@ -197,50 +197,136 @@ public struct TranscriptFile: Hashable, Sendable {
         return units
     }
 
-    /// One unit per cue: the text lines joined, with each `<...>` tag removed. A NOTE, STYLE, or
-    /// REGION block and the header block give none. A timing line that does not parse gives a unit
-    /// with no time.
-    private static func cues(_ text: String) -> [(Double?, Double?, String)] {
-        let blocks = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").components(separatedBy: "\n\n")
-        return blocks.dropFirst().compactMap { block in
-            let lines = block.split(separator: "\n", omittingEmptySubsequences: true)
-            guard let first = lines.first, !["NOTE", "STYLE", "REGION"].contains(where: { first.hasPrefix($0) }),
-                let timing = lines.firstIndex(where: { $0.contains("-->") })
-            else { return nil }
-            let times = lines[timing].components(separatedBy: "-->")
-            let end = times[1].split(separator: " ", omittingEmptySubsequences: true).first.map(String.init)
-            let words = lines[(timing + 1)...].joined(separator: " ").replacing(/<[^>]*>/, with: "")
-                .replacing("&lt;", with: "<").replacing("&gt;", with: ">").replacing("&amp;", with: "&")
-            return (seconds(times[0]), end.flatMap(seconds), words)
+    /// The cues of WebVTT or SRT in file order, with the lines of text of each.
+    private struct CueLines {
+        private(set) var cues: [(start: Double?, end: Double?, lines: [Substring])] = []
+        private(set) var isOpen = false
+        /// The index of the last cue, nil when it has none.
+        private var index: Int?
+        /// The number in the line before, nil when that line is not only digits.
+        private var number: Int?
+
+        /// Ends the text of the last cue.
+        mutating func close() { (isOpen, number) = (false, nil) }
+
+        /// Adds a line of text. With no open cue, it is a line before a timing line: an index or an identifier.
+        mutating func add(_ line: Substring) {
+            if isOpen { cues[cues.count - 1].lines.append(line) }
+            let text = line.trimmingCharacters(in: .whitespaces)
+            // `Int` also reads a sign.
+            number = text.first?.isNumber == true ? Int(text) : nil
+        }
+
+        /// Starts a cue. With no blank line before it, its index is the last line of the open cue, and leaves it: a
+        /// number that follows the index of that cue. Another number there is text, as a year.
+        mutating func start(_ start: Double?, _ end: Double?) {
+            if !isOpen {
+                index = number
+            } else if let number, number - 1 == index {
+                cues[cues.count - 1].lines.removeLast()
+                index = number
+            } else {
+                index = nil
+            }
+            cues.append((start, end, []))
+            (isOpen, number) = (true, nil)
         }
     }
 
+    /// The times on the two sides of the arrow in `line`, nil for a time that does not parse. Nil with no arrow.
+    private static func arrowTimes(of line: Substring) -> (start: Double?, end: Double?, haveFraction: Bool)? {
+        guard let arrow = line.firstRange(of: "-->") else { return nil }
+        let start = line[..<arrow.lowerBound]
+        let end = line[arrow.upperBound...].split(whereSeparator: \.isWhitespace).first ?? ""
+        return (seconds(start), seconds(end), start.contains(".") || end.contains("."))
+    }
+
+    /// One unit per cue: the text lines joined, with each `<...>` tag removed and the character references read. The
+    /// first line, and a NOTE, STYLE, or REGION block give none. The first line with an arrow in a block starts a cue,
+    /// and a time there that does not parse gives a unit with no time. In the header, both times must parse.
+    /// A later line with two times starts a cue too, but a range such as "10:00 --> 11:00" is text when the times of
+    /// the cue have a fraction.
+    private static func cues(_ text: String) -> [(Double?, Double?, String)] {
+        let blocks = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").components(separatedBy: "\n\n")
+        var reader = CueLines()
+        for (index, block) in blocks.enumerated() {
+            let isHeader = index == 0
+            let lines = block.split(separator: "\n").dropFirst(isHeader ? 1 : 0)
+            guard let first = lines.first, !isComment(first) else { continue }
+            var haveFraction = false
+            for line in lines {
+                if let times = arrowTimes(of: line),
+                    (!reader.isOpen && !isHeader) || (times.start != nil && times.end != nil),
+                    times.haveFraction || !haveFraction
+                {
+                    reader.start(times.start, times.end)
+                    haveFraction = times.haveFraction
+                } else {
+                    reader.add(line)
+                }
+            }
+            reader.close()
+        }
+        return reader.cues.map { cue in
+            (cue.start, cue.end, decoded(cue.lines.joined(separator: " ").replacing(/<[^>]*>/, with: "")))
+        }
+    }
+
+    /// True for the first line of a block that is no cue: `NOTE` alone or before a space or a tab, and `STYLE` or
+    /// `REGION` alone. An identifier such as `NOTES 1` or `STYLE 2` is none.
+    private static func isComment(_ line: Substring) -> Bool {
+        let word = line.prefix { $0 != " " && $0 != "\t" }
+        return word == "NOTE"
+            || ["STYLE", "REGION"].contains(word) && line[word.endIndex...].allSatisfy { $0 == " " || $0 == "\t" }
+    }
+
+    private static let references = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}", "lrm": "\u{200E}",
+        "rlm": "\u{200F}",
+    ]
+
+    /// The text with its character references read once, so `&amp;lt;` gives `&lt;`. An unknown name, a number of no
+    /// character, and a reference with no semicolon stay.
+    private static func decoded(_ text: String) -> String {
+        text.replacing(/&(?:#([0-9]+)|#[xX]([0-9a-fA-F]+)|([a-z]+));/) { match in
+            let read: String?
+            if let name = match.3 {
+                read = references[String(name)]
+            } else {
+                read = (match.1.flatMap { UInt32($0) } ?? match.2.flatMap { UInt32($0, radix: 16) }).flatMap(character)
+            }
+            return read ?? String(match.0)
+        }
+    }
+
+    /// The character of a numeric reference. HTML reads 0x80 to 0x9F as Windows-1252.
+    private static func character(_ number: UInt32) -> String? {
+        if (0x80...0x9F).contains(number) { return String(bytes: [UInt8(number)], encoding: .windowsCP1252) }
+        return Unicode.Scalar(number).map { String(Character($0)) }
+    }
+
     /// One unit per cue: a timing line `hh:mm:ss,ttt --> hh:mm:ss,ttt`, then the text lines, to the
-    /// next blank line. A line before a timing line (the index) is ignored, and so are the tags of
+    /// next blank line. The index before a timing line is ignored, and so are the tags of
     /// the text: `<...>` and `{\...}`. A comma reads as a dot. No timing line is no SRT.
     private static func srt(_ text: String) throws(TranscriptFileError) -> [(Double?, Double?, String)] {
-        var cues: [(start: Double?, end: Double?, lines: [Substring])] = []
-        var open = false
+        var reader = CueLines()
         for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             if line.allSatisfy(\.isWhitespace) {
-                open = false
-            } else if line.contains("-->") {
-                let times = line.components(separatedBy: "-->").map { $0.replacing(",", with: ".") }
-                let end = times[1].split(separator: " ", omittingEmptySubsequences: true).first.map(String.init)
-                cues.append((seconds(times[0]), end.flatMap(seconds), []))
-                open = true
-            } else if open {
-                cues[cues.count - 1].lines.append(line)
+                reader.close()
+            } else if let times = arrowTimes(of: line.replacing(",", with: ".")) {
+                reader.start(times.start, times.end)
+            } else {
+                reader.add(line)
             }
         }
-        guard !cues.isEmpty else { throw .unreadable }
-        return cues.map { cue in
+        guard !reader.cues.isEmpty else { throw .unreadable }
+        return reader.cues.map { cue in
             (cue.start, cue.end, cue.lines.joined(separator: " ").replacing(/<[^>]*>|\{\\[^}]*\}/, with: ""))
         }
     }
 
     /// `hh:mm:ss.ttt` or `mm:ss.ttt`, digits only: `Double` alone also reads a hex float.
-    private static func seconds(_ text: String) -> Double? {
+    private static func seconds(_ text: Substring) -> Double? {
         guard let match = text.trimmingCharacters(in: .whitespaces).wholeMatch(of: /(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/),
             let hours = Double(match.1 ?? "0"), let minutes = Double(match.2), let seconds = Double(match.3)
         else { return nil }

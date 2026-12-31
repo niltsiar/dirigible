@@ -215,6 +215,7 @@ struct SpeakerSubtitlesTests {
         ("  Ana \u{2028} Luis ", "Ana Luis: ", "<v Ana Luis>", "Ana Luis: "),
         ("Mic: 1", "Mic 1: ", "<v Mic 1>", "Mic 1: "),
         ("A --> B", "A -> B: ", "<v A -&gt; B>", "A --> B: "),
+        ("A ---> B", "A -> B: ", "<v A --&gt; B>", "A ---> B: "),
         ("", "", "", ""), ("  ", "", "", ""), (":", "", "", ""), (" : :", "", "", ""),
     ]) func theNamesOfTracks(name: String, srt: String, vtt: String, text: String) {
         let units = Self.say("Hello there.", at: 0, 1, name)

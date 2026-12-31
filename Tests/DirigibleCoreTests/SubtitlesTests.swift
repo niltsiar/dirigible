@@ -59,6 +59,16 @@ struct SubtitlesTests {
         #expect(try file(json) == "1\n00:00:00,000 --> 00:00:02,400\nWe waited - very long for 10 %\nof it.\n")
     }
 
+    /// H7 of run release-10-hardening: an arrow of any length in a text makes no second timing line in SRT, so the
+    /// text reads back.
+    @Test(arguments: [("--->", "->"), ("a ---> b", "a -> b"), ("a -----> b --> c", "a -> b -> c")], [false, true])
+    func theArrowInSRTText(text: (typed: String, written: String), eachWord: Bool) throws {
+        let srt = try file(whisper([(text.typed, [])]), as: .subtitles(.srt, eachWord: eachWord))
+
+        #expect(srt == "1\n00:00:00,000 --> 00:00:00,300\n\(text.written)\n")
+        #expect(try TranscriptFile(data: Data(srt.utf8)).units.map(\.text) == [text.written])
+    }
+
     /// A cue of 100 characters has two lines in SRT, and in WebVTT, where the width of joined words is one line.
     @Test func aLongCueHasTwoLinesInEachForm() throws {
         let text =

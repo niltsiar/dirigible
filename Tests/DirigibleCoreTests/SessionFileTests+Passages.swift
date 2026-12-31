@@ -190,6 +190,10 @@ extension SessionFileTests {
                 valid: [first: #"<reading number="3" length="12000">"#],
                 .invalidSession(.invalidPassage("take-4-1", .number(0)))),
             Damage(
+                "a reading number over the limit", [first: #"<reading number="1000000000" length="12000">"#],
+                valid: [first: #"<reading number="999999999" length="12000">"#],
+                .invalidSession(.invalidPassage("take-4-1", .number(1_000_000_000)))),
+            Damage(
                 "two readings with one number", [first: #"<reading number="2" length="12000">"#],
                 .invalidSession(.invalidPassage("take-4-1", .number(2)))),
             Damage(

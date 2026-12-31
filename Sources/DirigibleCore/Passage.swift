@@ -21,7 +21,9 @@ public struct Passage: Hashable, Sendable {
         var numbers: Set<Int> = []
         for reading in readings {
             let number = reading.number
-            guard number >= 1, numbers.insert(number).inserted else { throw .invalidPassage(id, .number(number)) }
+            guard Reading.numbers.contains(number), numbers.insert(number).inserted else {
+                throw .invalidPassage(id, .number(number))
+            }
             guard reading.length > .zero, reading.length.isInRange else {
                 throw .invalidPassage(id, .length(reading: number))
             }
@@ -60,6 +62,9 @@ extension Session {
 
 /// One reading of a passage. A clip can have the ID of a clip of a track.
 public struct Reading: Hashable, Sendable {
+    /// With this limit, 1 more than the highest number cannot overflow.
+    static let numbers = Recording.takes
+
     /// Counts from 1 in the passage.
     public let number: Int
     /// It holds the silence at the edges too. Of the reading that plays, it gives only how far the range

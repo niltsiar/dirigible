@@ -47,7 +47,7 @@ An older build skips an element that it does not know, and its next save deletes
 - A passage ID or a clip ID with a character that the text rule of 0003 refuses.
 - A clip that a track with `layout` could not hold, a clip with a link, and two clips of one reading with one ID.
 - A reading with no clip, or with a length that is not in 1...2^40. Clips that overlap, that are not in start order, or that end after the reading.
-- A reading number less than 1, two readings with one number, and a `playing` that names no reading.
+- A reading number that is not in 1...999,999,999, two readings with one number, and a `playing` that names no reading.
 
 The reader refuses what needs the whole file: a second `<passages>`, two passages with one ID, one of `passage` and `at` alone, an `at` outside ±2^40, and a link to an unknown passage or to one with another layout than the track. A clip of a bin cannot have a link.
 

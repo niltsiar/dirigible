@@ -10,7 +10,7 @@ public enum SessionError: Error, Hashable, Sendable {
 
     /// The part of a passage that breaks a rule of decision 0090.
     public enum PassageFault: Hashable, Sendable {
-        /// A reading number less than 1, or the number of two readings.
+        /// A reading number that is not in `Reading.numbers`, or the number of two readings.
         case number(Int)
         /// The length of this reading is not in `1...Frames.limit`.
         case length(reading: Int)

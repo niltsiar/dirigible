@@ -465,7 +465,7 @@
 "track.route.channels" = "Canali %1$lld e %2$lld";
 "track.route.short" = "Can. %1$lld: %2$@";
 "track.route.short.pair" = "Can. %1$lld+%2$lld: %3$@";
-"track.route.missing" = "Dispositivo non collegato";
+"track.route.missing" = "Non collegato";
 "track.route.apps" = "App";
 "track.route.apps.unavailable" = "Richiede macOS 14.2 o versione successiva";
 "track.no.sound.settings" = "Apri impostazioni Privacy";

@@ -79,6 +79,25 @@ import Testing
         await closeAll(app)
     }
 
+    /// C8 of run ui-polish-release-10: a second Command-N takes the focus back to the name field (decision 0027).
+    @Test func aSecondCommandNFocusesTheName() async throws {
+        app.newSession()
+        let window = try #require(app.start?.window)
+        try await waitForStartNameFocus(in: window)
+        // A name field of another window takes the one field editor that the SwiftUI text fields share.
+        let other = AppDelegate(recordings: nil, defaultFolder: folder.url.appending(path: "Other"))
+        other.showStart()
+        let thief = try #require(other.start?.window)
+        try await waitForStartNameFocus(in: thief)
+        try #require(nameEditor(in: window) == nil, "the other window took the focus")
+        thief.close()
+
+        app.newSession()
+
+        await until("the second Command-N gives the name field the focus") { nameEditor(in: window) != nil }
+        await closeAll(app)
+    }
+
     /// A close by the user drops the start window, and the next show makes a new one.
     @Test func aClosedStartWindowShowsAgain() async throws {
         app.showStart()

@@ -26,7 +26,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F04 | Captured audio survives a crash, unplug, or full disk | Logic Pro | done, Release 1 run 2 | R6 |
 | F05 | Record audio from other apps to its own track | Hindenburg PRO | done, Release 2 run 6 | R12 |
 | F06 | Call recording preset: local mic and remote app on two tracks | Hindenburg PRO | done, Release 2 run 6 and Release 9 run 8 (run 8: Add Call Tracks turns Input Levels on, so macOS asks before the take; a microphone with only zeros shows No signal; a line after the take names each call track with no sound) | R12 |
-| F07 | Punch-in recording | Hindenburg PRO, Logic Pro | Later (Autopunch at a selection; record at the playhead is done, Release 1 run 4a) | R7 |
+| F07 | Punch-in recording | Hindenburg PRO, Logic Pro | Release 11 (record over a selection; record at the playhead is done, Release 1 run 4a) | R7 |
 | F08 | Pre-roll, record at the playhead | Hindenburg PRO | done, Release 6 runs 2 and 3 | R7 |
 | F09 | Retroactive capture of a take | Logic Pro | Later | - |
 | F10 | Transport: play, stop, go to start or end | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4a and Release 9 run 8 (run 8: Space at the session end plays from the start); Later: Stop when stopped goes to the start, as in Logic | R7 |
@@ -131,7 +131,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F117 | The agent log of a session in the app | user 2026-10-14 | Later | R16 |
 | F118 | Transcript import of SRT and Podcasting 2.0 JSON | Podcasting 2.0 | done, Release 4 run 11 and Release 10 run 6 (run 11: SRT; run 6: Podcasting 2.0 JSON; the import does not keep the names of the speakers, and the report says so); Later: VTT word time tags | R7 |
 | F119 | Transcript speakers: names, and a speaker-to-track map | Descript | done, Release 10 run 3 (File > Export Transcript, `dirigible transcript export`, and the tool `transcript_export`: the transcripts of all tracks in one file, in timeline order, with the track name as the speaker; the names are an option); Later: a speaker-to-track map | R7 |
-| F120 | Transcript text corrections, shown cut words, and find | Hindenburg PRO, Descript | done, Release 10 run 5 (find in the Transcript tab, Edit > Correct Words as one undo step with the times kept, `dirigible transcript correct`, and the tool `transcript_correct`); Later: shown cut words, a correction of all matches | R7 |
+| F120 | Transcript text corrections, shown cut words, and find | Hindenburg PRO, Descript | done, Release 10 run 5 (find in the Transcript tab, Edit > Correct Words as one undo step with the times kept, `dirigible transcript correct`, and the tool `transcript_correct`); Later: shown cut words | R7 |
 | F121 | Transcript export: VTT, SRT, and JSON | Podcasting 2.0, Apple Podcasts, Spotify | done, Release 4 run 11 and Release 10 run 6 (run 11: WebVTT and SRT; run 6: Podcasting 2.0 JSON, with the speaker of each segment) | R10 |
 | F122 | Chapters import from chapters.json | Podcasting 2.0 | done, Release 4 run 4 | R10 |
 | F123 | Cue point import from recorder files, and the marker number keys | Hindenburg PRO | Later | R7 |
@@ -155,11 +155,11 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F141 | Reopen the last session at launch | Logic Pro | Later | R1 |
 | F142 | Edit > Insert Silence | Logic Pro | Later | R7 |
 | F143 | Keyboard ripple trims (Q and W) | Hindenburg PRO | Later | R7 |
-| F144 | Track > Arm Track (Shift-R), and Option-click to arm all tracks | Hindenburg PRO, Pro Tools | Later | R3 |
+| F144 | Track > Arm Track (Shift-R), and Option-click to arm all tracks | Hindenburg PRO, Pro Tools | Release 11 | R3 |
 | F145 | Agent setup for MCP clients other than Claude Code | user 2026-10-12 | Later (Copy Setup Command for Claude Code, Codex, opencode, and any MCP app shipped in Release 3 run 6; other clients are later) | R16 |
-| F146 | The take length during a take | Hindenburg PRO | Later | R1 |
+| F146 | The take length during a take | Hindenburg PRO | done, Release 1 run 3 (the take banner shows the time of the take) | R1 |
 | F147 | Agent tools for peaks, capture place, take finalize, capture add, and file add | brief R16 (decision 0041 parity list) | Later | R16 |
-| F148 | A clip mark on a live peak at 0 dBFS during a take | Audacity | Later | R3 |
+| F148 | A clip mark on a live peak at 0 dBFS during a take | Audacity | Release 11 | R3 |
 | F149 | Split a whole stereo track into L and R tracks that replace it | Audacity | Later | R7 |
 | F150 | Pan (balance) of a track | Hindenburg PRO, Logic Pro | done, Release 9 runs 3 and 7 (a pan knob in the track header, a constant-power pan for a mono track and a balance for a stereo track, `dirigible track pan`, and the tool `track_pan`; a mono export plays each track at the center; run 7: the knob shows on narrower headers, and at each width in a lane with two lines) | R7 |
 | F151 | Import Session: merge the tracks of another Dirigible package into the open session | Hindenburg PRO; user 2026-10-15 | done, Release 7 run 5 (File > Import Session..., dirigible import-session, and the import_session tool); Later: the drift fit of a shared voice (landing 2, after F74 L2) | R7 |
@@ -190,3 +190,5 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F176 | Readable subtitles and a plain-text transcript: the export joins the words into cues and paragraphs | Hindenburg PRO, Descript | done, Release 10 run 1 (File > Export Transcript, `dirigible transcript export`, and the tool `transcript_export`: subtitles of at most 2 lines in SRT and WebVTT, or paragraphs in a .txt file; one subtitle for each word is an option) | R10 |
 | F177 | Transcribe all tracks in one job | Hindenburg PRO | done, Release 10 run 4 and Release 10 run 8 (run 4: **All Tracks** in the Transcribe sheet, `dirigible transcribe` with no `--track`, and the tool `transcribe` with no `track`; one undo step for each track; run 8: a banner with the count of tracks that got words) | R7 |
 | F178 | Composer and encoder tags, and the episode tags on a finished MP3 | tester 2026-11-02 | done, Release 10 run 2 (a Composer field in the Episode tab; the MP3 and M4A exports write the composer and the encoder; `dirigible episode tag` and the tool `episode_tag`, with a title and a track number for one file) | R10 |
+| F179 | A restore point: the user or an agent keeps a state of the session with a name | user 2026-10-18 | Release 11 | R7 |
+| F180 | Correct a word in all its places in one undo step | Descript | Release 11 | R7 |

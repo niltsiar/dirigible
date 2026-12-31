@@ -833,7 +833,7 @@
 "banner.kind.info" = "Información";
 "error.transcript.empty" = "La transcripción no tiene palabras en la línea de tiempo. Transcribe una pista y vuelve a exportar.";
 "error.transcript.gone" = "La transcripción ya no está en la sesión. Impórtala de nuevo y exporta.";
-"error.transcript.unloaded" = "Falta el archivo de la transcripción o está dañado. Vuelve a importar la transcripción con un agente o con el comando dirigible.";
+"error.transcript.unloaded" = "Falta el archivo de transcripción o está dañado. Usa Archivo > Importar transcripción.";
 "error.transcript.unheard" = "Todas las pistas con palabras están silenciadas o sin solo. Desactiva el silencio y el solo, y vuelve a exportar.";
 "transcript.notloaded" = "Falta el archivo de la transcripción %lld (%@) o está dañado. Vuelve a importar la transcripción.";
 "menu.file.import.transcript" = "Importar transcripción…";

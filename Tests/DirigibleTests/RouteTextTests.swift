@@ -16,14 +16,14 @@ struct RouteTextTests {
     /// C13: the button cuts the end of its text, so the channel comes first. Channel 1 of a device with one input
     /// shows no channel. A route that the device cannot record and a missing device keep their channel.
     @Test(arguments: [
-        ("en", "Ch 2: Duo", "Ch 1+2: Duo", "Ch 1: Device Not Connected"),
-        ("de", "Kan. 2: Duo", "Kan. 1+2: Duo", "Kan. 1: Ger\u{e4}t nicht verbunden"),
-        ("es", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: Dispositivo no conectado"),
-        ("fr", "Can. 2\u{a0}: Duo", "Can. 1+2\u{a0}: Duo", "Can. 1\u{a0}: Appareil non connect\u{e9}"),
-        ("it", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: Dispositivo non collegato"),
-        ("nl", "Kan. 2: Duo", "Kan. 1+2: Duo", "Kan. 1: Apparaat niet aangesloten"),
-        ("pt", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: Dispositivo N\u{e3}o Conectado"),
-        ("pt-PT", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: Dispositivo n\u{e3}o ligado"),
+        ("en", "Ch 2: Duo", "Ch 1+2: Duo", "Ch 1: Not Connected"),
+        ("de", "Kan. 2: Duo", "Kan. 1+2: Duo", "Kan. 1: Nicht verbunden"),
+        ("es", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: No conectado"),
+        ("fr", "Can. 2\u{a0}: Duo", "Can. 1+2\u{a0}: Duo", "Can. 1\u{a0}: Non connect\u{e9}"),
+        ("it", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: Non collegato"),
+        ("nl", "Kan. 2: Duo", "Kan. 1+2: Duo", "Kan. 1: Niet aangesloten"),
+        ("pt", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: N\u{e3}o Conectado"),
+        ("pt-PT", "Can. 2: Duo", "Can. 1+2: Duo", "Can. 1: N\u{e3}o ligado"),
     ])
     func theHeaderTextStartsWithTheChannel(language: String, mono: String, pair: String, missing: String) throws {
         let table = try stringsTable(language)

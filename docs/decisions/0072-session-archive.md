@@ -6,7 +6,7 @@
 - Amended: 2026-12-13, run `2026-12-12-track-eq` (F36, see 0083 D6). **State**: an archived session is version 22 or the version of its features, whichever is larger. A session with a track EQ is version 23 with `archive="flac"`.
 - Amended: 2026-12-29, run `2026-12-29-agent-takes`. The progress sheet of an unarchive that an agent call starts does not refuse that call when it runs again. A live `record` unarchives before its consent sheet.
 - Amended: 2026-12-29, run `2026-12-29-complete-tags` (see 0045). **Capture first**: a tag write of a finished MP3 does not refuse an archive or an unarchive, because it reads no clip file. The two jobs run side by side.
-- Amended: 2026-12-31, run `2026-12-31-architecture-audit-10`. **Commands**: an archived window turns off each effect control of a track, also the chain switch of the effects popover. The Match menu of the popover stays on, because its items that edit offer Unarchive.
+- Amended: 2026-12-31, run `2026-12-31-architecture-audit-10`. **Commands**: an archived window turns off each effect control of a track, also the chain switch of the effects popover. The Match menu of the popover and an Option-click on **FX** still act, because their edit offers Unarchive.
 - Amends: 0002 (the folder `Archive/`), 0003 (FLAC as the storage form of an archived session), 0011 (two commands), 0017 (the peak pass through `poolFileName`, the cache re-key), 0024 (the formats table), 0051 (the skill line of the archive tools), 0071 (the archive holds the raw sweep; the sole-copy predicates read the clip file through `poolFileName`; the gate keeps the CAF of a clip in FLAC), 0075, 0079, and 0081 (a copy out of an archived package writes WAVs; the Favorites store is never archived).
 
 ## Context

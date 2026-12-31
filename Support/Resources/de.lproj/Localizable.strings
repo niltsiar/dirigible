@@ -838,7 +838,7 @@
 "transcript.notloaded" = "Die Datei von Transkript %lld (%@) fehlt oder ist beschädigt. Importiere das Transkript erneut.";
 "menu.file.import.transcript" = "Transkript importieren …";
 "transcript.empty.title" = "Kein Transkript";
-"transcript.empty.hint" = "Importiere ein JSON-, WebVTT- oder SRT-Transkript für eine Spur.";
+"transcript.empty.hint" = "Transkribiere eine Spur oder importiere ein JSON-, WebVTT- oder SRT-Transkript.";
 "transcript.follow" = "Abspielposition folgen";
 "transcript.gotoword" = "Zum Wort gehen";
 "transcript.selected" = "%lld Wörter ausgewählt";

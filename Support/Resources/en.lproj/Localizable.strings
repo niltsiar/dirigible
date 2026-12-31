@@ -838,7 +838,7 @@
 "transcript.notloaded" = "The file of transcript %lld (%@) is missing or damaged. Import the transcript again.";
 "menu.file.import.transcript" = "Import Transcript…";
 "transcript.empty.title" = "No Transcript";
-"transcript.empty.hint" = "Import a JSON, WebVTT, or SRT transcript for a track.";
+"transcript.empty.hint" = "Transcribe a track, or import a JSON, WebVTT, or SRT transcript.";
 "transcript.follow" = "Follow Playhead";
 "transcript.gotoword" = "Go to Word";
 "transcript.selected" = "%lld words selected";

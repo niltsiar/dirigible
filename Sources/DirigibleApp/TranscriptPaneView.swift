@@ -39,13 +39,15 @@ struct TranscriptPane: View {
         .accessibilityIdentifier("transcript.follow")
     }
 
-    /// With no transcript: the title, the file types, and a button with the state of the menu item (P2).
+    /// With no transcript: the title, the hint, and two buttons, each with the state of its command (P2).
     private var empty: some View {
         VStack(spacing: 8) {
             Spacer()
             Text(L10n.transcriptEmptyTitle.key).font(.title3).foregroundStyle(.tertiary)
             Text(L10n.transcriptEmptyHint.key).font(.system(size: 11)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Button(L10n.menuToolsTranscribe.key) { model.run(.transcribe) }
+                .buttonStyle(.borderedProminent).controlSize(.small).disabled(!model.isOn(.transcribe))
             Button(L10n.menuFileImportTranscript.key) { model.run(.importTranscript) }
                 .controlSize(.small).disabled(!model.isOn(.importTranscript))
             Spacer()

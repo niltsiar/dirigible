@@ -92,9 +92,20 @@ package enum TranscriptWork {
         return occurrences
     }
 
-    /// The lines of a cut: the frames of each range that it cut, "<from> <to>".
-    package static func cutLines(_ ranges: [Range<Frames>]) -> [String] {
-        ranges.map { "\($0.lowerBound) \($0.upperBound)" }
+    /// Cuts the words, and gives a line for each range that it cut, "<from> <to>", and the line that names the other
+    /// words that the cut removed, or nil with no such word.
+    package static func cut(
+        _ session: inout Session, _ occurrences: [WordOccurrence]
+    ) throws(SessionError) -> (ranges: [String], also: String?) {
+        let before = session
+        let ranges = try session.cutWords(occurrences)
+        let lost = before.wordsLost(
+            in: ranges, naming: Set(occurrences),
+            on: Set(occurrences.map(\.clip)).compactMap { before.clip($0)?.track })
+        return (
+            ranges.map { "\($0.lowerBound) \($0.upperBound)" },
+            lost.isEmpty ? nil : "Also cut \(before.wordList(lost))"
+        )
     }
 
     /// Corrects the words and gives the lines: the rows of all words in their place, in the form of `transcript

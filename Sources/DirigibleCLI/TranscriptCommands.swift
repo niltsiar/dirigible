@@ -123,7 +123,8 @@ struct TranscriptCommand: ParsableCommand {
             abstract:
                 "Cut the words with these occurrences from all tracks, and close each gap, in one edit. Words next to "
                 + "each other cut as one range. The last chapter at a join stays a chapter, and each other one there "
-                + "becomes a marker. Print the frames of each cut range.")
+                + "becomes a marker. Print the frames of each cut range. When the cut also removes other words, one line "
+                + "on stderr names them: Also cut <track> (<count>): <words>.")
         @OptionGroup var package: PackageArgument
         @Argument(help: "The word occurrences: the first column of transcript words.") var occurrences: [String]
 
@@ -131,10 +132,11 @@ struct TranscriptCommand: ParsableCommand {
 
         func run() throws {
             let words = try parsedOccurrences(occurrences)
-            let ranges = try editPackage(package, ripple: true, touchesClips: false) { session throws(SessionError) in
-                try session.cutWords(words)
+            let cut = try editPackage(package, ripple: true, touchesClips: false) { session throws(SessionError) in
+                try TranscriptWork.cut(&session, words)
             }
-            print(TranscriptWork.cutLines(ranges).joined(separator: "\n"))
+            print(cut.ranges.joined(separator: "\n"))
+            if let also = cut.also { warn([also]) }
         }
     }
 

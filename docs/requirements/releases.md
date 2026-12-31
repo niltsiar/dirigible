@@ -275,7 +275,7 @@ Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compress
 
 ## Release 10: ready to publish
 
-Status: open
+Status: closed
 
 Goal: give the podcast host a transcript that a person can read, with speaker names, and an audio file with complete tags, with no other tool.
 
@@ -290,6 +290,24 @@ Goal: give the podcast host a transcript that a person can read, with speaker na
 4. **Transcribe all tracks (F177).** The Transcribe sheet has All Tracks: one job over the tracks in order, one banner, and one Cancel. The app, `dirigible transcribe`, and the tool `transcribe` pick the same default model for a language. Decision 0065. Run 4 lands it.
 5. **Find and correct words (F120 part).** The Transcript tab finds a word and goes to it. The user corrects the text of a word or of a selection, and the times stay the same. Each correction is one undo step, and each export uses it. It gets a `dirigible` command and an MCP tool (0011, CLI parity). Decision 0055. Run 5 lands it.
 6. **Podcasting 2.0 JSON transcript.** Export of the JSON transcript with the speaker of each segment, and import of it on one track. The import does not keep the names of the speakers, and its report says so. Decisions 0055 and 0061. Research: `podcasting-2.md`. Run 6 lands it.
+
+## Release 11: fix a mistake in place
+
+Status: open
+
+Goal: record a passage again with no change to the audio around it, correct a wrong name in every place at once, and go back to a state that the user or an agent kept.
+
+| Requirement | What Release 11 gives |
+|---|---|
+| R3 | Part: arm keys, and a clip mark on a track (F144, F148). |
+| R7 | Part: record over a selection, correct a word in all its places, and a restore point (F07, F180, F179). |
+
+1. **Record over a range, on the command line (F07 landing 1).** A take replaces the audio of its tracks only between a start frame and an end frame, and it stops alone. The clips around the range keep their place and their sound, with a crossfade of 10 ms at each edge. A stop before the end keeps the rest of the old audio, and a recovery after a crash gives the same clips. The session keeps each old reading, and one command swaps the reading that plays. `dirigible record` and the tool `record` get the end of the range (0011, CLI parity). It changes the session format.
+2. **Record over a selection, in the app (F07 landing 2).** The user selects a passage and chooses one command with one key. The pre-roll plays, the user reads, the old audio comes back, and the take ends. Only the tracks of the selection record.
+3. **Record and replace a selection (F07 landing 3).** The new reading can have any length, and the later audio moves by the difference. The command refuses when a clip of another voice or music is in the range, and it names the track.
+4. **Correct a word in all its places (F180).** Find shows each match, and one command corrects all of them as one undo step. The times stay the same. `dirigible transcript correct` and the tool `transcript_correct` get the same option.
+5. **Keep a restore point (F179).** The user or an agent gives a state of the session a name, and File > Revert To shows it. It stays until the user removes it. It gets a `dirigible` command and an MCP tool (0011, CLI parity).
+6. **Clip mark and arm keys (F148, F144).** A track whose input reached 0 dBFS in a take keeps a mark in its header until the next take. Track > Arm Track arms the selected tracks, and Option-click on an arm button arms all tracks.
 
 ## Versions
 

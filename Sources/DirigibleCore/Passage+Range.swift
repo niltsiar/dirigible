@@ -20,6 +20,25 @@ struct PassageRange: Hashable, Sendable {
     var coveredAtEnd: Frames { full.upperBound - visible.upperBound }
 }
 
+extension PassageRange {
+    /// `linked` has the index of each clip of the passage in `lane`, in order. Nil with no clip.
+    init?(of passage: Passage, linked: [Int], in lane: ClipLane) {
+        let positions = linked.compactMap { lane[$0].link?.position }
+        guard let first = linked.first, let last = linked.last, let firstPosition = positions.first,
+            let lastPosition = positions.last, let lowest = positions.min(), let highest = positions.max()
+        else { return nil }
+        let (head, tail) = (lane[first], lane[last])
+        let playing = passage.playingReading
+        // A position gives an edge only when the parts are in order at that end. A clip that goes past the
+        // reading makes the range longer.
+        let start = firstPosition == lowest ? min(head.start, head.start - firstPosition) : head.start
+        let end = lastPosition == highest ? max(tail.end, tail.start + playing.length - lastPosition) : tail.end
+        let floor = first > 0 ? lane[first - 1].end : .zero
+        let roof = last + 1 < lane.count ? lane[last + 1].start : end
+        self.init(full: start..<end, visible: max(start, floor)..<min(end, roof))
+    }
+}
+
 extension Session {
     /// The range of the passage from its clips on `track`, nil with no clip there. Parts on another track and a
     /// foreign clip between two parts do not change it.
@@ -27,22 +46,7 @@ extension Session {
         guard let lane = self.track(track)?.clips, let passage = passages.first(where: { $0.id == id }) else {
             return nil
         }
-        var linked: [(index: Int, position: Frames)] = []
-        for (index, clip) in lane.enumerated() {
-            if let link = clip.link, link.passage == id { linked.append((index, link.position)) }
-        }
-        guard let first = linked.first, let last = linked.last, let lowest = linked.map({ $0.position }).min(),
-            let highest = linked.map({ $0.position }).max()
-        else { return nil }
-        let (head, tail) = (lane[first.index], lane[last.index])
-        let playing = passage.playingReading
-        // A position gives an edge only when the parts are in order at that end. A clip that goes past the
-        // reading makes the range longer.
-        let start = first.position == lowest ? min(head.start, head.start - first.position) : head.start
-        let end = last.position == highest ? max(tail.end, tail.start + playing.length - last.position) : tail.end
-        let floor = first.index > 0 ? lane[first.index - 1].end : .zero
-        let roof = last.index + 1 < lane.count ? lane[last.index + 1].start : end
-        return PassageRange(full: start..<end, visible: max(start, floor)..<min(end, roof))
+        return PassageRange(of: passage, linked: lane.indices.filter { lane[$0].link?.passage == id }, in: lane)
     }
 
     /// The track and the range that a swap of readings replaces. A neighbor over an end is no reason to refuse.

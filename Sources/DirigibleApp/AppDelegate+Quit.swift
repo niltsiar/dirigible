@@ -21,10 +21,7 @@ extension AppDelegate {
             cancelQuit()
             return .terminateCancel
         }
-        let held = windows.values.first {
-            $0.holdsRefusedEpisode() || $0.holdsRefusedMarker() || $0.holdsRefusedCorrection()
-        }
-        if let held {
+        if let held = windows.values.first(where: { $0.holdsRefusedText() }) {
             cancelQuit()
             held.window?.makeKeyAndOrderFront(nil)
             held.transcriptCorrection?.popover?.focus()

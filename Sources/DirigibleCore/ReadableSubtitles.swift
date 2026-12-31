@@ -302,7 +302,7 @@ struct SpeakerSubtitles: Hashable, Sendable {
         var paragraphs: [Subtitle] = []
         for subtitle in inWholeSentences {
             guard let last = paragraphs.last, last.voice == subtitle.voice,
-                !last.cue.stops(before: subtitle.cue, sentence: 600, longest: 1200, sampleRate: sampleRate)
+                !last.cue.stops(before: subtitle.cue, at: .paragraph, sampleRate: sampleRate)
             else {
                 paragraphs.append(subtitle)
                 continue
@@ -320,7 +320,8 @@ struct SpeakerSubtitles: Hashable, Sendable {
         var last: [Voice: Int] = [:]
         for subtitle in subtitles {
             if let index = last[subtitle.voice],
-                !sentences[index].whole.stops(before: subtitle.cue, sentence: 0, longest: 300, sampleRate: sampleRate)
+                !sentences[index].whole.stops(
+                    before: subtitle.cue, at: TextLimits(sentence: 0, longest: 300), sampleRate: sampleRate)
             {
                 sentences[index].whole = sentences[index].whole.adding(subtitle.cue)
                 sentences[index].subtitles.append(subtitle)
@@ -344,13 +345,27 @@ struct SpeakerSubtitles: Hashable, Sendable {
     }
 }
 
+/// The sizes at which a joined text ends, in characters.
+package struct TextLimits: Sendable {
+    /// After a sentence.
+    let sentence: Int
+    /// After any text.
+    let longest: Int
+    /// The paragraphs of the text file and of the transcript pane.
+    package static let paragraph = TextLimits(sentence: 600, longest: 1200)
+
+    /// True when a joined text of `size` characters that ends with `last` stops before a next part that comes `gap`
+    /// after it: at a pause of 1.5 s, or at one of the sizes.
+    package func stops(after last: String, size: Int, gap: Frames, sampleRate: Int) -> Bool {
+        gap >= frames(1500, at: sampleRate) || size >= longest
+            || (size >= sentence && last.ends(withOneOf: sentenceMarks))
+    }
+}
+
 extension Cue {
-    /// True when a joined text ends before `next`: at a pause of 1.5 s, after a sentence at `sentence` characters, and
-    /// at `longest` characters.
-    fileprivate func stops(before next: Cue, sentence: Int, longest: Int, sampleRate: Int) -> Bool {
-        let size = text.count
-        return next.start - end >= frames(1500, at: sampleRate) || size >= longest
-            || (size >= sentence && text.ends(withOneOf: sentenceMarks))
+    /// True when a joined text ends before `next`.
+    fileprivate func stops(before next: Cue, at limits: TextLimits, sampleRate: Int) -> Bool {
+        limits.stops(after: text, size: text.count, gap: next.start - end, sampleRate: sampleRate)
     }
 
     /// This cue and `next` as one.

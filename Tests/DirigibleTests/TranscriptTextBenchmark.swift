@@ -59,6 +59,38 @@ import Testing
         let (full, trimmed) = try Self.sessions()
         #expect(full.words().count == 27_000, "\(full.words().count) words")
         #expect(full.files["h1 NR NR"]?.origin?.source == "h1 NR", "the chain has two levels")
+        try await Self.timeApply(full, trimmed, "with pauses")
+    }
+
+    /// 27 000 words of one track over 6 750 s with no pause, so one speech, with a period after each 20 words. The
+    /// second session ends the clip at 6 000 s.
+    static func oneSpeech() throws -> (full: Session, trimmed: Session) {
+        let words = (0..<27_000).map { word in
+            let start = Double(word) * 0.25
+            let mark = word % 20 == 19 ? "." : ""
+            return #"{"word":"word\#(word % 97)\#(mark)","start":\#(start),"end":\#(start + 0.2)}"#
+        }
+        let file = try TranscriptFile(data: Data(#"{"words":[\#(words.joined(separator: ","))]}"#.utf8))
+        var session = Session(sampleRate: 48_000)
+        try session.addFile(AudioFile(id: "h1", path: "h1.wav", layout: .mono, length: frames))
+        try session.addTrack("t1", name: "Speaker 1", layout: .mono)
+        try session.place(Clip(id: "A1", file: "h1", start: 0, offset: 0, length: frames), on: "t1")
+        try session.importTranscript(file, name: "Speaker 1", track: "t1", at: 0)
+        var trimmed = session
+        try trimmed.trim("A1", to: 0..<Frames(6_000 * 48_000))
+        return (session, trimmed)
+    }
+
+    /// The same budget for one long speech, which has a header for each 600 to 1,200 characters.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func aBuildAndApplyOfOneSpeechFitsFiftyMilliseconds() async throws {
+        let (full, trimmed) = try Self.oneSpeech()
+        #expect(full.words().count == 27_000, "\(full.words().count) words")
+        try await Self.timeApply(full, trimmed, "of one speech")
+    }
+
+    /// Times the apply of the text of `full` and of `trimmed` by turns in a 320 pt pane.
+    private static func timeApply(_ full: Session, _ trimmed: Session, _ fixture: String) async throws {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 600), styleMask: [.borderless], backing: .buffered,
             defer: false)
@@ -90,9 +122,9 @@ import Testing
         #expect(unchanged.isEmpty, "runs that replaced no storage: \(unchanged)")
         let p90 = times.sorted()[8]
         print(
-            "bench report: TranscriptTextBenchmark main-actor apply p90 \(p90), off-main build p90 \(builds.sorted()[8]), "
-                + "runs \(times.sorted())")
-        expectWithinBudget(p90, Self.budget, "main-actor apply of 27 000 units p90 \(p90)")
+            "bench report: TranscriptTextBenchmark main-actor apply \(fixture) p90 \(p90), "
+                + "off-main build p90 \(builds.sorted()[8]), runs \(times.sorted())")
+        expectWithinBudget(p90, budget, "main-actor apply \(fixture) p90 \(p90)")
         window.close()
     }
 

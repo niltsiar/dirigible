@@ -4,8 +4,8 @@ import Foundation
 /// The words of a `TranscriptText` for the search of the pane (decision 0023). Case, accents, and marks at the
 /// word edges do not count, as in `transcript words --match`.
 public struct TranscriptSearch: Sendable {
-    /// The UTF-8 bytes of the folded words, with a space between two words and a line break between two lines of
-    /// the pane. A fold can change the length of a word, so an offset here is no offset in the pane.
+    /// The UTF-8 bytes of the folded words, with a space between two words and a line break between two speeches.
+    /// A fold can change the length of a word, so an offset here is no offset in the pane.
     private let folded: [UInt8]
     /// The start in `folded` and the unit of each unit with a word, in text order.
     private let starts: [(offset: Int, unit: Int)]
@@ -18,7 +18,7 @@ public struct TranscriptSearch: Sendable {
             let words = Session.searchWords(pane.substring(with: NSRange(unit.text)))
             guard !words.isEmpty else { continue }
             if let last = starts.last {
-                folded.append(text.lines[last.unit] == text.lines[index] ? UInt8(ascii: " ") : UInt8(ascii: "\n"))
+                folded.append(text.speeches[last.unit] == text.speeches[index] ? UInt8(ascii: " ") : UInt8(ascii: "\n"))
             }
             starts.append((folded.count, index))
             folded += words.joined(separator: " ").utf8
@@ -28,7 +28,7 @@ public struct TranscriptSearch: Sendable {
     }
 
     /// The ranges of units that hold `query`, in text order. A match is a part of one word or of several words of one
-    /// line, and a word is in one match only. A query with no word matches nothing.
+    /// speech, and a word is in one match only. A query with no word matches nothing.
     public func matches(_ query: String) -> [Range<Int>] {
         let needle = Array(Session.searchWords(query).joined(separator: " ").utf8)
         guard !needle.isEmpty else { return [] }

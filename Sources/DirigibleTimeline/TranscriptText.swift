@@ -32,6 +32,9 @@ public struct TranscriptText: Equatable, Sendable {
     private let latestEnd: [Frames]
     /// The line of each unit, counted from 0: two units are on one line when the numbers are equal.
     let lines: [Int]
+    /// The speech of each unit, counted from 0. The paragraphs of one long speech have one number, and each short
+    /// run of another track has its own.
+    let speeches: [Int]
 
     public init(session: Session) {
         let names = Dictionary(uniqueKeysWithValues: session.tracks.map { ($0.id, $0.name) })
@@ -40,11 +43,14 @@ public struct TranscriptText: Equatable, Sendable {
         var backchannels: [Backchannel] = []
         var units: [Unit] = []
         var lines: [Int] = []
+        var speeches: [Int] = []
+        var speech = 0
 
         func add(_ words: [SpokenWord]) {
             let line = (lines.last ?? -1) + 1
             for (index, word) in words.enumerated() {
                 lines.append(line)
+                speeches.append(speech)
                 if index > 0 { text.append(" ") }
                 units.append(
                     Unit(
@@ -54,18 +60,22 @@ public struct TranscriptText: Equatable, Sendable {
         }
 
         for paragraph in Self.paragraphs(of: session.words(), rate: session.sampleRate) {
-            let seconds = max(0, paragraph.units[0].range.lowerBound.count) / session.sampleRate
-            let time = String(format: "%ld:%02ld:%02ld", seconds / 3600, seconds / 60 % 60, seconds % 60)
             let name = names[paragraph.track, default: paragraph.track.rawValue]
-            headers.append(Header(range: text.append("\(name) · \(time)")))
-            text.append("\n")
-            add(paragraph.units)
-            text.append("\n")
+            for piece in Self.pieces(of: paragraph.units, rate: session.sampleRate) {
+                let seconds = max(0, piece[0].range.lowerBound.count) / session.sampleRate
+                let time = String(format: "%ld:%02ld:%02ld", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                headers.append(Header(range: text.append("\(name) · \(time)")))
+                text.append("\n")
+                add(piece)
+                text.append("\n")
+            }
+            speech += 1
             for run in paragraph.backchannels {
                 let track = run[0].track
                 backchannels.append(Backchannel(name: text.append(names[track, default: track.rawValue])))
                 text.append(": ")
                 add(run)
+                speech += 1
                 text.append("\n")
             }
         }
@@ -77,6 +87,7 @@ public struct TranscriptText: Equatable, Sendable {
         self.backchannels = backchannels
         self.units = units
         self.lines = lines
+        self.speeches = speeches
         self.startOrder = startOrder
         latestEnd = startOrder.map {
             latest = max(latest, units[$0].frames.upperBound)
@@ -129,6 +140,25 @@ extension TranscriptText {
         let units: Range<Int>
         let start: Frames
         let span: Frames
+    }
+
+    /// The words of one long speech in pieces with the size of a paragraph of the text file, so a reader has places to
+    /// stop. A piece ends between two words.
+    private static func pieces(of words: [SpokenWord], rate: Int) -> [[SpokenWord]] {
+        var pieces: [[SpokenWord]] = []
+        var (first, size, end) = (0, 0, Frames.zero)
+        for (index, word) in words.enumerated() {
+            if index > first,
+                TextLimits.paragraph.stops(
+                    after: words[index - 1].text, size: size, gap: word.range.lowerBound - end, sampleRate: rate)
+            {
+                pieces.append(Array(words[first..<index]))
+                (first, size) = (index, 0)
+            }
+            size += (index > first ? 1 : 0) + word.text.count
+            end = max(end, word.range.upperBound)
+        }
+        return pieces + [Array(words[first...])]
     }
 
     /// A pause of 1.5 s on one track starts a paragraph, and so does a change of track. A run of

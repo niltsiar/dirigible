@@ -33,7 +33,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F11 | Select, cut, copy, paste, delete clip | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4c; Later: progress and cancel for an agent paste with `source` | R7 |
 | F12 | Split clip at the playhead or at the selection edges | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4c | R7 |
 | F13 | Move and trim clip | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 runs 4c and 4d | R7 |
-| F14 | Undo and redo | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 1 and Release 10 run 7 (run 7: the Undo and Redo items name the edit) | R7 |
+| F14 | Undo and redo | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 1 and Release 10 run 7 (run 7: the Undo and Redo items name the command of most edits) | R7 |
 | F15 | Zoom and go to the previous or next clip | Hindenburg PRO | done, Release 1 runs 4a and 4b | R7 |
 | F16 | Base keyboard shortcuts: each command has a menu item with a key | Hindenburg PRO | done, Release 1 run 4c | R7 |
 | F17 | JKL shuttle | Hindenburg PRO | done, Release 1 run 4a | R7 |

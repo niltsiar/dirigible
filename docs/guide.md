@@ -537,7 +537,7 @@ When the import has a problem, a banner gives the first one of this list: the ne
 
 The banner of an import has a **Show Transcript** button while the **Transcript** tab does not show. With the tab in view, an import with nothing to report has no banner, and VoiceOver reads "Transcript imported.".
 
-The item is off during a take, during an import, and in a session with no track. With no transcript, the **Transcript** tab says **No Transcript** and has an **Import Transcript...** button. The button does what the menu item does, and it has the same state.
+The item is off during a take, during an import, and in a session with no track. With no transcript, the **Transcript** tab says **No Transcript** and has two buttons, **Transcribe...** and **Import Transcript...**. Each button does what its menu item does, and it has the same state.
 
 ### Read the transcript in the inspector
 

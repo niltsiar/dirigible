@@ -838,7 +838,7 @@
 "transcript.notloaded" = "Het bestand van transcript %lld (%@) ontbreekt of is beschadigd. Importeer het transcript opnieuw.";
 "menu.file.import.transcript" = "Importeer transcript…";
 "transcript.empty.title" = "Geen transcript";
-"transcript.empty.hint" = "Importeer een JSON-, WebVTT- of SRT-transcript voor een spoor.";
+"transcript.empty.hint" = "Transcribeer een spoor of importeer een JSON-, WebVTT- of SRT-transcript.";
 "transcript.follow" = "Volg afspeelkop";
 "transcript.gotoword" = "Ga naar woord";
 "transcript.selected" = "%lld woorden geselecteerd";

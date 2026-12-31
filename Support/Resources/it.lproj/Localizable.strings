@@ -838,7 +838,7 @@
 "transcript.notloaded" = "Il file della trascrizione %lld (%@) manca o è danneggiato. Importa di nuovo la trascrizione.";
 "menu.file.import.transcript" = "Importa trascrizione…";
 "transcript.empty.title" = "Nessuna trascrizione";
-"transcript.empty.hint" = "Importa una trascrizione JSON, WebVTT o SRT per una traccia.";
+"transcript.empty.hint" = "Trascrivi una traccia o importa una trascrizione JSON, WebVTT o SRT.";
 "transcript.follow" = "Segui la testina";
 "transcript.gotoword" = "Vai alla parola";
 "transcript.selected" = "%lld parole selezionate";

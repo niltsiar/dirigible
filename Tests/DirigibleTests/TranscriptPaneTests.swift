@@ -108,6 +108,54 @@ import Testing
         await until("the playhead is at the frame") { studio.playhead == frame }
     }
 
+    // MARK: The empty tab
+
+    /// The buttons of the inspector, from the top.
+    private func inspectorButtons(_ model: SessionWindow) -> [NSButton] {
+        func buttons(_ view: NSView) -> [NSButton] {
+            ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons)
+        }
+        guard let window = model.window, let content = window.contentView else { return [] }
+        content.layoutSubtreeIfNeeded()
+        let edge = window.contentLayoutRect.width - model.shownInspectorWidth
+        return buttons(content)
+            .filter { !($0 is NSPopUpButton) && $0.convert($0.bounds, to: nil).minX >= edge }
+            .sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+    }
+
+    /// The empty tab has Transcribe over Import Transcript, each with the state of its command.
+    @Test func theEmptyTabOffersBoth() async throws {
+        let (model, studio, window, _) = try await open(try await package(spoken: false), shown: true)
+        model.transcribe.modelFolder = { [folder] in folder.url }
+        model.showTranscript()
+        func wait(_ on: [Bool], _ state: String, of shown: SessionWindow? = nil) async {
+            await until(state) { inspectorButtons(shown ?? model).map(\.isEnabled) == on }
+        }
+        await wait([true, true], "with a clip, both buttons are on")
+        try #require(inspectorButtons(model).count == 2)
+        inspectorButtons(model)[0].performClick(nil)
+        #expect(model.transcribe.draft != nil, "the first button opens the Transcribe sheet")
+        model.cancelTranscribeSheet()
+        await until("the sheet goes") { window.attachedSheet == nil }
+
+        // The two commands differ in this state only: a job with no words yet shows the empty tab.
+        studio.transcriptionShown = TranscriptionShown(names: ["Host"], since: .now)
+        await wait([false, true], "a job of an agent turns Transcribe off")
+        studio.transcriptionShown = nil
+        studio.transport = .recording(take: 1)
+        await wait([false, false], "a take turns both off")
+        studio.transport = .idle
+        await model.close()
+
+        let url = folder.url.appending(path: "none.dirigible")
+        try await Task.detached { try Session.create(at: url, sampleRate: 48_000) }.value
+        let empty = await app.open(url)
+        try #require(await empty.opened())
+        empty.showTranscript()
+        await wait([false, false], "with no track, both buttons are off", of: empty)
+        await empty.close()
+    }
+
     // MARK: P22
 
     static func segmented(_ view: NSView?) -> NSSegmentedControl? {

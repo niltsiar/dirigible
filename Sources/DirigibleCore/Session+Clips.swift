@@ -96,10 +96,12 @@ extension Session {
         let offset = clip.offset + (range.lowerBound - clip.start)
         guard offset >= .zero else { throw .clipOutsideFile(id) }
         let kept: Fades.Edge = range.lowerBound != clip.start && range.upperBound == clip.end ? .end : .start
-        var trimmed = Clip(
-            id: id, file: clip.file, start: range.lowerBound, offset: offset,
-            length: range.upperBound - range.lowerBound, gain: clip.gain,
-            crossfades: .kept(edgesOf: clip, in: range), envelope: clip.envelope, ride: clip.ride)
+        var trimmed = clip
+        trimmed.start = range.lowerBound
+        trimmed.offset = offset
+        trimmed.length = range.upperBound - range.lowerBound
+        trimmed.crossfades = .kept(edgesOf: clip, in: range)
+        // `fitting` reads the new length and the new crossfades.
         trimmed.fades = trimmed.fitting(clip.fades, keeping: kept)
         try check(trimmed, on: tracks[track])
         if let neighbor = tracks[track].clips.clips(overlapping: trimmed.range).first(where: { $0.id != id }) {

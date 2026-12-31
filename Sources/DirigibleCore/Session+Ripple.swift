@@ -120,11 +120,12 @@ extension Session {
         let offset = edge == .start ? clip.offset + delta : clip.offset
         let length = clip.length + change
         guard offset >= .zero, length > .zero else { throw .clipOutsideFile(id) }
-        let kept = Crossfades(
+        var trimmed = clip
+        trimmed.offset = offset
+        trimmed.length = length
+        trimmed.crossfades = Crossfades(
             valid: edge == .start ? .zero : clip.crossfades.start, end: edge == .end ? .zero : clip.crossfades.end)
-        var trimmed = Clip(
-            id: id, file: clip.file, start: clip.start, offset: offset, length: length, gain: clip.gain,
-            crossfades: kept, envelope: clip.envelope, ride: clip.ride)
+        // `fitting` reads the new length and the new crossfades.
         trimmed.fades = trimmed.fitting(clip.fades, keeping: edge.other)
         try check(trimmed, on: self.tracks[own])
         // Both values are in 0...limit, so the sum cannot overflow.

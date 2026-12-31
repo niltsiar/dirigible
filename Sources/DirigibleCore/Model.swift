@@ -236,7 +236,7 @@ public struct RenderOrigin: Hashable, Sendable {
 
 /// A part of a file on the timeline of a track.
 public struct Clip: Identifiable, Hashable, Sendable {
-    public let id: ClipID
+    public internal(set) var id: ClipID
     public var file: FileID
     /// The timeline position of the first frame.
     public var start: Frames

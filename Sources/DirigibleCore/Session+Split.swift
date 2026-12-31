@@ -132,12 +132,12 @@ extension Session {
     private static func monoClip(
         of clip: Clip, side: Side, placement: Placement, ride: GainEnvelope, id: ClipID
     ) -> Clip {
-        Clip(
-            id: id, file: side == .left ? placement.left : placement.right, start: clip.start,
-            offset: clip.offset - placement.spanStart, length: clip.length, gain: clip.gain, fades: clip.fades,
-            crossfades: clip.crossfades,
-            envelope: clip.envelope.moved(by: .zero - placement.spanStart, fileLength: placement.spanLength),
-            ride: ride)
+        var mono = clip.copy(id: id)
+        mono.file = side == .left ? placement.left : placement.right
+        mono.offset = clip.offset - placement.spanStart
+        mono.envelope = clip.envelope.moved(by: .zero - placement.spanStart, fileLength: placement.spanLength)
+        mono.ride = ride
+        return mono
     }
 
     /// "<id> L" or "<id> R", else the first free one of "<id> L 2", "<id> L 3", and so on. It goes

@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ a déplacé une partie de la prise %2$lld hors synchronisation. Annulez la modification pour la rétablir.";
 "banner.take.sync.broken.unnamed" = "Un agent d\U2019IA a déplacé une partie de la prise %lld hors synchronisation. Annulez la modification pour la rétablir.";
 "banner.take.sync.show" = "Afficher";
-"episode.take.sync.in" = "La prise %1$lld est synchronisée à %2$@ s.";
 "episode.take.sync.broken" = "La prise %1$lld est désynchronisée à partir de %2$@.";
 "episode.take.sync.fault" = "Le fichier de synchronisation des prises %@ ne peut pas être lu.";
 "error.file.unreadable" = "Le fichier de la session est endommagé.";

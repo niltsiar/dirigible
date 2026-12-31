@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ hat einen Teil von Take %2$lld asynchron verschoben. Mache die Änderung rückgängig, um ihn wiederherzustellen.";
 "banner.take.sync.broken.unnamed" = "Ein KI-Agent hat einen Teil von Take %lld asynchron verschoben. Mache die Änderung rückgängig, um ihn wiederherzustellen.";
 "banner.take.sync.show" = "Zeigen";
-"episode.take.sync.in" = "Take %1$lld ist bei %2$@ s synchron.";
 "episode.take.sync.broken" = "Take %1$lld ist ab %2$@ nicht synchron.";
 "episode.take.sync.fault" = "Die Take-Sync-Datei %@ kann nicht gelesen werden.";
 "error.file.unreadable" = "Die Session-Datei ist beschädigt.";

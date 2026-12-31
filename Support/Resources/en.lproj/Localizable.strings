@@ -177,7 +177,6 @@
 "banner.take.sync.broken" = "%1$@ moved part of take %2$lld out of sync. Undo the edit to put it back.";
 "banner.take.sync.broken.unnamed" = "An AI agent moved part of take %lld out of sync. Undo the edit to put it back.";
 "banner.take.sync.show" = "Show";
-"episode.take.sync.in" = "Take %1$lld is in sync at %2$@ s.";
 "episode.take.sync.broken" = "Take %1$lld is out of sync from %2$@.";
 "episode.take.sync.fault" = "The take sync file %@ can't be read.";
 "error.file.unreadable" = "The session file is damaged.";

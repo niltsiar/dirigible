@@ -295,7 +295,7 @@ func importStems(of source: URL, suffixes: [String], in session: Session, packag
     let segments: [String] = listing(captureFolderName).map { ($0 as NSString).deletingPathExtension }
     let pool: [String] = session.files.values.flatMap { [$0.id.rawValue, $0.path] }
     let names: [String] =
-        pool + session.tracks.flatMap(\.clips).map(\.id.rawValue) + listing(clipsFolderName) + segments
+        pool + session.takenClipIDs.map(\.rawValue) + listing(clipsFolderName) + segments
     let used = Set((names + taken).map { $0.lowercased() })
     func stems(_ number: Int) -> [String] { suffixes.map { number == 1 ? "\(base)\($0)" : "\(base)\($0) \(number)" } }
     var number = 1

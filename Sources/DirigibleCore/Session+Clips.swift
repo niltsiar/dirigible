@@ -239,8 +239,9 @@ extension Session {
     }
 
     /// `clipIDs` and the IDs of the clips of the readings (decision 0090). An edit that makes an ID starts
-    /// from it, so no new clip has the ID of a clip that a swap can bring back.
-    var takenClipIDs: Set<ClipID> {
+    /// from it, so no new clip has the ID of a clip that a swap can bring back. The name of a new clip file and
+    /// the number of a new take avoid it too, because each one becomes a clip ID.
+    package var takenClipIDs: Set<ClipID> {
         clipIDs.union(passages.lazy.flatMap(\.readings).flatMap(\.clips).map(\.id))
     }
 

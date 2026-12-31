@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, and a heal needs links that join), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -52,6 +52,18 @@ An older build skips an element that it does not know, and its next save deletes
 The reader refuses what needs the whole file: a second `<passages>`, two passages with one ID, one of `passage` and `at` alone, an `at` outside ±2^40, and a link to an unknown passage or to one with another layout than the track. A clip of a bin cannot have a link.
 
 **Clip IDs.** `Session.clipIDs` holds the IDs of the clips of the tracks. `takenClipIDs` adds those of the readings, and each edit that makes a clip ID starts from it. So a new clip never gets the ID of a clip that a swap can bring back. The name of a new clip file and the number of a new take avoid these IDs too, because each one becomes a clip ID. A level edit of a clip that is only in a reading throws `.unknownClip`.
+
+**The link in an edit.** The start of a clip minus its position is the frame where its passage starts. So each edit keeps, moves, or drops the link:
+
+| Edit | Link |
+|---|---|
+| Cut, split, overwrite, trim, and roll that move the start of a clip | The position moves by the same frames |
+| Ripple trim of the start | The position moves with the file offset. The clip start stays |
+| Slip, effect, Restore Original, drag, nudge, and Close Gaps | The position stays |
+| Drift correction | The position moves at each cut, and stays when a piece moves by its lag |
+| Heal | It joins two clips with no link, or two clips of one passage when the right position is the left position plus the length of the left clip. The healed clip keeps the left link |
+| Copy, Cut to the clipboard, paste, duplicate, fill, a bin item, and an import from another session | The new clip has no link. An excerpt drops it, because a copy is no part of the passage and the other session does not have the passage |
+| Split Stereo | The mono clips have no link |
 
 **Files.** The file of a reading can be the only copy of a recording, so a clip of a reading uses its file as a clip of a track does:
 

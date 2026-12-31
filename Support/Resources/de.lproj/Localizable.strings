@@ -938,6 +938,7 @@
 "sheet.transcribe.note.download" = "Dirigible lädt dieses Modell einmal herunter. Dein Audio verlässt diesen Mac nie.";
 "sheet.transcribe.note.replace.one" = "Diese Spur hat 1 Wort des Transkripts.";
 "sheet.transcribe.note.replace.many" = "Diese Spur hat %lld Wörter des Transkripts.";
+"sheet.transcribe.note.corrections" = "Beim Ersetzen der Wörter gehen auch deine Korrekturen verloren.";
 "sheet.transcribe.note.skipped" = "Übersprungen (bereits Wörter vorhanden): %@";
 "sheet.transcribe.note.replaced" = "Zu ersetzende Wörter: %@";
 "sheet.transcribe.note.unheard" = "Übersprungen (stummgeschaltet oder nicht auf Solo): %@";

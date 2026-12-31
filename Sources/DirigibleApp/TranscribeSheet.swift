@@ -118,6 +118,8 @@ struct TranscribeDraft: Equatable {
     var needsReplace: Bool {
         offersReplace && !replace && tracks.allSatisfy { $0.skip == .hasWords || $0.skip == .noClip }
     }
+    /// The job puts new words in the place of words that a track has.
+    var replacesWords: Bool { words > 0 || (replace && offersReplace) }
     var needsDownload: Bool {
         guard case .catalog(let model) = model else { return false }
         return !onDisk.contains(model)
@@ -181,6 +183,9 @@ struct TranscribeDraft: Equatable {
         return words == 1 ? L10n.sheetTranscribeNoteReplaceOne.text : L10n.sheetTranscribeNoteReplaceMany.format(words)
     }
 
+    /// The session keeps no mark of a correction, so each replace has the note.
+    var correctionsNote: String? { replacesWords ? L10n.sheetTranscribeNoteCorrections.text : nil }
+
     /// The notes of All Tracks, with the names of the tracks: those with words, then those that are muted or
     /// not soloed. `table` gives the format of a key.
     func trackNotes(locale: Locale = .current, table: (L10n) -> String = { $0.text }) -> [String] {
@@ -208,7 +213,7 @@ struct TranscribeDraft: Equatable {
     /// The default button: the download comes first, then Replace for a job that replaces words.
     var buttonTitle: L10n {
         if needsDownload { return .sheetTranscribeDownload }
-        return words > 0 || (replace && offersReplace) ? .sheetTranscribeReplace : .sheetTranscribeStart
+        return replacesWords ? .sheetTranscribeReplace : .sheetTranscribeStart
     }
 
     /// Nil while All Tracks has no track to run, and while the pop-up has no model to run: Choose Model

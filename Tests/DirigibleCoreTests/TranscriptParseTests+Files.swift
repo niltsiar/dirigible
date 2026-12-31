@@ -186,6 +186,13 @@ extension TranscriptParseTests {
             00:00:05,000 --> 00:00:06,000
             Three
             """, [(1, "One \(Int.max)"), (3, "Two 123456789012345678901234567890"), (5, "Three")]),
+        .vtt("an open mark in WebVTT", cue: "<i>a</i> < b", gives: "a < b"),
+        CueFile(
+            "an open mark before a style in SRT", "1\n00:00:01,000 --> 00:00:02,000\n<i>a</i> < b {\\i1}c{\\i0}\n",
+            [(1, "a < b c")]),
+        CueFile(
+            "an open style before a tag in SRT", "1\n00:00:01,000 --> 00:00:02,000\n{\\an8}a {\\b <i>c</i>\n",
+            [(1, "a {\\b c")]),
         CueFile("a reference in SRT", "1\n00:00:01,000 --> 00:00:02,000\ndon&#39;t\n", [(1, "don&#39;t")]),
         CueFile(
             "WebVTT with CRLF",
@@ -199,6 +206,22 @@ extension TranscriptParseTests {
 
     /// H3. A fix for the files of other programs changes none of these.
     @Test(arguments: goodFiles) func filesThatReadWellStay(file: CueFile) throws { try file.check() }
+
+    /// H3. A long run of open marks with no end mark stays, and the time grows with its size. A pattern that reads the
+    /// rest of the run again from each mark takes many minutes.
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            ("WEBVTT\n\n00:01.000 --> 00:02.000\n", "<"), ("00:00:01,000 --> 00:00:02,000\n", "<"),
+            ("00:00:01,000 --> 00:00:02,000\n", "{\\"),
+        ])
+    func aLongRunOfOpenMarksReadsOnce(head: String, mark: String) async {
+        let run = String(repeating: mark, count: 200_000)
+        let stays = await holdsBeforeCancel {
+            try TranscriptFile(data: Data((head + run).utf8)).units.map(\.text) == [run]
+        }
+        #expect(stays)
+    }
 
     static let whisperJSON = #"{"segments":[{"words":[{"word":"Olé","start":1,"end":2}]}]}"#
     static let podcastJSON = #"{"segments":[{"startTime":1,"endTime":2,"body":"Olé"}]}"#
@@ -219,6 +242,7 @@ extension TranscriptParseTests {
     }
 
     static let accented: String = whisperSRT.replacing("Hello", with: "Olé")
+    static let asciiJSON = #"{"words":[{"word":"Hi","start":0,"end":1}]}"#
     static let otherEncodings: [(name: String, data: Data)] = [
         ("Windows-1252", bytes(accented, .windowsCP1252)),
         ("UTF-16 with no mark and an accent", bytes(accented, .utf16LittleEndian)),
@@ -226,7 +250,8 @@ extension TranscriptParseTests {
         ("SRT in big endian", bytes(whisperSRT, .utf16BigEndian)),
         ("WebVTT in little endian", bytes(numberedVTT, .utf16LittleEndian)),
         ("WebVTT in big endian", bytes(numberedVTT, .utf16BigEndian)),
-        ("JSON in big endian", bytes(#"{"words":[{"word":"Hi","start":0,"end":1}]}"#, .utf16BigEndian)),
+        ("JSON in little endian", bytes(asciiJSON, .utf16LittleEndian)),
+        ("JSON in big endian", bytes(asciiJSON, .utf16BigEndian)),
         ("UTF-32", bytes(whisperSRT, .utf32LittleEndian)),
         ("UTF-32 with its mark", bytes(whisperSRT, .utf32LittleEndian, mark: [0xFF, 0xFE, 0, 0])),
     ]

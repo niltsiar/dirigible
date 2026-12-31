@@ -28,6 +28,14 @@ func transcriptSession() throws -> Session {
     return session
 }
 
+/// True when `check` holds, and false when it does not, when it throws, or when the task is cancelled first, as at a time
+/// limit. A regex does not stop at a cancel, so `check` runs on a thread of its own, which the test leaves.
+func holdsBeforeCancel(_ check: @escaping @Sendable () throws -> Bool) async -> Bool {
+    let (results, continuation) = AsyncStream.makeStream(of: Bool.self)
+    Thread.detachNewThread { continuation.yield((try? check()) ?? false) }
+    return await results.first { _ in true } ?? false
+}
+
 extension Session {
     /// Adds the anchors `words` (number, file frames, text) in `file` to transcript `transcript`,
     /// with no check: the store as an import leaves it.

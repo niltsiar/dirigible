@@ -131,11 +131,11 @@ struct TranscriptCommandTests {
                 == CLIResult(status: 0, stdout: "1\ntake 1: 3 words placed, 0 skipped\n", stderr: report))
     }
 
-    /// A Whisper file with words and one segment with no word times counts words, and says that some are cues. An empty
-    /// segment is no cue.
+    /// A Whisper file with words and one segment with no word times counts words, and says that the file has cues too. An
+    /// empty segment is no cue.
     @Test(
         arguments: [
-            ("And tea.", 3, ": some are cues, and a cut removes a whole cue."), ("", 2, ""),
+            ("And tea.", 3, ": the file has cues too, and a cut removes a whole cue."), ("", 2, ""),
         ])
     func importReportsSomeCues(text: String, count: Int, note: String) async throws {
         let file = package.folder.appending(path: "t.json")

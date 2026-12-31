@@ -153,7 +153,7 @@ extension SessionFileTests {
                 .invalidValue(element: "passage", attribute: "layout")),
             Damage(
                 "clips of another layout", [#"layout="mono" playing="2""#: #"layout="stereo" playing="2""#],
-                .invalidSession(.layoutMismatch("take-4-1", .file("f1")))),
+                .invalidSession(.invalidPassage("take-4-1", .layout("f1")))),
             Damage(
                 "a clip past its file", [#"offset="96000""#: #"offset="471001""#],
                 valid: [#"offset="96000""#: #"offset="471000""#], .invalidSession(.clipOutsideFile("c1@96000"))),

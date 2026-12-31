@@ -202,15 +202,18 @@ extension Session {
     /// crossfade half has media handle in the file (decision 0036). No gain point is after the end of
     /// the file (decision 0060), and no ride point. `ClipLane` checks the pairing.
     func check(_ clip: Clip, on track: Track) throws(SessionError) {
-        try Self.check(clip, on: track, files: files)
+        try Self.check(
+            clip, layout: track.layout, files: files, mismatch: .layoutMismatch(track.id, .file(clip.file)))
     }
 
-    /// `check(_:on:)` with the pool as an argument.
-    static func check(_ clip: Clip, on track: Track, files: [FileID: AudioFile]) throws(SessionError) {
+    /// `check(_:on:)` with the pool as an argument. It throws `mismatch` for a file with another layout.
+    static func check(
+        _ clip: Clip, layout: ChannelLayout, files: [FileID: AudioFile], mismatch: SessionError
+    ) throws(SessionError) {
         guard clip.start.isInRange else { throw .frameOutOfRange }
         guard clip.offset >= .zero else { throw .clipOutsideFile(clip.id) }
         guard let file = files[clip.file] else { throw .unknownFile(clip.file) }
-        guard file.layout == track.layout else { throw .layoutMismatch(track.id, .file(file.id)) }
+        guard file.layout == layout else { throw mismatch }
         guard clip.length > .zero, clip.length <= file.length - clip.offset,
             clip.envelope.points.last.map({ $0.frame <= file.length }) ?? true,
             clip.ride.points.last.map({ $0.frame <= file.length }) ?? true

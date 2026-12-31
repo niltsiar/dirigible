@@ -17,7 +17,6 @@ public struct Passage: Hashable, Sendable {
         throws(SessionError)
     {
         try Session.checkText(id.rawValue)
-        let track = Track(id: TrackID(id.rawValue), name: "", layout: layout)
         var numbers: Set<Int> = []
         for reading in readings {
             let number = reading.number
@@ -31,7 +30,8 @@ public struct Passage: Hashable, Sendable {
             var clipIDs: Set<ClipID> = []
             for clip in reading.clips {
                 try Session.checkText(clip.id.rawValue)
-                try Session.check(clip, on: track, files: files)
+                try Session.check(
+                    clip, layout: layout, files: files, mismatch: .invalidPassage(id, .layout(clip.file)))
                 guard clip.link == nil else { throw .linkedClip(clip.id) }
                 guard clipIDs.insert(clip.id).inserted else { throw .duplicateID(clip.id.rawValue) }
                 guard clip.end <= reading.length else {

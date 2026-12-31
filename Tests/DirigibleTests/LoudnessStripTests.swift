@@ -24,6 +24,11 @@ import Testing
 
     func strip() -> LoudnessStrip { LoudnessStrip(frame: NSRect(x: 0, y: 0, width: 1180, height: 28)) }
 
+    /// C6 of run ui-polish-release-10.
+    @Test func theValuesUseTheNumberFormat() {
+        #expect(LoudnessText.value(-16.8, locale: Locale(identifier: "de_DE")) == "-16,8")
+    }
+
     // MARK: Criterion 14
 
     /// A window of one track with a clip of silence, and its strip in the window.
@@ -57,7 +62,8 @@ import Testing
             studio.loudness = values
             view.displayTick()
         }
-        #expect(strip.texts.shortTerm == "-17.4", "the tick drew the values: \(strip.texts)")
+        let shortTerm = "-17\(Locale.current.decimalSeparator ?? ".")4"
+        #expect(strip.texts.shortTerm == shortTerm, "the tick drew the values: \(strip.texts)")
         #expect(strip.layerChanges > 0, "the bar moved")
         try await Task.sleep(for: .milliseconds(100))
         #expect(model.bodyRuns == bodies, "the ticks ran SwiftUI bodies: \(bodies) to \(model.bodyRuns)")

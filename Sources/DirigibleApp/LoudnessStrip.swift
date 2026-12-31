@@ -28,8 +28,10 @@ enum LoudnessText {
     /// A true peak over this value turns the Peak text red (dBTP).
     static let peakLimit = -1.0
 
-    /// One decimal: "-17.4". Nil gives an en dash.
-    static func value(_ value: Double?) -> String { value.map { String(format: "%.1f", $0) } ?? dash }
+    /// One decimal, in the number format of `locale`: "-17.4". Nil gives an en dash.
+    static func value(_ value: Double?, locale: Locale = .current) -> String {
+        value.map { L10n.loudnessNumber($0, locale: locale) } ?? dash
+    }
 
     /// m:ss, and h:mm:ss from 1 h.
     static func duration(_ seconds: Double) -> String {

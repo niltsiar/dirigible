@@ -1,6 +1,8 @@
+import AppKit
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -51,6 +53,71 @@ import Testing
         await until("the list did not change") { model.apps.isEmpty }
         #expect(model.appName("us.zoom.xos") == "zoom.us", "the name stays after the app quits")
         #expect(model.appName("com.example.none") == "com.example.none", "else the bundle ID")
+    }
+
+    /// The rows t1, on an app that does not run, and t2, on a device, in a window of their own. The first
+    /// read finds no name, and `reads` counts the reads of a name.
+    func appRow(_ reads: OSAllocatedUnfairLock<Int>) async throws -> (SessionWindow, NSWindow) {
+        let (model, studio) = try await timelineModel(
+            try await timelinePackage(in: folder.url, tracks: 2, seconds: 1), app: app)
+        await until("the device list has its first read") { model.deviceList.reads > 0 }
+        model.readApps = { [] }
+        model.readAppName = { id in
+            reads.withLock { $0 += 1 }
+            return id
+        }
+        model.setAppRoute("com.example.call", track: "t1")
+        let (window, _) = try HeaderRowTests().rows(model, studio, laneHeight: 100, width: 340)
+        window.orderFront(nil)
+        await until("the row asks for the name of its app") { reads.withLock { $0 } > 0 }
+        await model.refreshApps().value
+        await settle(window)
+        return (model, window)
+    }
+
+    /// Ends the SwiftUI updates that a change of the model starts.
+    func settle(_ window: NSWindow) async {
+        for _ in 0..<3 {
+            await runLoopPass()
+            window.contentView?.layoutSubtreeIfNeeded()
+            drawNow(window)
+        }
+    }
+
+    /// C12: a row with an app that no list has asks for its name, and a name that comes after the first draw
+    /// draws the row again.
+    @Test func aRowShowsTheNameOfAnAppThatDoesNotRun() async throws {
+        let (model, window) = try await appRow(OSAllocatedUnfairLock(initialState: 0))
+        #expect(model.appName("com.example.call") == "com.example.call", "the first draws have the bundle ID")
+        let rows = model.headerRuns.rows
+        model.readAppName = { _ in "Call App" }
+        await model.refreshApps().value
+        await until("the row draws the name") {
+            drawNow(window)
+            return model.headerRuns.rows > rows
+        }
+        #expect(model.appName("com.example.call") == "Call App")
+        window.close()
+        await model.close()
+    }
+
+    /// C12: a read that gives the same names draws no row. A read with a new name then draws one.
+    @Test func aRefreshWithNoNewNameDrawsNoRow() async throws {
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let (model, window) = try await appRow(reads)
+        let (rows, before) = (model.headerRuns.rows, reads.withLock { $0 })
+        await model.refreshApps().value
+        await settle(window)
+        #expect(reads.withLock { $0 } == before + 1, "the refresh reads the name again")
+        #expect(model.headerRuns.rows == rows, "the same name runs \(model.headerRuns.rows - rows) row bodies")
+        model.readAppName = { _ in "Call App" }
+        await model.refreshApps().value
+        await until("a new name draws the row") {
+            drawNow(window)
+            return model.headerRuns.rows > rows
+        }
+        window.close()
+        await model.close()
     }
 
     /// A pick with no take: the app route in one undo entry, and the track is armed. The stereo

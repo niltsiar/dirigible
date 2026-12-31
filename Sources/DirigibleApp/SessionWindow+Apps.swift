@@ -5,23 +5,25 @@ import DirigibleCore
 /// The app sources of the session window: the Apps section of the route menu (A15), the app
 /// name of a track, and the System Audio Recording pane (A9).
 extension SessionWindow {
-    /// Reads the running apps off the main actor; a focus and a route menu that opens call it.
-    /// It also reads the bundle name of each routed app that does not run, so a waiting track
-    /// shows a name.
-    func refreshApps() {
+    /// Reads the running apps off the main actor; a focus, a route menu that opens, and a row with an
+    /// unnamed app call it. It also reads the bundle name of each routed app that does not run, so a
+    /// waiting track shows a name. The task ends when the window has the names.
+    @discardableResult func refreshApps() -> Task<Void, Never> {
         let (read, readName) = (readApps, readAppName)
         let routed =
             studio?.session.tracks.compactMap { track -> String? in
                 if case .app(let bundleID) = track.route { bundleID } else { nil }
             } ?? []
-        Task {
+        return Task {
             let (list, names) = await Task.detached {
                 let list = read()
                 let missing = routed.filter { id in !list.contains { $0.bundleID == id } }
                 return (list, missing.map { ($0, readName($0)) })
             }.value
-            for (id, name) in names { appNames[id] = name }
-            for app in list { appNames[app.bundleID] = app.name }
+            var known = appNames
+            for (id, name) in names { known[id] = name }
+            for app in list { known[app.bundleID] = app.name }
+            if known != appNames { appNames = known }
             if list != apps { apps = list }
         }
     }

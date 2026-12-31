@@ -463,6 +463,8 @@
 "track.route.choose" = "Eingang wählen …";
 "track.route.channel" = "Kanal %lld";
 "track.route.channels" = "Kanäle %1$lld und %2$lld";
+"track.route.short" = "Kan. %1$lld: %2$@";
+"track.route.short.pair" = "Kan. %1$lld+%2$lld: %3$@";
 "track.route.missing" = "Gerät nicht verbunden";
 "track.route.apps" = "Apps";
 "track.route.apps.unavailable" = "Benötigt macOS 14.2 oder neuer";

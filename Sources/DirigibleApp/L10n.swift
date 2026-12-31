@@ -404,6 +404,8 @@ enum L10n: String, CaseIterable {
     case trackRouteChoose = "track.route.choose"
     case trackRouteChannel = "track.route.channel"
     case trackRouteChannels = "track.route.channels"
+    case trackRouteShort = "track.route.short"
+    case trackRouteShortPair = "track.route.short.pair"
     case trackRouteMissing = "track.route.missing"
     case trackRouteApps = "track.route.apps"
     case trackRouteAppsUnavailable = "track.route.apps.unavailable"

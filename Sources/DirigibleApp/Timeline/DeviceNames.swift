@@ -2,8 +2,8 @@ import DirigibleAudio
 
 /// The device of a route: its name from `deviceNames`, or the "missing" text when it is not in
 /// `devices`.
-func routeLabel(uid: String, devices: [InputDevice]) -> String {
-    guard let index = devices.firstIndex(where: { $0.uid == uid }) else { return L10n.trackRouteMissing.text }
+func routeLabel(uid: String, devices: [InputDevice], text: (L10n) -> String = { $0.text }) -> String {
+    guard let index = devices.firstIndex(where: { $0.uid == uid }) else { return text(.trackRouteMissing) }
     return deviceNames(devices)[index]
 }
 

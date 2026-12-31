@@ -156,6 +156,7 @@ nonisolated func completeTake(
     let finalized: Session
     do {
         finalized = try finalizeTake(of: session, in: package, leavingUnreadable: leavingUnreadable)
+            .withoutEmptyPassages
     } catch {
         unlink(marker(in: package).path)
         return outcome(session, .finalize(error))
@@ -231,7 +232,7 @@ func takeClips(of finalized: Session, before: Session) -> [Clip] {
             return outcome(session, .segment(name, .noAlignment))
         }
         switch try placeSegment(name, to: target, of: session, in: package, readFault: environment.placeRead) {
-        case .success(let session): placed = session
+        case .success(let session): placed = session.withoutEmptyPassages
         case .failure(let fault): return outcome(session, .segment(name, fault))
         }
     } catch {

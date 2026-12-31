@@ -6,8 +6,8 @@ import Testing
 /// Decision 0090: Remove Unused Files and the files of the readings (criterion C20 of run
 /// `2026-12-31-record-over-range`).
 extension UnusedFilesTests {
-    /// The render "r" of "s" and the files "n" and "u", with no clip on the track. With `passage`, the old
-    /// reading of a passage plays "r", and the reading that plays has "n".
+    /// The render "r" of "s" and the files "n" and "u", with no clip on the track. With `passage`, the clip
+    /// "c" of a passage plays "n", and the old reading plays "r".
     static func readings(passage: Bool) throws -> Session {
         var session = try Self.chain("r", of: "s", placed: false, others: [("n", "n.wav"), ("u", "u.wav")])
         guard passage else { return session }
@@ -18,6 +18,8 @@ extension UnusedFilesTests {
         session.passages = [
             try Passage(id: "take-2-1", layout: .mono, playing: 2, readings: readings, files: session.files)
         ]
+        let link = PassageLink(passage: "take-2-1", position: 0)
+        try session.place(Clip(id: "c", file: "n", start: 0, offset: 0, length: 100, link: link), on: "a")
         return session
     }
 

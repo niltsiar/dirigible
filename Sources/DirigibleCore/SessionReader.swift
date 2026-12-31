@@ -122,6 +122,7 @@ extension Session {
         } catch {
             throw .invalidSession(error)
         }
+        self = withoutEmptyPassages
     }
 }
 

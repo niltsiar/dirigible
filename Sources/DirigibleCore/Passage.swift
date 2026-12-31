@@ -45,6 +45,19 @@ public struct Passage: Hashable, Sendable {
     }
 }
 
+extension Session {
+    /// The session without each passage that no clip of a track names (decision 0090). An edit applies it only
+    /// at its end, because a move takes the clip out and puts it in again. `History.init` does not apply it, so
+    /// a finalize applies it before its write.
+    package var withoutEmptyPassages: Session {
+        guard !passages.isEmpty else { return self }
+        let named = Set(tracks.lazy.flatMap(\.clips).compactMap { $0.link?.passage })
+        var swept = self
+        swept.passages.removeAll { !named.contains($0.id) }
+        return swept
+    }
+}
+
 /// One reading of a passage. The clips are a list and not a `ClipLane`, because a lane refuses a
 /// crossfade with no partner. A clip can have the ID of a clip of a track.
 public struct Reading: Hashable, Sendable {

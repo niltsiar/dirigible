@@ -12,22 +12,11 @@ extension Studio {
     public func writeTags(_ episode: Episode, toMP3 url: URL) async throws(StudioError) -> TagWriteReport {
         try checkNotBusy()
         guard pendingTake == nil, exportJob == nil else { throw .busy }
-        exportNumber += 1
-        exportStop = nil
-        let number = exportNumber
-        let task = jobTask { package, isCancelled in
+        let (result, _) = await runExportJob(url: url, kind: .tags) { package, isCancelled, _ in
             Result { () throws(TagWriteError) in
                 try DirigibleAudio.writeTags(episode, toMP3: url, package: package, isCancelled: isCancelled)
             }
         }
-        exportJob = ExportJob(
-            number: number, url: url, progress: 0, report: { _ in }, task: Self.handle(task), kind: .tags)
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        if exportJob?.number == number { exportJob = nil }
         do { return try result.get() } catch { throw .tags(error) }
     }
 }

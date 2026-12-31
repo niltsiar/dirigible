@@ -60,4 +60,59 @@ struct StudioExportJobTests {
         #expect(!FileManager.default.fileExists(atPath: fixture.out.path))
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
+
+    /// Both tasks are in the main queue before the first one runs, so the second one runs at the first
+    /// suspension of the export.
+    @Test func theJobHasItsSlotBeforeTheFirstSuspension() async throws {
+        let fixture = try await ExportStudioFixture.make()
+        let studio = try await fixture.open()
+        let (source, options, out) = (fixture.source, fixture.options, fixture.out)
+
+        let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
+        let progress = Task { studio.exportProgress }
+
+        #expect(await progress.value != nil, "another call ran before the job was in its slot")
+        _ = try await export.value
+        withExtendedLifetime(fixture) {}
+    }
+
+    /// `endExport` frees the slot, and a second export takes it, before the first call goes on. A wait for
+    /// the end of a task goes on through the task executor of the caller, so the suspended `queue` holds the
+    /// first call.
+    @available(macOS 15.4, *) @Test func aLateEndOfAnExportKeepsTheSlotOfTheNextExport() async throws {
+        let fixture = try await ExportStudioFixture.make()
+        let (gate, nextGate) = (Gate(), Gate())
+        defer {
+            gate.open()
+            nextGate.open()
+        }
+        let studio = try await fixture.open(seam: ChunkSeam(at: [1: { gate.waitOnce() }]))
+        let (source, options, out) = (fixture.source, fixture.options, fixture.out)
+        let nextOut = fixture.package.folder.url.appending(path: "next.wav")
+        let queue = DispatchQueue(label: "first export")
+        let firstEnded = LockedBox<Bool>()
+        let first = Task(executorPreference: queue) { @MainActor @Sendable in
+            defer { firstEnded.value = true }
+            return try await studio.export(source, options, to: out, replacing: nil)
+        }
+        await gate.entered()
+
+        // No throw between `suspend` and `resume`: the release of a suspended queue is a crash.
+        queue.suspend()
+        studio.cancelExport()
+        gate.open()
+        await studio.endExport(.close)
+        studio.environment.exportChunk = { nextGate.waitOnce() }
+        let next = Task { try await studio.export(source, options, to: nextOut, replacing: nil) }
+        await nextGate.entered()
+        #expect(firstEnded.value == nil, "the first call ended before the second export started")
+        queue.resume()
+
+        await #expect(throws: StudioError.export(.cancelled)) { try await first.value }
+        #expect(studio.exportJob != nil, "the late end cleared the slot of the second export")
+        nextGate.open()
+        _ = try await next.value
+        #expect(studio.exportJob == nil)
+        withExtendedLifetime(fixture) {}
+    }
 }

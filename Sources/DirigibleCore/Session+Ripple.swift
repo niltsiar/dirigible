@@ -102,11 +102,12 @@ extension Session {
     /// span of `|delta|` at the old edge. The track of the clip always ripples, listed or not; the
     /// other `tracks` get a ripple delete of the span or an insert of silence there. The clip start
     /// stays: at the start edge, a positive delta removes the span from the clip head, and a
-    /// negative delta adds media before it. The clip keeps its ID, the fade of the other edge stays
-    /// and the trimmed fade yields (0035), and the crossfade at the trimmed edge goes from both
-    /// clips (0036). Media outside the file throws `.clipOutsideFile`. The other tracks take the
-    /// follow rule of `rippleDelete` and `rippleInsert` with `naming`. When the clip gets shorter and
-    /// its track and `tracks` are every track, one chapter stays at the join (`joinChapters`).
+    /// negative delta adds media before it. The position in a passage (decision 0090) moves with the
+    /// file offset. The clip keeps its ID, the fade of the other edge stays and the trimmed fade
+    /// yields (0035), and the crossfade at the trimmed edge goes from both clips (0036). Media outside
+    /// the file throws `.clipOutsideFile`. The other tracks take the follow rule of `rippleDelete` and
+    /// `rippleInsert` with `naming`. When the clip gets shorter and its track and `tracks` are every
+    /// track, one chapter stays at the join (`joinChapters`).
     public mutating func rippleTrim(
         _ id: ClipID, edge: Fades.Edge, by delta: Frames, on tracks: [TrackID], naming: [TrackID]
     ) throws(SessionError) {
@@ -123,6 +124,7 @@ extension Session {
         var trimmed = clip
         trimmed.offset = offset
         trimmed.length = length
+        trimmed.link = clip.link?.moved(by: offset - clip.offset)
         trimmed.crossfades = Crossfades(
             valid: edge == .start ? .zero : clip.crossfades.start, end: edge == .end ? .zero : clip.crossfades.end)
         // `fitting` reads the new length and the new crossfades.

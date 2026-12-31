@@ -91,7 +91,7 @@ public struct Excerpt: Hashable, Sendable {
 /// grows with the clip count, not with its square.
 extension Session {
     /// The parts of the clips in `range` on each track, in the order of `tracks`. The edge clips
-    /// are cut and keep their IDs.
+    /// are cut and keep their IDs. No part has a link: a copy is no part of the passage (decision 0090).
     public func excerpt(of range: Range<Frames>, on tracks: [TrackID]) throws(SessionError) -> Excerpt {
         guard range.lowerBound.isInRange, range.upperBound.isInRange else { throw .frameOutOfRange }
         var lanes: [Excerpt.Lane] = []
@@ -101,6 +101,7 @@ extension Session {
                 var part = clip.cut(
                     to: max(clip.start, range.lowerBound)..<min(clip.end, range.upperBound), id: clip.id)
                 part.start = part.start - range.lowerBound
+                part.link = nil
                 return part
             }
             lanes.append(Excerpt.Lane(source: id, name: track.name, layout: track.layout, clips: clips))
@@ -112,8 +113,8 @@ extension Session {
 
     /// The whole clips of a clip set (decision 0038). The starts are relative to the first start,
     /// and the length goes to the last end. One lane for each track from the first to the last
-    /// track with a listed clip, in session order: a track between them gives an empty lane. An
-    /// unknown ID throws. An empty list gives no lane and length 0.
+    /// track with a listed clip, in session order: a track between them gives an empty lane. No clip
+    /// has a link, as in `excerpt(of:on:)`. An unknown ID throws. An empty list gives no lane and length 0.
     public func excerpt(of clips: [ClipID]) throws(SessionError) -> Excerpt {
         try clipSetExcerpt(clips).excerpt
     }
@@ -136,6 +137,7 @@ extension Session {
                 clips: picked[index].map { clip in
                     var clip = clip
                     clip.start = clip.start - start
+                    clip.link = nil
                     return clip
                 })
         }

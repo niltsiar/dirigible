@@ -128,7 +128,8 @@ extension Session {
 
     /// The clip on one side: the file of the side, the offset in the run file, and the envelope at
     /// the frames of that file, and `ride`, the ride at the frames of that file. The edge rule of
-    /// decision 0060 keeps their gain at the edges of the run.
+    /// decision 0060 keeps their gain at the edges of the run. No link: a mono clip cannot be in a stereo
+    /// passage (decision 0090).
     private static func monoClip(
         of clip: Clip, side: Side, placement: Placement, ride: GainEnvelope, id: ClipID
     ) -> Clip {
@@ -137,6 +138,7 @@ extension Session {
         mono.offset = clip.offset - placement.spanStart
         mono.envelope = clip.envelope.moved(by: .zero - placement.spanStart, fileLength: placement.spanLength)
         mono.ride = ride
+        mono.link = nil
         return mono
     }
 

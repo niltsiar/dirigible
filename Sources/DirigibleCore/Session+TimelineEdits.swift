@@ -30,11 +30,11 @@ extension Session {
 
     /// Moves the join between the clip `left` and the clip that touches its end by `delta` frames
     /// (decision 0036): the left clip grows by `delta` and the right clip loses `delta` at its start,
-    /// and its offset follows. No other clip and no marker moves. Both clips keep their crossfades,
-    /// so the join keeps its crossfade, and the fade at each side of the join yields to the room
-    /// (decision 0035). A delta of 0 changes nothing. A clip with no touching clip after it throws
-    /// `.noJoin`, an unknown clip `.unknownClip`, and a delta past `rollLimits` the error of `check`.
-    /// A throw changes nothing.
+    /// and its offset and its position in a passage (decision 0090) follow. No other clip and no marker
+    /// moves. Both clips keep their crossfades, so the join keeps its crossfade, and the fade at each
+    /// side of the join yields to the room (decision 0035). A delta of 0 changes nothing. A clip
+    /// with no touching clip after it throws `.noJoin`, an unknown clip `.unknownClip`, and a delta past
+    /// `rollLimits` the error of `check`. A throw changes nothing.
     public mutating func roll(_ left: ClipID, by delta: Frames) throws(SessionError) {
         guard delta >= .zero - .limit, delta <= .limit else { throw .frameOutOfRange }
         let (track, index) = try position(of: left)
@@ -48,6 +48,7 @@ extension Session {
         newB.start = b.start + delta
         newB.offset = b.offset + delta
         newB.length = b.length - delta
+        newB.link = b.link?.moved(by: delta)
         newB.fades = newB.fitting(b.fades, keeping: .end)
         try check(newA, on: tracks[track])
         try check(newB, on: tracks[track])
@@ -55,9 +56,10 @@ extension Session {
     }
 
     /// Adds `delta` to the file offset of each clip: the audio moves under the clip, and the start,
-    /// the length, the gain, the fades, the crossfades, and the gain points stay (the points are file
-    /// frames, decision 0060). A delta of 0 changes nothing. An unknown ID throws `.unknownClip`, and
-    /// a delta past `slipLimits` of any clip the error of `check`. A throw changes nothing.
+    /// the length, the gain, the fades, the crossfades, the gain points (file frames, decision 0060), and
+    /// the position in a passage (decision 0090) stay. A delta of 0 changes nothing. An unknown ID
+    /// throws `.unknownClip`, and a delta past `slipLimits` of any clip the error of `check`. A throw
+    /// changes nothing.
     public mutating func slip(_ ids: [ClipID], by delta: Frames) throws(SessionError) {
         guard delta >= .zero - .limit, delta <= .limit else { throw .frameOutOfRange }
         let slipping = Set(ids)

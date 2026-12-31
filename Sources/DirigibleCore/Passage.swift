@@ -62,4 +62,7 @@ public struct PassageLink: Hashable, Sendable {
     public let passage: PassageID
     /// The frame of the passage where the clip starts. Negative after a trim to the outside.
     public let position: Frames
+
+    /// The link of a clip whose first frame is `frames` later in the passage.
+    func moved(by frames: Frames) -> PassageLink { PassageLink(passage: passage, position: position + frames) }
 }

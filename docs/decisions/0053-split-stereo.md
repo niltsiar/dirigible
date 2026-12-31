@@ -7,6 +7,7 @@
 - Amended: 2026-11-03, run `2026-10-13-replace-roomtone-split` (landing 2). Replace and Paste to Fill Selection: see "Replace, fill, and duplicate" below. It amends 0037 (the Rule M Replace clause) and 0042 (`PasteMode` replaces `insert: Bool`).
 - Amended: 2026-11-27, run `2026-10-13-replace-roomtone-split` (landing 3). Duplicate: see "Replace, fill, and duplicate" below. It amends 0063 (`clip_duplicate` and `clip_duplicate_clips` are steps).
 - Amended: 2026-12-16, run `2026-12-15-track-pan` (F150, see 0085 D7). Each new mono track gets the center pan. The pan of a stereo source is a balance, and a copy would change the mix.
+- Amended: 2026-12-31, run `2026-12-31-record-over-range` (decision 0090). The new clips have no link to a passage: a mono clip cannot be in a stereo passage.
 - Reference: `docs/research/hindenburg-edit-tools.md`, `logic-audition-edits.md`, and `audacity-soundcraft.md`.
 
 ## Context

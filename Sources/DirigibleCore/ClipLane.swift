@@ -295,14 +295,16 @@ public struct ClipLane: RandomAccessCollection, Hashable, Sendable {
 }
 
 extension Clip {
-    /// The part of the clip in `range`, which is inside the clip. The offset follows the start. The
-    /// part keeps the fade of each edge that it keeps (decision 0035), and the crossfade of each
-    /// edge that it keeps when its half fits the room of that edge (decision 0036).
+    /// The part of the clip in `range`, which is inside the clip. The offset follows the start, and so
+    /// does the position in a passage (decision 0090). The part keeps the fade of each edge that it
+    /// keeps (decision 0035), and the crossfade of each edge that it keeps when its half fits the room
+    /// of that edge (decision 0036).
     func cut(to range: Range<Frames>, id: ClipID) -> Clip {
         var part = copy(id: id)
         part.start = range.lowerBound
         part.offset = offset + (range.lowerBound - start)
         part.length = range.upperBound - range.lowerBound
+        part.link = link?.moved(by: range.lowerBound - start)
         part.fades = fades.cut(range, of: self.range)
         let kept = Crossfades.kept(edgesOf: self, in: range)
         part.crossfades = kept

@@ -84,11 +84,12 @@ extension Session {
         self = copy
     }
 
-    /// Gives the clip a new timeline range. The file offset follows the start. The clip does not
-    /// grow into a neighbor. The fade of the edge that does not move stays; the other fade yields
-    /// (decision 0035). When both edges move, the fade-in stays. The crossfade of an edge that does
-    /// not move stays, and the fades yield to its half (decision 0036). A range that passes a
-    /// neighbor ends in a gap: the clip moves to its sorted place and has no crossfade.
+    /// Gives the clip a new timeline range. The file offset and the position in a passage (decision
+    /// 0090) follow the start. The clip does not grow into a neighbor. The fade of the edge that does
+    /// not move stays; the other fade yields (decision 0035). When both edges move, the fade-in stays.
+    /// The crossfade of an edge that does not move stays, and the fades yield to its half (decision
+    /// 0036). A range that passes a neighbor ends in a gap: the clip moves to its sorted place and has
+    /// no crossfade.
     public mutating func trim(_ id: ClipID, to range: Range<Frames>) throws(SessionError) {
         let (track, index) = try position(of: id)
         let clip = tracks[track].clips[index]
@@ -100,6 +101,7 @@ extension Session {
         trimmed.start = range.lowerBound
         trimmed.offset = offset
         trimmed.length = range.upperBound - range.lowerBound
+        trimmed.link = clip.link?.moved(by: range.lowerBound - clip.start)
         trimmed.crossfades = .kept(edgesOf: clip, in: range)
         // `fitting` reads the new length and the new crossfades.
         trimmed.fades = trimmed.fitting(clip.fades, keeping: kept)

@@ -43,4 +43,28 @@ extension TranscriptFindTests {
         #expect(said.dropFirst() == ["Word, \(place)", "word,, \(place)"])
         await model.close()
     }
+
+    /// A match over two paragraphs of one speech has a header inside its range, and VoiceOver reads only the words.
+    @Test func voiceOverReadsNoHeader() async throws {
+        let words = (0..<80).map { index in
+            let text =
+                switch index {
+                case 69: "omegazzz."
+                case 70: "alphazzzz"
+                default: index % 10 == 9 ? "abcdefgh." : "abcdefghi"
+                }
+            return (1 + Double(index) * 0.2, 1.2 + Double(index) * 0.2, text)
+        }
+        let (model, _, window, _) = try await open(words)
+        var said: [String] = []
+        model.transcriptFind.announce = { said.append($0) }
+
+        await find("omegazzz alphazzzz", model, window)
+        pressReturn(in: window)
+
+        #expect(model.transcriptFind.matches == [69..<71])
+        let step = "omegazzz. alphazzzz, \(L10n.transcriptFindPlace.format(1, 1))"
+        #expect(said.contains(step), "\(said)")
+        await model.close()
+    }
 }

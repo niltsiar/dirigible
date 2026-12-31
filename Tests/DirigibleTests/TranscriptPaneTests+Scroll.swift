@@ -8,7 +8,7 @@ import Testing
 
 /// The follow of the playhead in the pane (run transcript-1, landing 2, criteria P4, P18).
 extension TranscriptPaneTests {
-    /// A window with a short pane and 600 words in one paragraph, so the text is much taller than the pane.
+    /// A window with a short pane and 600 words with no pause, so the text is much taller than the pane.
     func scrolling(_ name: String) async throws -> (SessionWindow, Studio, NSWindow, TranscriptTextView) {
         var words: [(Double, Double, String)] = []
         for index in 0..<600 {

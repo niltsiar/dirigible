@@ -190,7 +190,9 @@ extension SessionWindow {
         // The seek can scroll to the old current unit, so the match scrolls into view after it.
         transport(.seek(.frame(text.units[matches[place].lowerBound].frames.lowerBound)))
         pane.pick(matches[place])
-        let words = (text.string as NSString).substring(with: NSRange(text.range(of: matches[place])))
+        // Not the text of the range: a match over two paragraphs of a speech has a header in it.
+        let shown = text.string as NSString
+        let words = text.units[matches[place]].map { shown.substring(with: NSRange($0.text)) }.joined(separator: " ")
         find.announce("\(words), \(L10n.transcriptFindPlace.format(place + 1, matches.count))")
     }
 

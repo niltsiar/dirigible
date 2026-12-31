@@ -55,6 +55,16 @@ struct TranscriptSearchTests {
         #expect(search.matches("two") == [1..<2])
     }
 
+    /// A long speech shows as two paragraphs, and a match goes over their border.
+    @Test func aMatchCrossesAPiece() throws {
+        var units = TranscriptTextTests.speech(80, sentence: 10)
+        (units[69].2, units[70].2) = ("omegazzz.", "alphazzzz")
+        let text = TranscriptText(session: try TranscriptTextTests.session([try Voice("host", "Host", units)]))
+        try #require(text.headers.count == 2 && text.lines[69] != text.lines[70])
+
+        #expect(TranscriptSearch(text).matches("omegazzz alphazzzz") == [69..<71])
+    }
+
     @Test(arguments: ["", "  ", "...", "¿ ?"])
     func aQueryWithNoWordMatchesNothing(query: String) throws {
         #expect(try Self.search(["one", "¿qué?"]).matches(query) == [])

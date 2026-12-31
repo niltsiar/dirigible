@@ -58,6 +58,40 @@ struct TranscriptTextTests {
         text.units(at: frame).map { slice(text, $0.text) }
     }
 
+    /// `count` words of 9 characters, one each 0.5 s, with a period after each `sentence` words.
+    static func speech(_ count: Int, sentence: Int? = nil) -> [Spoken] {
+        (0..<count).map { index in
+            let ends = sentence.map { index % $0 == $0 - 1 } ?? false
+            return (index * 24_000, (index + 1) * 24_000, ends ? "abcdefgh." : "abcdefghi")
+        }
+    }
+
+    /// The count of the units of each line.
+    static func lineSizes(_ text: TranscriptText) -> [Int] {
+        Dictionary(grouping: text.lines) { $0 }.sorted { $0.key < $1.key }.map(\.value.count)
+    }
+
+    /// One speech with no pause shows in paragraphs: each one ends after a sentence at 600 characters or more, and at
+    /// 1,200 with no sentence end. A short reply of another track comes after the last one.
+    @Test func aLongSpeechHasPieces() throws {
+        let sentences = Self.speech(200, sentence: 10)
+        let text = TranscriptText(session: try Self.session([Voice("host", "Host", sentences)]))
+        #expect(Self.lineSizes(text) == [70, 70, 60])
+        #expect(
+            text.headers.map { Self.slice(text, $0.range) }
+                == ["Host · 0:00:00", "Host · 0:00:35", "Host · 0:01:10"])
+
+        let endless = TranscriptText(session: try Self.session([Voice("host", "Host", Self.speech(300))]))
+        #expect(Self.lineSizes(endless) == [121, 121, 58])
+
+        let replied = TranscriptText(
+            session: try Self.session([
+                Voice("host", "Host", sentences), Voice("guest", "Guest", [(724_800, 739_200, "yes")]),
+            ]))
+        #expect(Self.lineSizes(replied) == [70, 70, 60, 1])
+        #expect(replied.string.hasSuffix("\nGuest: yes\n"))
+    }
+
     /// P3. After a ripple delete the cut units go and the later headers move.
     @Test func textFollowsAnEdit() throws {
         var session = try Self.session([

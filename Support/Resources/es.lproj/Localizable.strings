@@ -871,6 +871,7 @@
 "banner.transcript.repeated.one" = "1 palabra está sobre audio repetido.";
 "banner.transcript.dropped" = "%@ no se cargó. Comprueba el archivo e impórtalo de nuevo.";
 "banner.transcript.speakers" = "No se conservan los nombres de %lld hablantes.";
+"transcript.imported" = "Transcripción importada.";
 "menu.file.export.transcript" = "Exportar transcripción…";
 
 /* Start window */
@@ -970,6 +971,8 @@
 "transcribe.again" = "Transcribir de nuevo";
 "transcribe.nowords" = "No se encontraron palabras. La pista no cambió.";
 "transcribe.nowords.tracks" = "No se encontraron palabras en %@.";
+"transcribe.done" = "Transcripción terminada.";
+"transcribe.done.some" = "%1$lld de %2$lld pistas transcritas.";
 "transcribe.canceled" = "Transcripción cancelada. La pista no cambió.";
 "transcribe.canceled.tracks" = "Transcripción cancelada. Las pistas terminadas conservan sus palabras.";
 "error.transcribe.load" = "El modelo de voz no se cargó. Borra su archivo en ~/Library/Application Support/Dirigible/Models.";

@@ -96,12 +96,25 @@ struct WindowBanners: View {
                 BannerRow(kind: banner.kind, text: banner.text) {
                     Button(L10n.bannerArchiveUnarchive.key) { model.unarchive() }.disabled(!model.canEdit)
                 }
+            } else if case .transcriptionResult = banner {
+                transcriptRow(banner)
+            } else if case .transcriptImported = banner {
+                transcriptRow(banner)
             } else if case .transcriptionStopped = banner {
                 BannerRow(kind: banner.kind, text: banner.text) {
                     Button(L10n.transcribeAgain.key) { model.transcribeAgain() }.disabled(!model.canTranscribe)
                 }
             } else {
                 BannerRow(kind: banner.kind, text: banner.text, detail: banner.detail)
+            }
+        }
+    }
+
+    /// A report about the words of a transcript, with Show Transcript while the tab does not show.
+    private func transcriptRow(_ banner: WindowBanner) -> some View {
+        BannerRow(kind: banner.kind, text: banner.text, detail: banner.detail) {
+            if !model.showsTranscript {
+                Button(L10n.menuViewTranscriptShow.key) { model.showTranscript() }
             }
         }
     }

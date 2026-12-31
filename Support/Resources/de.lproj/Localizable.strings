@@ -871,6 +871,7 @@
 "banner.transcript.repeated.one" = "1 Wort liegt über wiederholtem Audio.";
 "banner.transcript.dropped" = "%@ wurde nicht geladen. Prüfe die Datei und importiere sie erneut.";
 "banner.transcript.speakers" = "Die Namen von %lld Sprechern werden nicht übernommen.";
+"transcript.imported" = "Transkript importiert.";
 "menu.file.export.transcript" = "Transkript exportieren …";
 
 /* Start window */
@@ -970,6 +971,8 @@
 "transcribe.again" = "Erneut transkribieren";
 "transcribe.nowords" = "Keine Wörter gefunden. Die Spur ist unverändert.";
 "transcribe.nowords.tracks" = "In %@ wurden keine Wörter gefunden.";
+"transcribe.done" = "Transkription abgeschlossen.";
+"transcribe.done.some" = "%1$lld von %2$lld Spuren transkribiert.";
 "transcribe.canceled" = "Transkription abgebrochen. Die Spur ist unverändert.";
 "transcribe.canceled.tracks" = "Transkription abgebrochen. Fertige Spuren behalten ihre Wörter.";
 "error.transcribe.load" = "Das Sprachmodell wurde nicht geladen. Lösche seine Datei in ~/Library/Application Support/Dirigible/Models.";

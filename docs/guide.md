@@ -523,7 +523,9 @@ Dirigible can write the words of one track or of all tracks for you. It runs whi
 - Rarely, whisper gives a word no length. Dirigible then takes the end of that word from the sound level, at most 1.0 s after its start. A cut at that word can keep or lose up to 1.0 s of audio.
 - Sometimes whisper puts one word across a long pause. Dirigible keeps that word on one side of the pause, at most 1.0 s long. The side can be wrong, so listen after you cut a word next to a long pause. A cut of a word removes all its time from every track, so examine a word that lasts many seconds before you cut it. If the transcript is from an older version of Dirigible, transcribe the track again. When the microphone also hears the other person in the pause, a new transcription alone does not make the word shorter: use [Reduce Bleed](#reduce-bleed) on the clips of the track first, and then transcribe. Some of that voice can stay, so the word can stay long too. A number with pauses between its groups can also stay long.
 - In a language with no spaces between words, such as Japanese, Chinese, or Thai, one word of the transcript is a whole phrase. A cut removes the whole phrase, and a new transcription does not make it shorter.
-- The words show in the **Transcript** tab when the job ends.
+- When the job ends, the words show in the **Transcript** tab. A banner says "Transcription finished." and has a **Show Transcript** (**Mostrar transcripción**) button. While the **Transcript** tab shows, there is no banner, and VoiceOver reads the text.
+- When only some tracks got words, the banner gives their count, for example "3 of 4 tracks transcribed.", and then the tracks with no words. The count and the names include the jobs before **Transcribe Again**. A track that you remove during the job is not in them. After a **Cancel** or a fault that stops the job, the banner gives no count.
+- While you work in another app, the Dirigible icon in the Dock bounces one time when the job ends, also with an alert. It does not bounce after a **Cancel** or when a take stops the job.
 
 ### Import a transcript
 
@@ -531,7 +533,9 @@ Choose **File > Import Transcript...** to add the words of a Whisper JSON, Podca
 
 A Podcasting 2.0 JSON file is the transcript that a podcast host or a podcast app gives, with the speaker of each segment. All its words go on the track that you choose, and the names of the speakers are not kept. To keep who said what, transcribe the track of each person with [Tools > Transcribe](#transcribe-a-track).
 
-When the import has a problem, a banner gives the first one of this list: the new file replaces a transcript that did not load, "3 words have no clip.", "3 words have no time.", or "3 words are over repeated audio." When a Podcasting 2.0 JSON file names two or more speakers, the banner also has the line "The names of 2 speakers aren't kept."
+When the import has a problem, a banner gives the first one of this list: the new file replaces a transcript that did not load, "3 words have no clip.", "3 words have no time.", or "3 words are over repeated audio." This banner is a warning. When a Podcasting 2.0 JSON file names two or more speakers, the banner also has the line "The names of 2 speakers aren't kept." With no problem, the banner has only that line, or says "Transcript imported.", and it is no warning.
+
+The banner of an import has a **Show Transcript** button while the **Transcript** tab does not show. With the tab in view, an import with nothing to report has no banner, and VoiceOver reads "Transcript imported.".
 
 The item is off during a take, during an import, and in a session with no track. With no transcript, the **Transcript** tab says **No Transcript** and has an **Import Transcript...** button. The button does what the menu item does, and it has the same state.
 

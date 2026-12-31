@@ -66,32 +66,46 @@ enum TranscribeNotice: Equatable {
     case result(TranscribeResult, revision: Int, press: Int)
 }
 
-/// The tracks that got no words from a job. It has at least one track.
+/// How a job ended for the tracks of its request. It has at least one line.
 struct TranscribeResult: Hashable {
+    /// The count of the tracks that got words, and of all the tracks.
+    let done: Int
+    let count: Int
     /// The names of the tracks in whose audio the engine found no words, or that lost their clips during the job.
     let noWords: [String]
     /// The names of the tracks that the job passed over, because their audio has words of another transcript.
     let skipped: [String]
-    /// False for a job on one track: its text names no track.
-    let isList: Bool
+    /// True when no Cancel and no fault ended the job. Else the lines have no count.
+    let finished: Bool
 
-    /// Nil when each track of `request` got words or is gone.
-    init?(_ outcome: TranscribeOutcome, of request: TranscribeRequest) {
-        isList = request.tracks.count > 1 || !request.noWords.isEmpty
-        let empty = outcome.skipped.filter { $0.reason == .noClip }.map(\.track)
-        let without = Set(outcome.done.filter { $0.id == nil }.map(\.track) + empty)
+    /// Each track got words: the lines are "Transcription finished." alone.
+    var allDone: Bool { finished && done == count }
+
+    /// Nil when there is no line. `rest` has the tracks that are not done, and no track that the session lost.
+    init?(_ outcome: TranscribeOutcome, rest: TranscribeRequest) {
+        let empty = Set(outcome.skipped.filter { $0.reason == .noClip }.map(\.track))
         let passed = Set(outcome.skipped.filter { $0.reason == .hasWords }.map(\.track))
-        noWords = request.noWords + request.tracks.filter { without.contains($0.id) }.map(\.name)
-        skipped = request.tracks.filter { passed.contains($0.id) }.map(\.name)
-        if noWords.isEmpty, skipped.isEmpty { return nil }
+        (done, count) = (rest.withWords.count, rest.trackCount)
+        noWords = (rest.noWords + rest.tracks.filter { empty.contains($0.id) }).map(\.name)
+        skipped = rest.tracks.filter { passed.contains($0.id) }.map(\.name)
+        finished = outcome.end == nil
+        if noWords.isEmpty, skipped.isEmpty, !finished || done == 0 { return nil }
     }
 
-    /// One line for each kind. `table` gives the format of a key.
+    /// The count of the tracks with words, then one line for each kind. A job on one track names no track.
+    /// `table` gives the format of a key.
     func lines(locale: Locale = .current, table: (L10n) -> String = { $0.text }) -> [String] {
+        var counted: String?
+        if allDone {
+            counted = table(.transcribeDone)
+        } else if finished, done > 0 {
+            counted = String(format: table(.transcribeDoneSome), locale: locale, done, count)
+        }
         let words =
-            isList || noWords.isEmpty
+            count > 1 || noWords.isEmpty
             ? trackLine(.transcribeNoWordsTracks, noWords, locale: locale, table: table) : table(.transcribeNoWords)
-        return [words, trackLine(.sheetTranscribeNoteSkipped, skipped, locale: locale, table: table)].compactMap { $0 }
+        let others = trackLine(.sheetTranscribeNoteSkipped, skipped, locale: locale, table: table)
+        return [counted, words, others].compactMap { $0 }
     }
 }
 
@@ -102,6 +116,18 @@ func trackLine(_ key: L10n, _ names: [String], locale: Locale, table: (L10n) -> 
 }
 
 extension TranscribeRequest {
+    /// The count of all the tracks, done or not.
+    var trackCount: Int { tracks.count + withWords.count + noWords.count }
+
+    /// The request without each track that `has` does not know.
+    func keeping(_ has: (TrackID) -> Bool) -> TranscribeRequest {
+        var kept = self
+        kept.tracks.removeAll { !has($0.id) }
+        kept.withWords.removeAll { !has($0.id) }
+        kept.noWords.removeAll { !has($0.id) }
+        return kept
+    }
+
     /// The request of the tracks that are not done after a job of this request, also those that the job
     /// passed over or could not read.
     func rest(after outcome: TranscribeOutcome) -> TranscribeRequest {
@@ -109,7 +135,8 @@ extension TranscribeRequest {
         let without = Set(outcome.done.filter { $0.id == nil }.map(\.track))
         var rest = self
         rest.tracks.removeAll { done.contains($0.id) }
-        rest.noWords += tracks.filter { without.contains($0.id) }.map(\.name)
+        rest.withWords += tracks.filter { done.contains($0.id) && !without.contains($0.id) }
+        rest.noWords += tracks.filter { without.contains($0.id) }
         rest.written = outcome.written
         return rest
     }
@@ -264,25 +291,40 @@ extension SessionWindow {
     }
 
     /// The end of a job that started. A take gives the stop banner alone, and its request keeps the tracks
-    /// that failed. Each other end gives one alert with its errors, and the banner of the tracks with no words.
+    /// that failed. Each other end gives one alert with its errors, and the lines of the result. The lines are a
+    /// banner, but VoiceOver alone reads that each track is done while the Transcript tab shows.
     private func show(_ outcome: TranscribeOutcome, of request: TranscribeRequest, in studio: Studio) {
+        // A close cancels the job too, and its window shows only the alerts of the close.
+        guard case .open = phase else { return }
         let rest = request.rest(after: outcome)
         var errors = outcome.failed.map(\.error)
-        var kept: Bool?
+        var fault: StudioError?
         switch outcome.end {
         case .transcriptionYielded?: return notify(in: studio) { .stopped(rest, revision: $0, press: $1) }
         case .transcriptionCancelled?:
-            let key = request.tracks.count > 1 ? L10n.transcribeCanceledTracks : .transcribeCanceled
+            let key = request.trackCount > 1 ? L10n.transcribeCanceledTracks : .transcribeCanceled
             chrome?.announce(key.text, .medium)
-        case let fault?:
-            errors.insert(fault, at: 0)
-            if request.tracks.count > 1 { kept = outcome.done.contains { $0.id != nil } }
-        case nil: break
+        default: fault = outcome.end
         }
-        // A close cancels the job too, and its window shows only the alerts of the close.
-        if case .open = phase, let failure = WindowAlert.transcribe(errors, rest, kept: kept) { alert = failure }
-        if let result = TranscribeResult(outcome, of: request) {
-            notify(in: studio) { .result(result, revision: $0, press: $1) }
+        // A track that the user removed during the job is in no count and in no name.
+        let present = rest.keeping { studio.session.track($0) != nil }
+        if let fault { errors.insert(fault, at: 0) }
+        let kept: Bool? = fault != nil && request.trackCount > 1 ? !present.withWords.isEmpty : nil
+        // A retry needs a track, also when the session lost each one that is not done.
+        if let failure = WindowAlert.transcribe(errors, present.tracks.isEmpty ? rest : present, kept: kept) {
+            alert = failure
+        }
+        let result = TranscribeResult(outcome, rest: present)
+        if let result {
+            if result.allDone, showsTranscript {
+                chrome?.announce(L10n.transcribeDone.text, .medium)
+            } else {
+                notify(in: studio) { .result(result, revision: $0, press: $1) }
+            }
+        }
+        // One bounce for a job that ended with no Cancel and no take, while the user is in another app.
+        if outcome.end != .transcriptionCancelled, result != nil || !errors.isEmpty, !attention.isActive() {
+            attention.inform()
         }
     }
 

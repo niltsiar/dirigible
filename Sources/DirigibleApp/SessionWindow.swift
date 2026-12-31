@@ -261,7 +261,7 @@ import SwiftUI
     /// The running apps of the Apps section of the route menu (A15), and the name of each app
     /// that a list had. `refreshApps` reads them off the main actor.
     var apps: [RunningApp] = []
-    @ObservationIgnored var appNames: [String: String] = [:]
+    var appNames: [String: String] = [:]
     /// Tests give their own list.
     @ObservationIgnored var readApps: @Sendable () -> [RunningApp] = { RunningApp.all() }
     /// The name of an app that does not run, from its bundle. Tests give their own.

@@ -174,6 +174,9 @@ struct TrackRow: View {
         .onTapGesture(perform: click)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { HeaderMenu(model: model, track: track.id) }
+        .task(id: track.route) {
+            if case .app(let bundleID) = track.route, model.appNames[bundleID] == nil { model.refreshApps() }
+        }
     }
 
     /// `text` in the room of the layout text, shown when `layout` is the layout of the track.

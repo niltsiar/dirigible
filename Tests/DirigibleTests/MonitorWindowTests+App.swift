@@ -32,6 +32,9 @@ extension MonitorWindowTests {
             try session.write(to: package)
         }.value
         let window = await app.open(package)
+        // Not the apps of the Mac that runs the test: the header row reads the name of the routed app.
+        window.readApps = { [] }
+        window.readAppName = { $0 }
         let studio = try #require(await window.opened() ? window.studio : nil)
         // Not the output of the Mac that runs the test: speakers add the Use Headphones banner.
         let list = DeviceList(read: { [] }, defaults: { AudioDefaults(speakers: false) })

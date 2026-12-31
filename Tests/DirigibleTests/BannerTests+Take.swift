@@ -150,6 +150,24 @@ extension BannerTests {
         #expect(lines.allSatisfy { $0.contains("Guest") && $0.contains("no signal") }, "\(lines)")
     }
 
+    /// C2 of run ui-polish-release-10: a track with no signal and a silent app track come before a gap,
+    /// and a line of the last take makes the row a warning. A recovered take alone stays info.
+    @Test func aTrackWithNoSignalComesFirst() throws {
+        let take = TakeResult(
+            take: 2, end: .requested, gaps: ["t1": .deviceLost], silent: ["t2": "Caller"], noSignal: ["t3"],
+            secondCopy: nil)
+
+        let lines = try rows(take, names: ["t1": "Host", "t2": "Guest", "t3": "Remote"])
+        let row = TakeBanner.resultRow(lines, recovered: nil)
+
+        try #require(lines.count == 3, "\(lines)")
+        #expect(lines[0].contains("Remote") && lines[0].contains("no signal"), "\(lines)")
+        #expect(lines[1].contains("Guest") && lines[1].contains("Caller"), "\(lines)")
+        #expect(row?.kind == .warning && row?.text == lines.joined(separator: "\n"))
+        #expect(TakeBanner.resultRow([], recovered: 1)?.kind == .info)
+        #expect(TakeBanner.resultRow([], recovered: nil) == nil)
+    }
+
     /// Each step writes a result, and the list is each announcement of that step: the new rows at
     /// high priority, then the end of a take. Control: a clean take announces only its end.
     @Test func eachLineOfATakeResultIsAnnouncedOnce() async throws {

@@ -91,7 +91,7 @@ import os
             let alert = try await jobAlert(window)
             let error = StudioError.transcription(.modelDownloadNoData(host: "huggingface.co"))
             let request = try #require(Self.pickRequest(of: alert))
-            #expect(alert == .transcribeNoData(error, request) && alert.text == L10n.message(for: error))
+            #expect(alert == .transcribeNoData(error, request) && alert.text(session: nil) == L10n.message(for: error))
             #expect(alert.pickButton == .sheetTranscribeChoose)
             #expect(request.tracks.map(\.id) == ["t2"] && request.language == .code("es"))
             #expect(request.model == .catalog(.smallQ51))

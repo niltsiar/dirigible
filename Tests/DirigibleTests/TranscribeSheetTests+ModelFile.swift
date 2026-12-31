@@ -84,8 +84,8 @@ extension TranscribeSheetTests {
         func alert(_ code: Int32) -> WindowAlert {
             WindowAlert.transcribe(.transcription(.modelFile(.unreadable(errno: code))), request)
         }
-        #expect(alert(ENOENT).text == L10n.errorTranscribeFileMissing.format("ggml-medium.bin"))
+        #expect(alert(ENOENT).text(session: nil) == L10n.errorTranscribeFileMissing.format("ggml-medium.bin"))
         let denied = StudioError.transcription(.modelFile(.unreadable(errno: EACCES)))
-        #expect(alert(EACCES).text == L10n.message(for: denied))
+        #expect(alert(EACCES).text(session: nil) == L10n.message(for: denied))
     }
 }

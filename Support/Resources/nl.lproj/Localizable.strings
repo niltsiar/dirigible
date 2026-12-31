@@ -938,6 +938,7 @@
 "sheet.transcribe.note.download" = "Dirigible downloadt dit model één keer. Je audio verlaat deze Mac nooit.";
 "sheet.transcribe.note.replace.one" = "Dit spoor heeft 1 woord van het transcript.";
 "sheet.transcribe.note.replace.many" = "Dit spoor heeft %lld woorden van het transcript.";
+"sheet.transcribe.note.corrections" = "Als je de woorden vervangt, verdwijnen ook je correcties.";
 "sheet.transcribe.note.skipped" = "Overgeslagen (al woorden aanwezig): %@";
 "sheet.transcribe.note.replaced" = "Te vervangen woorden: %@";
 "sheet.transcribe.note.unheard" = "Overgeslagen (geluid uit of geen solo): %@";

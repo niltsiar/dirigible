@@ -938,6 +938,7 @@
 "sheet.transcribe.note.download" = "Dirigible descarga este modelo una vez. Tu audio nunca sale de este Mac.";
 "sheet.transcribe.note.replace.one" = "Esta pista tiene 1 palabra de transcripción.";
 "sheet.transcribe.note.replace.many" = "Esta pista tiene %lld palabras de transcripción.";
+"sheet.transcribe.note.corrections" = "Al reemplazar las palabras, también se eliminan tus correcciones.";
 "sheet.transcribe.note.skipped" = "Se omiten (ya tienen palabras): %@";
 "sheet.transcribe.note.replaced" = "Palabras que se reemplazan: %@";
 "sheet.transcribe.note.unheard" = "Se omiten (Silencio o Solo): %@";

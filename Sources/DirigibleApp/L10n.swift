@@ -984,6 +984,7 @@ enum L10n: String, CaseIterable {
     case sheetTranscribeNoteDownload = "sheet.transcribe.note.download"
     case sheetTranscribeNoteReplaceOne = "sheet.transcribe.note.replace.one"
     case sheetTranscribeNoteReplaceMany = "sheet.transcribe.note.replace.many"
+    case sheetTranscribeNoteCorrections = "sheet.transcribe.note.corrections"
     case sheetTranscribeNoteSkipped = "sheet.transcribe.note.skipped"
     case sheetTranscribeNoteReplaced = "sheet.transcribe.note.replaced"
     case sheetTranscribeNoteUnheard = "sheet.transcribe.note.unheard"

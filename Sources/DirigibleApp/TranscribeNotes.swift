@@ -31,6 +31,7 @@ struct TranscribeNotes<ModelLines: View>: View {
             Toggle(L10n.sheetTranscribeReplaceExisting.key, isOn: $replace).toggleStyle(.checkbox)
         }
         if let replace = draft.replaceNote { TranscribeSheet.note(replace) }
+        if let corrections = draft.correctionsNote { TranscribeSheet.note(corrections) }
         if draft.needsReplace { TranscribeSheet.note(L10n.sheetTranscribeNoteNone.text) }
         ForEach(draft.trackNotes(), id: \.self) { TranscribeSheet.note($0, limit: 2) }
     }

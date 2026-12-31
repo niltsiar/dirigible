@@ -938,6 +938,7 @@
 "sheet.transcribe.note.download" = "Dirigible downloads this model once. Your audio never leaves this Mac.";
 "sheet.transcribe.note.replace.one" = "This track has 1 word of transcript.";
 "sheet.transcribe.note.replace.many" = "This track has %lld words of transcript.";
+"sheet.transcribe.note.corrections" = "Replacing the words also removes your corrections.";
 "sheet.transcribe.note.skipped" = "Skipped (already has words): %@";
 "sheet.transcribe.note.replaced" = "Words to replace: %@";
 "sheet.transcribe.note.unheard" = "Skipped (Mute or Solo): %@";

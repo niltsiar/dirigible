@@ -938,6 +938,7 @@
 "sheet.transcribe.note.download" = "Dirigible télécharge ce modèle une seule fois. Votre audio ne quitte jamais ce Mac.";
 "sheet.transcribe.note.replace.one" = "Cette piste contient 1 mot de transcription.";
 "sheet.transcribe.note.replace.many" = "Cette piste contient %lld mots de transcription.";
+"sheet.transcribe.note.corrections" = "Le remplacement des mots supprime aussi vos corrections.";
 "sheet.transcribe.note.skipped" = "Pistes ignorées (contiennent déjà des mots)\U00A0: %@";
 "sheet.transcribe.note.replaced" = "Mots à remplacer\U00A0: %@";
 "sheet.transcribe.note.unheard" = "Pistes ignorées (muettes ou hors solo)\U00A0: %@";

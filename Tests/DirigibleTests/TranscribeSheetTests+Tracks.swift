@@ -81,6 +81,21 @@ extension TranscribeSheetTests {
         #expect(try Self.notes(draft).isEmpty)
     }
 
+    /// Each job that replaces words says that the corrections go too.
+    @Test func aReplaceNamesTheCorrections() throws {
+        let note = L10n.sheetTranscribeNoteCorrections.text
+        #expect(try Self.allTracks(["Host", "Guest"], selected: "t1", words: ["t1"]).correctionsNote == note)
+
+        var bare = try Self.allTracks(["Host", "Guest"], selected: "t2", words: ["t1"])
+        bare.replace = true
+        #expect(bare.correctionsNote == nil, "a track with no words")
+
+        var all = try Self.allTracks(["Host", "Guest"], words: ["t1"])
+        #expect(all.correctionsNote == nil, "Replace existing words is off")
+        all.replace = true
+        #expect(all.correctionsNote == note)
+    }
+
     /// A sheet is centered in its window, so a new height moves the pop-ups under the pointer.
     @Test(arguments: [["t2"], ["t1", "t2", "t3"]] as [[TrackID]])
     @MainActor func anotherTrackKeepsTheHeightOfTheSheet(words: [TrackID]) throws {

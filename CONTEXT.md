@@ -35,5 +35,5 @@ The name of the track that a word is on. Two tracks with one name are one speake
 _Avoid_: person, talker
 
 **Cue**:
-One timed text unit of an imported WebVTT or SRT file, or of a Podcasting 2.0 JSON file with a phrase in at least half of its segments, with no word times of its own. A cue shows under the clip that holds its middle. A `transcript cut` of a cue removes the whole cue. A cut by time range shortens a cue when its middle stays, and removes it when its middle goes.
+One timed text unit of an imported WebVTT or SRT file, of a Podcasting 2.0 JSON file with a phrase in at least half of its segments, or of a Whisper JSON segment that has no word times. It has no word times of its own. A cue shows under the clip that holds its middle. A `transcript cut` of a cue removes the whole cue. A cut by time range shortens a cue when its middle stays, and removes it when its middle goes.
 _Avoid_: caption

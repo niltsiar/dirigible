@@ -37,7 +37,7 @@ The script writes `docs/images/banner-light.png` and `docs/images/banner-dark.pn
 `make check-docs` and the `ParityTests` suite fail on the drift that a script can see. The rules are in the headers of `scripts/check-docs.sh` and `scripts/check-docs-drift.py`. Know two of them before you write:
 
 - In prose, write the ellipsis of a menu item as three dots: **File > Import Session...**.
-- In a menu table, write the plain name of a menu item, with no ellipsis.
+- In a menu table, write the plain name of a menu item, with no ellipsis. The macOS items **Settings...** and **Customize Toolbar...** keep it.
 
 The docs pass reads what no script can judge. When the run diff changes a path that the header of `scripts/check-governance.sh` lists for a docs pass, run the pass in deliver Phase 7, on `git diff origin/main`:
 

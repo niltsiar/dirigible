@@ -21,6 +21,7 @@ An older build skips an element that it does not know, and its next save deletes
 | Reading | One recording of a passage: a number that counts from 1, a length, and a list of clips |
 | Link | The passage of a clip on the timeline, and the position of the clip in it (`Clip.link`) |
 | Position | The frame of the passage where the clip starts. It is negative after a trim to the outside |
+| Unplaced frames | The frames at each end of the reading that plays that the last swap did not place, because a neighbor covered them (`Passage.unplacedAtStart` and `unplacedAtEnd`) |
 
 **Format.** `<passages>` comes after `<bins>` and before `<recording>`:
 
@@ -38,6 +39,7 @@ An older build skips an element that it does not know, and its next save deletes
 - The `start` of a clip in a reading counts from the start of the passage. `length` also holds the silence at the edges.
 - A `<clip>` of a track that is a part of the passage has `passage="take-4-1" at="0"`. `at` is the position. One value, `PassageLink`, holds both, so no clip in memory has one without the other.
 - A clip of a reading can have the ID of a clip of a track. So it names its list of `<rides>` (0060) by the value of its ride, as a clip of a bin does. The lists of the readings come after those of the bins.
+- `<passage>` has `unplacedStart` and `unplacedEnd` with the counts of the unplaced frames. A count of 0 has no attribute, and the reader takes an absent one as 0. A new passage has two counts of 0.
 - The present length of a passage is not in the file. The clips on the timeline give it. The `length` of the reading that plays tells only how far the range goes after its last clip.
 
 **Version.** `session.xml` is version 30 (`passageSessionVersion`) with a passage or with a link. A session with neither writes no element and no attribute, and keeps its version (0024 P6). The reader refuses `<passages>` and `passage` in a lower version. When this format is on `main`, each change of it takes a new version number, also when no file has a passage: a tester can have that build.
@@ -49,6 +51,7 @@ An older build skips an element that it does not know, and its next save deletes
 - A reading with no clip, or with a length that is not in 1...2^40. Clips that overlap, that are not in start order, or that end after the reading.
 - A crossfade with no partner in the reading: one at an edge of the reading, or one where the clip that touches it does not have the same length of crossfade.
 - A reading number that is not in 1...999,999,999, two readings with one number, and a `playing` that names no reading.
+- A count of unplaced frames that is not in 0...2^40, and two counts whose sum is not less than the `length` of the reading that plays.
 
 The reader refuses what needs the whole file: a second `<passages>`, two passages with one ID, one of `passage` and `at` alone, an `at` outside ±2^40, and a link to an unknown passage or to one with another layout than the track. A clip of a bin cannot have a link.
 
@@ -79,6 +82,8 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - A position gives an edge only when the first clip has the lowest position, or the last clip the highest one. Else the parts are in another order, and the clip edge is the range edge.
 - The range holds each linked clip. A roll or a trim to the outside makes it longer.
 - A neighbor is the clip before the first linked clip or the one after the last. It covers the frames of the range that it holds or that are past it. The frames before frame 0 are covered too. The visible range is the part that is not covered.
+- An unplaced frame counts only while no linked clip holds it. At the start, the count is at most the lowest position. At the end, it is at most the `length` of the reading that plays minus the highest end of a clip in the passage. So a clip that a trim makes longer over these frames holds them.
+- When the clip edge is the range edge, because the parts are in another order, the unplaced frames at that end come before or after the clip and make the range longer.
 - The present length is the length of the full range, with the covered frames. It can differ from the `length` in the list after a drag, a nudge, Close Gaps, a drift correction, or an edge that moved to the outside. So no code can use the one for the other.
 
 `Session.swapRange(of:)` gives the range for a swap of readings. It refuses a passage with no clip, one with parts on two tracks, and one with a foreign clip in the visible range. A neighbor over an end is no reason to refuse. `passageRange` measures the parts on each track also when a swap is refused.
@@ -91,7 +96,8 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 4. Each edge with a join gets the automatic crossfade (0036).
 
 - **Covered frames.** They stay covered: the other reading loses the same frames at each end. The covered part of the reading that plays is in no clip of the timeline, so the list keeps it from before. When the neighbor goes, a swap and a swap back bring the part back as a clip of its own.
-- **Level of a covered part.** It gets the gain, the envelope, and the ride of the linked clip beside it when both play one file. When an effect gave that clip another file, the part keeps its file and gets the gain without the added gain of the effect (0057). When the two files come from different recordings, it keeps its level. A drift-corrected file counts as another recording.
+- **Unplaced frames.** The swap stores the covered frames at each end as the new counts of the passage. When the neighbor goes, these frames are silent and no clip has them, so the next swap takes them from the list too. Each frame of a reading is on the timeline or in the list, unless an edit of the user cut it. Only a swap and a ripple write the counts.
+- **Level of a part from the list.** It gets the gain, the envelope, and the ride of the linked clip beside it when both play one file. When an effect gave that clip another file, the part keeps its file and gets the gain without the added gain of the effect (0057). When the two files come from different recordings, it keeps its level. A drift-corrected file counts as another recording.
 - **Clip IDs.** A stored clip whose ID a clip of a track has gets a new one, "<id>@<frame>".
 - **The edges.** The list has no crossfade at an edge, so a swap back does not bring back a crossfade with another length, or a hard cut. An edge with a fade keeps the fade. The automatic crossfade is shorter, or 0, when the fade at the other edge of one of the two clips leaves less room, so a swap changes no fade.
 - A swap to the reading that plays changes nothing.
@@ -103,12 +109,12 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - The other reading has no audio in the frames that are not covered.
 - Audio moves, and a clip of another track is in the visible range, because the ripple would cut the other voice. A follow track is no reason to refuse (0073).
 
-`Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. When only the reading that plays is left, the passage goes, and its clips stay with no link.
+`Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. The counts of the unplaced frames stay. When only the reading that plays is left, the passage goes, and its clips stay with no link.
 
 **A ripple.** A ripple edit (0037) changes the length of a passage, and a neighbor only covers it. So the frames of the ripple leave the reading that plays, or come into it, in the list and on the timeline. The other readings stay whole, and a swap moves the later audio by the difference. `Session.settlePassages` is the rule. It runs one time for each track that a ripple cuts: in the ripple delete, in the ripple insert, and on the own track of a ripple trim.
 
-- A removed frame counts when it is in the full range, also under a neighbor. The covered part of the list loses it too.
-- An insert counts when it is between the start and the end of the visible range. An insert at one of the two, or at a covered frame, only moves or covers the passage. The frames that a ripple trim adds to a clip of the passage count at an edge too.
+- A removed frame counts when it is in the full range, also under a neighbor. The part that only the list has loses it too, and the counts of the unplaced frames get smaller.
+- An insert counts when it is between the start and the end of the visible range. An insert at one of the two, or at a covered frame, only moves or covers the passage. The frames that a ripple trim adds to a clip of the passage count at an edge too. An insert inside the unplaced frames adds its silence to them.
 - When a frame counts, the list gets the reading that plays as it is after the ripple, with the new length. Each linked clip gets its place as its position. A part that was moved before then keeps the place that it has.
 - Several ranges in one ripple delete change the passage one time.
 - These passages do not change: one on a follow track that the edit does not name (0073), because no clip of it is cut; one with parts on two tracks; one with no clip left, because it goes at the end of the edit.

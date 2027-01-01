@@ -157,7 +157,7 @@ struct PassageRangeTests {
     /// The parts on each track still have a range when a swap is refused.
     @Test(arguments: Broken.allCases) func aSwapNeedsOneTrackAndNoOtherClipInside(state: Broken) throws {
         var session = try Self.session()
-        let whole = PassageRange(full: 100..<110, visible: 100..<110)
+        let whole = PassageRange(full: 100..<110, visible: 100..<110, unplacedAtStart: 0, unplacedAtEnd: 0)
         let refusal: PassageRange.Refusal
         let ranges: [PassageRange?]
         switch state {
@@ -189,7 +189,8 @@ struct PassageRangeTests {
         let (start, end) = ((starts + [a]).min()!, (ends + [b]).max()!)
         let floor = others.map(\.end).filter { $0 <= a }.max() ?? 0
         let roof = others.map(\.start).filter { $0 >= b }.min() ?? end
-        return PassageRange(full: start..<end, visible: max(start, floor)..<min(end, roof))
+        return PassageRange(
+            full: start..<end, visible: max(start, floor)..<min(end, roof), unplacedAtStart: 0, unplacedAtEnd: 0)
     }
 
     @Test func theRangeFollowsTheRuleAfterRandomEdits() throws {

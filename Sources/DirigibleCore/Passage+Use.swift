@@ -38,7 +38,8 @@ extension Session {
         var copy = self
         let index = try trackIndex(track)
         let present = presentReading(of: passage, on: tracks[index], in: range)
-        copy.passages[at] = try passage.replacing(present, playing: number, files: files)
+        copy.passages[at] = try passage.replacing(
+            present, playing: number, unplacedAtStart: head, unplacedAtEnd: tail, files: files)
         copy.tracks[index].clips.remove(ids: Set(tracks[index].clips.filter { $0.link?.passage == id }.map(\.id)))
         // The visible range is empty on this track now, so its other clips move and none is cut.
         // The passages beside this one keep their places, so a swap back gives them back as they were.
@@ -78,7 +79,8 @@ extension Session {
         let readings = passage.readings.filter { $0.number != number }
         if readings.count > 1 {
             let smaller = try Passage(
-                id: id, layout: passage.layout, playing: passage.playing, readings: readings, files: files)
+                id: id, layout: passage.layout, playing: passage.playing, readings: readings,
+                unplacedAtStart: passage.unplacedAtStart, unplacedAtEnd: passage.unplacedAtEnd, files: files)
             passages = passages.map { $0.id == id ? smaller : $0 }
             return
         }
@@ -94,30 +96,30 @@ extension Session {
         }
     }
 
-    /// The reading that plays, as it is now: the linked clips on `track`, and the covered frames of `range`, which
-    /// is the range of the passage there.
+    /// The reading that plays, as it is now: the linked clips on `track`, and the frames that only the list has.
+    /// `range` is the range of the passage there.
     func presentReading(of passage: Passage, on track: Track, in range: PassageRange) -> Reading {
         var taken = takenClipIDs
         return Reading(
             number: passage.playing,
             clips: track.clips.filter { $0.link?.passage == passage.id }
-                + coveredClips(of: passage, on: track, in: range, taken: &taken), in: range.full)
+                + listedClips(of: passage, on: track, in: range, taken: &taken), in: range.full)
     }
 
-    /// The frames of the reading that plays that a neighbor covers, at their places on the timeline and in order.
-    /// They come from the list. Those at the end stay at the end, also when the passage has another length now.
-    /// `range` is the range of the passage on `track`, which has a linked clip.
+    /// The frames of the reading that plays that only the list has (`PassageRange.listedAtStart`), at their places
+    /// on the timeline and in order. Those at the end stay at the end, also when the passage has another length
+    /// now. `range` is the range of the passage on `track`, which has a linked clip.
     ///
-    /// A gain edit changes only the clips on the timeline. So a covered clip gets the level of the linked clip
+    /// A gain edit changes only the clips on the timeline. So a listed clip gets the level of the linked clip
     /// next to it. A clip with the ID of a linked clip gets a new one, which goes into `taken`.
-    func coveredClips(
+    func listedClips(
         of passage: Passage, on track: Track, in range: PassageRange, taken: inout Set<ClipID>
     ) -> [Clip] {
-        let listed = passage.playingReading
+        let reading = passage.playingReading
         let linked = track.clips.filter { $0.link?.passage == passage.id }
         var used = Set(linked.map(\.id))
-        func covered(_ frames: Range<Frames>, movedBy offset: Frames, beside neighbor: Clip) -> [Clip] {
-            listed.parts(in: frames).map { part in
+        func listed(_ frames: Range<Frames>, movedBy offset: Frames, beside neighbor: Clip) -> [Clip] {
+            reading.parts(in: frames).map { part in
                 let start = part.start + offset
                 var id = part.id
                 if !used.insert(id).inserted {
@@ -129,10 +131,10 @@ extension Session {
                 return clip
             }
         }
-        let before = covered(.zero..<range.coveredAtStart, movedBy: range.full.lowerBound, beside: linked[0])
-        let after = covered(
-            (listed.length - range.coveredAtEnd)..<listed.length, movedBy: range.full.upperBound - listed.length,
-            beside: linked[linked.count - 1])
+        let before = listed(.zero..<range.listedAtStart, movedBy: range.full.lowerBound, beside: linked[0])
+        let after = listed(
+            (reading.length - range.listedAtEnd)..<reading.length,
+            movedBy: range.full.upperBound - reading.length, beside: linked[linked.count - 1])
         return before + after
     }
 

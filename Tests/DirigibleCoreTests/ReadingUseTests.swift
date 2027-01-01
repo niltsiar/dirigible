@@ -341,7 +341,7 @@ struct ReadingUseTests {
         }
     }
 
-    /// The rules `roundTrip`, `laterStays`, and `listValid` of the model, on edits that no table has.
+    /// The rules `roundTrip`, `laterStays`, `listValid`, and `allHeld` of the model, on edits that no table has.
     @Test func aSwapBackGivesTheSameAudioAfterRandomEdits() throws {
         var random = SplitMix(seed: 91)
         var (swaps, covered, moves) = (0, 0, 0)
@@ -371,6 +371,13 @@ struct ReadingUseTests {
                 return $0.id == $1.id && $0.length == $1.length && (move == 0 || move == use.moved)
             }
             try #require(kept.count == others.count && isKept, "case \(step): the other clips")
+
+            var open = session
+            try open.removeClips(others.map(\.id).filter { $0.rawValue.hasPrefix("n") })
+            try open.useReading(2, of: "p")
+            let isWhole = Self.sound(open.passages[0].readings[0].clips) == Self.sound(parts)
+            try #require(isWhole, "case \(step): reading 1 with no neighbor")
+
             let back = try session.useReading(2, of: "p")
             try #require(back.moved == .zero - use.moved, "case \(step)")
             let isEqual = Self.unlinked(session) == Self.unlinked(before)

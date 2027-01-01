@@ -8,6 +8,7 @@
 - Amended: 2026-10-26, run `2026-10-13-replace-roomtone-split` (see 0053). The Tools menu has a last group after Duck Music Under Speech, with Split Stereo to Mono (Shift-Command-D). It is off with no stereo clip in the selection, during a take, and during an import, paste, or split run.
 - Amended: 2026-10-26, run `2026-10-13-render-denoise` (see 0054). The last Tools group also holds Reduce Noise, after Split Stereo to Mono, with no key. It is on with an idle studio and a selection whose clips of the 0031 rule hold one on a track with no role or the dialogue role. An empty selection dims it.
 - Amended: 2026-11-26, run `2026-11-26-loudness-reads-envelope` (see 0008 and 0060). Each mode measures a clip with its ride, with and without its envelope, and levels the louder reading. `.eachClip` gives that reading the target, so a clip with a duck or an envelope cut stays under the target. The no-change report says that each clip already has its Auto Level gain.
+- Amended: 2027-01-01, run `2026-12-31-record-over-range`. At the stop of a take over a range, the target of a track is the loudness of the passage that the take replaces, not `clipTarget` (**At stop**).
 
 ## Context
 
@@ -28,6 +29,8 @@ R9 asks for an automatic level of each clip. 0008 gives the rule: `gain = clipTa
 The stop, Cmd-L, Option-Cmd-L, and `dirigible level` call it, so they give the same number.
 
 **At stop.** `completeTake(level: true)` writes the finalized session as before. Then it levels the take clips with `.equallyPerTrack` and writes again when a gain changed. The take clips are the clips whose file is not in the pool before the finalize, `takeClips(of:before:)`, which `takeEnded` also uses: a record over splits an old clip, and its right part gets a new clip ID. One take can break into several segments on one track (0004), so one delta per track keeps the level ratio of the speaker. A failed second write keeps the finalized session and gives no error. Only the stop passes `level: true`. Recovery at open, `retryFinalize`, `completePlacement`, and `dirigible take finalize` do not level, so the meter cannot block a repair path.
+
+**At the stop of a take over a range**, `levelRangeTake` gives `autoLevel` another target for each armed track: the loudness of the old clips from the start of the range to its end, or to the end of a take that stops before it. That reading has the gain, the envelope, and the ride of each old clip. A passage over 15 LU under `clipTarget`, or with no measurement, has no speech: the new clips then keep the gain that the finalize copied (0004 **Timing**). They keep it too when the new reading has no measurement.
 
 **Undo.** `TakeOutcome.beforeLevel` holds the session of the first write. `Studio.apply` records it as one entry, then the leveled session as a second entry. `History.edit` records no unchanged session, so a take with no measurement gives one entry. The first Undo after a take removes the level, and the second removes the take.
 

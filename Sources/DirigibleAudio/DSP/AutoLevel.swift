@@ -65,7 +65,8 @@ let levelTolerance = 0.05
 /// gain.
 /// - `.eachClip` levels the reading of each clip without its gain.
 /// - `.equallyPerTrack` adds its gain to the reading of each clip, joins the blocks of the clips of
-///   one track, and adds one delta to the gain of each measured clip of that track.
+///   one track, and adds one delta to the gain of each measured clip of that track. `targets` gives
+///   the target of a track in LUFS in place of `clipTarget`.
 /// A clip with no measurement, a missing file, or a read fault keeps its gain. It never throws.
 /// It reads the files of all clips in parallel and blocks until the end, so never call it on the
 /// main actor or on a real-time thread.
@@ -76,7 +77,7 @@ let levelTolerance = 0.05
 /// it before each block. A cancel leaves the other clips unmeasured, so the result is not a level:
 /// the caller reads its flag again after the return and keeps nothing.
 public func autoLevel(
-    _ clips: Set<ClipID>, _ mode: LevelMode, of session: Session, in package: URL,
+    _ clips: Set<ClipID>, _ mode: LevelMode, targets: [TrackID: Double] = [:], of session: Session, in package: URL,
     progress: @escaping @Sendable (Double) -> Void = { _ in }, isCancelled: @escaping @Sendable () -> Bool = { false }
 ) -> (session: Session, levels: [ClipID: ClipLevel]) {
     let found = session.tracks.flatMap { track in
@@ -126,7 +127,8 @@ public func autoLevel(
             for item in readable { levels[item.clip.id] = .noMeasurement }
             continue
         }
-        let delta = clipTarget(group[0].track.layout) - integrated.value
+        let track = group[0].track
+        let delta = (targets[track.id] ?? clipTarget(track.layout)) - integrated.value
         for item in readable {
             let base = mode == .eachClip ? 0 : item.clip.gain.dB
             // Nil only for a value that is not finite: the clamp keeps it in `Gain.range`.

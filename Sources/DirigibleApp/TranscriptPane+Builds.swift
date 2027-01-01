@@ -69,7 +69,7 @@ extension TranscriptTextView {
             var start = zip(before, after).prefix { $0 == $1 }.count
             var end = zip(before.reversed(), after.reversed()).prefix { $0 == $1 }.count
             // The attributes come from the headers, the reply labels, and the reply lines, which have an indent.
-            for ranges in [\TranscriptText.headers.ranges, \.backchannels.labels, \.backchannels.lines] {
+            for ranges in [\TranscriptText.headers.ranges, \.replies.labels, \.replies.lines] {
                 let (left, right) = (old.text[keyPath: ranges], new.text[keyPath: ranges])
                 let same = zip(left, right).prefix { $0 == $1 }.count
                 for range in [left.dropFirst(same).first, right.dropFirst(same).first].compactMap({ $0 }) {
@@ -98,7 +98,7 @@ extension [TranscriptText.Header] {
     fileprivate var ranges: [Range<Int>] { map(\.range) }
 }
 
-extension [TranscriptText.Backchannel] {
+extension [TranscriptText.Reply] {
     fileprivate var labels: [Range<Int>] { map(\.label) }
     fileprivate var lines: [Range<Int>] { map(\.line) }
 }

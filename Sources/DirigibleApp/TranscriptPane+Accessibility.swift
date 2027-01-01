@@ -46,7 +46,7 @@ extension TranscriptTextView: @MainActor NSAccessibilityCustomRotorItemSearchDel
         guard let text = currentText else { return false }
         let at = selectedRange().location - noticeLength
         guard
-            let unit = text.headerUnit(atTextLocation: at)
+            let unit = text.labelUnit(atTextLocation: at)
                 ?? [at, at - 1].lazy.compactMap({ text.unit(atTextLocation: $0) }).first
         else { return false }
         model?.transport(.seek(.frame(unit.frames.lowerBound)))

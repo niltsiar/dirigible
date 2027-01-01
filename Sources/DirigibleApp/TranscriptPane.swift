@@ -194,7 +194,7 @@ final class TranscriptTextView: NSTextView {
         }
         let reply = NSMutableParagraphStyle()
         (reply.firstLineHeadIndent, reply.headIndent) = (16, 16)
-        for item in text.backchannels {
+        for item in text.replies {
             let paragraph = NSRange(location: item.line.lowerBound, length: item.line.count + 1)
             body.addAttribute(.paragraphStyle, value: reply, range: paragraph)
             body.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(item.label))

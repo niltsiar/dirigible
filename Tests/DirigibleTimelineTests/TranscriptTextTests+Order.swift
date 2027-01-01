@@ -102,7 +102,7 @@ extension TranscriptTextTests {
             session: try Self.session([
                 Voice("host", "Host", Self.speech(440, sentence: 10)), Voice("guest", "Guest", yeah),
             ]))
-        #expect(text.backchannels.count == 150)
+        #expect(text.replies.count == 150)
         #expect(text.headers.allSatisfy { Self.slice(text, $0.range).hasPrefix("Host") })
     }
 

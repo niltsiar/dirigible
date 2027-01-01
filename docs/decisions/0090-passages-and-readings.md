@@ -125,12 +125,13 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 
 **A take.** The finalize of a take over a range (0004 **Timing**) keeps the audio that it replaces on each armed track. `Session.storeReading` is the rule. It reads the session before the take and the session with the clips of the take.
 
-- **The range.** It starts as the range that the take replaced: to the end of the take when a take of fixed length stops early. It grows to the visible range of a passage that shares a visible frame with it.
-- **The replaced reading.** It is the audio that played in the range before the take. It also has the unplaced frames that no neighbor covers now, from the list and at their places. Its number is the one that played, or 1 with no passage.
-- **The older readings.** Each one grows to the range with the audio that played before and after the passage. A reading loses the frames that a neighbor covers, because the neighbor is in no reading of the passage. With no other audio, it stays whole.
-- **The new reading.** It is the audio in the range after the take, longer or shorter by the move of a free take. It plays, and its number is one more than the highest one. It has no unplaced frames.
-- **The links.** The clips are cut at the two ends of the range. Each clip between them gets the link, with its place in the range as its position. Each other clip of the passage loses its link, also on another track.
-- **The ID.** A passage that gets a reading keeps its ID. A new one gets "take-<take>-<arm>", or the first free one of "take-<take>-<arm>-2", and so on. So a second finalize of one take gives the same session.
+- **The range.** It starts as the range that the take replaced: to the end of the take when a take of fixed length stops early. A passage whose visible range shares a frame with it joins, and the range grows to that visible range. This repeats until no more passage joins. So a passage between two parts of another one joins too. A passage that only touches the range stays.
+- **The join.** The passage whose first clip has the lowest start is the earliest. It keeps its ID and its numbers. To each number of a later passage, add the sum of the highest numbers of the passages before it. The later passages go from the list.
+- **The replaced reading.** It is the audio that played in the range before the take. It also has the unplaced frames that no neighbor covers now, from the list and at their places. Two passages can have unplaced frames in one gap: the frames of the earlier one stay. The number of this reading is the one that played in the earliest passage, or 1 with no passage. The number that played in a later passage has no reading, so the list can have a hole.
+- **The older readings.** Each one grows to the range with the audio that played before and after its own passage. A reading loses the frames that a neighbor covers, because the neighbor is in no reading of the passage. With no other audio, it stays whole.
+- **The new reading.** It is the audio in the range after the take, longer or shorter by the move of a free take. It plays, and its number is one more than the sum of the highest number of each joined passage, or 2 with none. It has no unplaced frames.
+- **The links.** The clips are cut at the two ends of the range. Each clip between them gets the link, with its place in the range as its position. Each other clip of a joined passage loses its link, also on another track.
+- **The ID.** A new passage gets "take-<take>-<arm>", or the first free one of "take-<take>-<arm>-2", and so on. So a second finalize of one take gives the same session.
 - The old audio under a hole between two segments, and under the silence of a free take, is in the replaced reading. A take over silence makes no passage.
 - A passage with parts on two armed tracks goes with the first one. The other track gets a passage of its own.
 

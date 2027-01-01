@@ -46,12 +46,14 @@ struct RangeTake {
         try session.write(to: package.url)
     }
 
-    /// Saves the finalized session with a pending take on `t1` over `range`.
-    func next(_ take: Int, after session: Session, over range: Recording.Range = RangeTake.range) throws {
+    /// Saves the finalized session with a pending take on `t1` from `start` to the end of `range`.
+    func next(
+        _ take: Int, after session: Session, from start: Frames = 96_000, over range: Recording.Range = RangeTake.range
+    ) throws {
         var session = session
         try session.setRecording(
             Recording(
-                take: take, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"],
+                take: take, playheadFrame: start, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"],
                 range: range))
         try session.write(to: package.url)
     }

@@ -94,8 +94,8 @@ struct RulerGestureTests {
         gesture = TimelineGesture()
         _ = gesture.handle(.down(.ruler(x: 250, y: 10), shift: true, command: false), context())
         #expect(
-            drag(253, 10) == [.marks(Marks(inPoint: 48_000, outPoint: 121_440, tracks: all))],
-            "Shift extends the span of a clip set")
+            drag(253, 10) == [.marks(Marks(inPoint: 48_000, outPoint: 121_440, tracks: all, trackSource: .pasted))],
+            "Shift extends the span of a clip set, and the user picks no track")
         (snaps, playhead, selection) = (true, Frames(120_000), Selection.none)
         gesture = TimelineGesture()
         _ = down(250, 10)

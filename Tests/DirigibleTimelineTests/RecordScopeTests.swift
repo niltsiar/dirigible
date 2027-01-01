@@ -142,6 +142,23 @@ struct RecordScopeTests {
         }
     }
 
+    /// The user selected one clip, so the tracks that the drag adds record only when they are armed.
+    @Test func aShiftDragOnTheRulerFromAClipAddsNoTrack() throws {
+        let session = try Self.withInputs(Fixture.session(), tracks: ["t1", "t2", "t3"])
+        let context = GestureContext(
+            session: session, selection: .clips(ClipSet("A")), playhead: 24_000, geometry: Fixture.geometry,
+            canEdit: true, canRipple: true, snaps: false, showsGrid: false)
+        var gesture = TimelineGesture()
+        _ = gesture.handle(.down(.ruler(x: 250, y: 10), shift: true, command: false), context)
+        let selections = gesture.handle(.up(.ruler(x: 350, y: 10)), context).compactMap { effect in
+            if case .selection(let selection) = effect { selection } else { nil }
+        }
+        let dragged = try #require(selections.last)
+        #expect(
+            try dragged.recordScope(in: session, armed: ["t2"])
+                == RecordScope(range: 48_000..<168_000, tracks: ["t2"]))
+    }
+
     @Test func aChosenTrackRecordsWithItsInput() throws {
         func tracks(_ chosen: Set<TrackID>) throws -> [TrackID] {
             try range(chosen, .chosen).recordScope(in: session, armed: []).tracks

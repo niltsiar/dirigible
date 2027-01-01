@@ -3,7 +3,7 @@ extension Session {
     /// Gives each place of `phrase` its new text, in one edit, by the rules of `correctWords`. `only` takes the places
     /// with these IDs in the session as it is now, and nil takes all places. Returns the count of the places that
     /// changed, and each place that stays with its reason.
-    mutating func correctAll(
+    public mutating func correctAll(
         _ phrase: String, to text: CorrectedText, only: Set<CorrectionPlace.ID>? = nil
     ) -> (corrected: Int, staying: [(place: CorrectionPlace, reason: SessionError)]) {
         let places = places(of: phrase, to: text).filter { only?.contains($0.id) ?? true }

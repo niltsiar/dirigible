@@ -114,16 +114,49 @@ package enum TranscriptWork {
         )
     }
 
-    /// Corrects the words and gives the lines: the rows of all words in their place, in the form of `transcript
-    /// words`, or the count of the removed words.
+    /// What a correction changes: the named words, or each place of a phrase.
+    package enum Correction: Sendable {
+        case words([WordOccurrence])
+        case match(String)
+    }
+
+    /// The correction of a call with the occurrences `tokens` or the phrase `match`. Both or neither gives the error
+    /// text.
+    package static func correction(
+        _ tokens: [String], match: String?, spelling: OptionSpelling
+    ) throws(ToolError) -> Correction {
+        switch (tokens.isEmpty, match) {
+        case (false, nil): return .words(try occurrences(tokens))
+        case (true, let match?): return .match(match)
+        case (true, nil): throw ToolError("Give the occurrences or \(spelling("match")).")
+        case (false, _?): throw ToolError("Give the occurrences or \(spelling("match")), not both.")
+        }
+    }
+
+    /// Corrects the words and gives the lines. For named words: the rows of all words in their place, in the form of
+    /// `transcript words`, or the count of the removed words. For a phrase: the count of the places, and in `staying` a
+    /// line for each place that cannot change.
     package static func correct(
-        _ session: inout Session, _ occurrences: [WordOccurrence], to text: String
-    ) throws(SessionError) -> [String] {
-        let words = try session.correctWords(occurrences, to: CorrectedText(text))
-        guard words.isEmpty else { return words.map(row) }
-        // Two clips of the same audio show one word two times.
-        let removed = Set(occurrences.map(\.word)).count
-        return ["Removed \(removed == 1 ? "1 word" : "\(removed) words")."]
+        _ session: inout Session, _ correction: Correction, to text: String
+    ) throws(SessionError) -> (lines: [String], staying: [String]) {
+        let typed = try CorrectedText(text)
+        switch correction {
+        case .words(let occurrences):
+            let words = try session.correctWords(occurrences, to: typed)
+            guard words.isEmpty else { return (words.map(row), []) }
+            // Two clips of the same audio show one word two times.
+            let removed = Set(occurrences.map(\.word)).count
+            return (["Removed \(removed == 1 ? "1 word" : "\(removed) words")."], [])
+        case .match(let phrase):
+            let (corrected, staying) = session.correctAll(phrase, to: typed)
+            return (
+                ["Corrected \(corrected == 1 ? "1 place" : "\(corrected) places")."],
+                staying.map { place, reason in
+                    let words = place.words.map(\.occurrence.description).joined(separator: " ")
+                    return "Not corrected: \(words) (\(place.text)): \(reason.message)"
+                }
+            )
+        }
     }
 
     private static func row(_ word: SpokenWord) -> String {

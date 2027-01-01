@@ -145,19 +145,38 @@ struct TranscriptCommand: ParsableCommand {
             abstract:
                 "Correct the text of words that are next to each other on one track, in one edit. The times stay, and "
                 + "words share their time when their count changes. Print the rows of all words in their place, as "
-                + "transcript words. An empty text removes the words and keeps the audio.")
+                + "transcript words. An empty text removes the words and keeps the audio.",
+            discussion:
+                "With --match, correct each place of a phrase on all tracks, in one edit. Each place keeps its marks and "
+                + "its capital. Print the count of the corrected places. A place that cannot change stays, and a line on "
+                + "stderr gives its occurrences and the reason. Before the call, transcript words --match lists the "
+                + "same words or more. Exit 64 when you give occurrences and --match, or neither.")
         @OptionGroup var package: PackageArgument
-        @Argument(help: "The word occurrences: the first column of transcript words.") var occurrences: [String]
+        @Argument(help: "The word occurrences: the first column of transcript words.") var occurrences: [String] = []
+        @Option(
+            help:
+                "Correct each place of these whole words. Case does not count. Accents and marks such as # count.")
+        var match: String?
         @Option(parsing: .unconditional, help: "The new text of the words.") var text: String
 
-        func validate() throws { _ = try parsedOccurrences(occurrences) }
+        func correction() throws(ValidationError) -> TranscriptWork.Correction {
+            do throws(ToolError) {
+                return try TranscriptWork.correction(occurrences, match: match, spelling: .cli)
+            } catch {
+                throw ValidationError(error.message)
+            }
+        }
+
+        func validate() throws { _ = try correction() }
 
         func run() throws {
-            let words = try parsedOccurrences(occurrences)
-            let lines = try editPackage(package, ripple: false, touchesClips: false) { session throws(SessionError) in
-                try TranscriptWork.correct(&session, words, to: text)
+            let correction = try correction()
+            let result = try editPackage(package, ripple: false, touchesClips: false, writeUnchanged: false) {
+                session throws(SessionError) in
+                try TranscriptWork.correct(&session, correction, to: text)
             }
-            print(lines.joined(separator: "\n"))
+            print(result.lines.joined(separator: "\n"))
+            warn(result.staying)
         }
     }
 

@@ -7,5 +7,8 @@ extension AgentManual {
         + "`transcript_words`, and give their new `text`. The times stay, and words share their time when their "
         + "count changes. The reply has the rows of all words in their place, also the unchanged ones. An empty text "
         + "removes the words, and the audio stays. After a joined, a split, or an added word, `transcript_cut` can "
-        + "leave the pause beside it."
+        + "leave the pause beside it. To correct a wrong name in all its places in one Undo step, read them with "
+        + "`transcript_words` and `match`, then give `match` in place of the occurrences (CLI: `dirigible transcript "
+        + "correct <package> --match cloud --text Claude`). Each place keeps its marks and its capital. When some places "
+        + "are right as they are, name the occurrences of the others."
 }

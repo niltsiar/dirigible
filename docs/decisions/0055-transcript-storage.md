@@ -164,7 +164,7 @@ The same call again changes nothing, with one exception. An old phrase that the 
 | A job over all tracks with Replace off | The job does not remove corrected words, because their transcript is no longer one of the job (`JobTranscripts`) |
 | An older build that knows transcripts | It opens the session and shows the corrected text |
 
-**Surface.** `dirigible transcript correct <package> <occurrence>... --text <text>` and the tool `transcript_correct` (`occurrences`, `text`). Both write the rows of all words that show in the place of the call, also the unchanged words at its two ends, in the form of `transcript words`. With no word left, they write `Removed <n> words.` A call that changes nothing writes the same rows and exits 0. The occurrences of the words outside the place stay valid after it.
+**Surface.** `dirigible transcript correct <package> <occurrence>... --text <text>` and the tool `transcript_correct` (`occurrences`, `text`). Both write the rows of all words that show in the place of the call, also the unchanged words at its two ends, in the form of `transcript words`. With no word left, they write `Removed <n> words.` With `--match <words>` (`match` of the tool) in place of the occurrences, the call corrects all places, and writes the count and a line for each place that stays (0011). A call that changes nothing writes the same rows and exits 0. The occurrences of the words outside the place stay valid after it.
 
 **The batch (0063).** The tool is not a step, as `transcript_cut`: with 27 000 words in one transcript, one live batch of 20 calls with another count of words takes 438 ms, over the limit of 250 ms. 0063 has the measurement.
 

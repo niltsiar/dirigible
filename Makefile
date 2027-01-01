@@ -1,6 +1,6 @@
 SWIFT_SOURCES := Package.swift Sources Tests
 
-.PHONY: setup build app icon-preview test test-filter test-asan test-tsan test-slow test-slow-push footprint-tests check-slow-gates check-warnings check-sizes bench test-app dmg test-dmg test-hooks check-docs run lint format static check check-fast check-changed clean
+.PHONY: setup build app icon-preview test test-filter test-asan test-tsan test-slow test-slow-push footprint-tests check-slow-gates check-warnings check-sizes bench test-app dmg test-dmg test-hooks check-docs run lint format static check check-fast check-changed typecheck clean
 
 setup:
 	git config --local core.hooksPath .githooks
@@ -213,6 +213,7 @@ HOOK_TESTS = \
 	scripts/pr-terms.test.sh \
 	scripts/check-string-swap.test.sh \
 	scripts/test-helper.test.sh \
+	scripts/typecheck.test.sh \
 	.claude/hooks/skill-guard.test.sh \
 	.claude/skills/deliver/scripts/usage-mode.test.sh \
 	.claude/skills/ui-audit/scripts/text-tells.test.sh \
@@ -227,6 +228,11 @@ test-hooks:
 
 check-docs:
 	scripts/check-docs.sh
+
+# Type-checks the changed modules with no build: read the header of scripts/typecheck.py. It takes
+# no lock itself: WITH_LOCK_NO_CAP=1 scripts/with-lock.sh make typecheck.
+typecheck:
+	python3 scripts/typecheck.py
 
 # Each target of the package treats warnings as errors, with no exception (Package.swift).
 check-warnings:

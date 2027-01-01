@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "El audio %@ está fuera del rango de tiempo de la toma. Usa Colocar en el cursor en la pista seleccionada.";
 "alert.record.selection.none.title" = "Selecciona la parte que quieres volver a grabar.";
 "alert.record.selection.none.body" = "Arrastra sobre una pista o selecciona palabras en la transcripción. Luego pulsa Mayúsculas-P.";
-"alert.record.selection.arm.title" = "No hay ninguna pista armada.";
+"alert.record.selection.arm.title" = "Ninguna pista seleccionada con entrada está armada.";
 "alert.record.selection.arm.body" = "Arma una pista o haz clic en su cabecera. Luego pulsa Mayúsculas-P.";
 "alert.record.selection.input.title" = "No hay ninguna entrada para %@.";
 "alert.record.selection.input.body" = "Elige una entrada en la cabecera de la pista. Luego pulsa Mayúsculas-P.";

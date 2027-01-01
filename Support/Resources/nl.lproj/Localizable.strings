@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "De audio %@ valt buiten het tijdbereik van de opname. Gebruik 'Plaats bij afspeelkop op geselecteerd spoor'.";
 "alert.record.selection.none.title" = "Selecteer het deel dat je opnieuw wilt opnemen.";
 "alert.record.selection.none.body" = "Sleep over een spoor of selecteer woorden in het transcript. Druk daarna op Shift-P.";
-"alert.record.selection.arm.title" = "Geen enkel spoor is geactiveerd voor opname.";
+"alert.record.selection.arm.title" = "Geen enkel geselecteerd spoor met een invoer is geactiveerd voor opname.";
 "alert.record.selection.arm.body" = "Activeer opname voor een spoor of klik op het spoorlabel. Druk daarna op Shift-P.";
 "alert.record.selection.input.title" = "Voor %@ is geen invoer gekozen.";
 "alert.record.selection.input.body" = "Kies een invoer in het spoorlabel. Druk daarna op Shift-P.";

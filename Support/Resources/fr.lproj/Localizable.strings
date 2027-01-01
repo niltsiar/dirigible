@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "L\U2019audio %@ est en dehors de la plage temporelle de la prise. Utilisez \U00AB\U00A0Placer à la tête de lecture sur la piste sélectionnée\U00A0\U00BB.";
 "alert.record.selection.none.title" = "Sélectionnez la partie à réenregistrer.";
 "alert.record.selection.none.body" = "Glissez sur une piste ou sélectionnez des mots dans la transcription. Appuyez ensuite sur Maj+P.";
-"alert.record.selection.arm.title" = "Aucune piste n\U2019est armée.";
+"alert.record.selection.arm.title" = "Aucune piste sélectionnée avec une entrée n\U2019est armée.";
 "alert.record.selection.arm.body" = "Armez une piste ou cliquez sur son en-tête. Appuyez ensuite sur Maj+P.";
 "alert.record.selection.input.title" = "Aucune entrée n\U2019est choisie pour %@.";
 "alert.record.selection.input.body" = "Choisissez une entrée dans l\U2019en-tête de la piste. Appuyez ensuite sur Maj+P.";

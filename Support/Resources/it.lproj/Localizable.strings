@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "L\U2019audio %@ è fuori dall\U2019intervallo di tempo del take. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
 "alert.record.selection.none.title" = "Seleziona la parte da registrare di nuovo.";
 "alert.record.selection.none.body" = "Trascina su una traccia o seleziona le parole nella trascrizione. Poi premi Maiusc-P.";
-"alert.record.selection.arm.title" = "Nessuna traccia è abilitata alla registrazione.";
+"alert.record.selection.arm.title" = "Nessuna traccia selezionata con un ingresso è abilitata alla registrazione.";
 "alert.record.selection.arm.body" = "Abilita una traccia o fai clic sulla sua intestazione. Poi premi Maiusc-P.";
 "alert.record.selection.input.title" = "Nessun ingresso è impostato per %@.";
 "alert.record.selection.input.body" = "Scegli un ingresso nell\U2019intestazione della traccia. Poi premi Maiusc-P.";

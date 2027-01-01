@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "O áudio %@ está fora do intervalo de tempo do excerto. Utilize \U201CPosicionar no cursor de reprodução na faixa selecionada\U201D.";
 "alert.record.selection.none.title" = "Selecione a parte a gravar novamente.";
 "alert.record.selection.none.body" = "Arraste sobre uma faixa ou selecione palavras na transcrição. Depois prima Maiúsculas-P.";
-"alert.record.selection.arm.title" = "Nenhuma faixa está ativada para gravação.";
+"alert.record.selection.arm.title" = "Nenhuma faixa selecionada com entrada está ativada para gravação.";
 "alert.record.selection.arm.body" = "Ative uma faixa ou clique no respetivo cabeçalho. Depois prima Maiúsculas-P.";
 "alert.record.selection.input.title" = "Nenhuma entrada foi escolhida para %@.";
 "alert.record.selection.input.body" = "Escolha uma entrada no cabeçalho da faixa. Depois prima Maiúsculas-P.";

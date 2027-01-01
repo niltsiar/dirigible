@@ -124,6 +124,7 @@ extension ConsentTests {
         let answer = await askRange(model, connection: Self.seven).value
 
         #expect(isGrantTake(answer), "\(answer)")
+        #expect(studio.session.recording?.range == Recording.Range(end: 144_000, length: .fixed))
         #expect(model.agentRecord.grant?.secondsLeft == 7197.0)
         await model.stop()
         await model.close()

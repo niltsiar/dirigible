@@ -60,9 +60,12 @@ package struct ReadFault: Sendable {
 /// the disk; a flush error throws. Last, it writes the take anchor (`TakeAnchor`), the only record
 /// of the track and the start of each segment after the save removes `recording`; a fault of that
 /// write throws too. An anchor of a newer version keeps its bytes (decision 0024 P4).
+///
+/// It calls `replaced` with the range of a take of free length that moved the later audio: the take
+/// replaces all of it, also when it is shorter.
 func finalizeTake(
     of session: Session, in package: URL, leavingUnreadable: Bool = false, readFault: ReadFault? = nil,
-    blockFrames: Int = 65_536
+    blockFrames: Int = 65_536, replaced: (Range<Frames>) -> Void = { _ in }
 ) throws(FinalizeError) -> Session {
     guard let recording = session.recording else { return session }
     // `mkdir Capture/` comes before the save of <recording>, so a missing folder is a package
@@ -73,18 +76,26 @@ func finalizeTake(
     // Before the segment loop, so an anchor that does not read stops the take before any WAV.
     let anchor = try TakeAnchor.read(take: recording.take, in: package)
     var result = session
+    var wholeClips: [(track: TrackID, clip: Clip)] = []
     for name in try captureSegments(in: package)
     where name.take == recording.take && name.arm <= recording.armedTracks.count {
         let segment = SegmentFinalize(
             name: name, target: .aligned(recording, track: recording.armedTracks[name.arm - 1]), package: package,
             readFault: readFault, blockFrames: blockFrames)
         do {
-            if case .success(let placed) = try segment.place(on: result) { result = placed }
+            if case .success(let placed) = try segment.place(on: result) {
+                result = placed.session
+                if let clip = placed.wholeClip { wholeClips.append((segment.target.track, clip)) }
+            }
         } catch .segmentUnreadable where leavingUnreadable {
             continue  // The user chose to end the take without it; it stays unplaced (decision 0021).
         }
     }
-    if recording.range != nil {
+    if let range = recording.range {
+        if let free = freeRangeTake(recording, clips: wholeClips, fixed: result, before: session, in: package) {
+            result = free
+            replaced(recording.playheadFrame..<range.end)
+        }
         for track in recording.armedTracks {
             result = joinRangeTake(recording, on: track, of: result, before: session, in: package)
         }
@@ -114,7 +125,7 @@ func placeSegment(
     if case .success = result, let code = fullFlush(path: package.appending(path: clipsFolderName).path) {
         throw .writeFailed(file: clipsFolderName, status: code)
     }
-    return result
+    return result.map(\.session)
 }
 
 /// The format version of the sidecar of `segment` when a newer build of Dirigible wrote it

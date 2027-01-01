@@ -7,7 +7,9 @@ private let speechFloor = 15.0
 /// Levels the new clips of a take over a range to the passage that they replace (decision 0031 **At stop**).
 /// `before` is the session with the pending take, and `finalized` the one of its finalize. The new clips of one track
 /// get one delta. A track whose old passage has no speech keeps its gains. It reads the files as `autoLevel`.
-func levelRangeTake(of finalized: Session, before: Session, in package: URL) -> Session {
+/// `replaced` is the range of a take that moved the later audio (`finalizeTake`). Nil for any other take: it replaces
+/// the old audio up to its own end.
+func levelRangeTake(of finalized: Session, before: Session, in package: URL, replaced: Range<Frames>?) -> Session {
     guard let recording = before.recording, let range = recording.range else { return finalized }
     var clips: Set<ClipID> = []
     var targets: [TrackID: Double] = [:]
@@ -15,8 +17,8 @@ func levelRangeTake(of finalized: Session, before: Session, in package: URL) -> 
         guard let old = before.track(id),
             let new = finalized.track(id)?.clips.filter({ before.files[$0.file] == nil }), let last = new.last
         else { continue }
-        let replaced = recording.playheadFrame..<min(range.end, last.end)
-        guard let passage = playedLoudness(replaced, of: old, in: before, package: package),
+        let oldRange = replaced ?? recording.playheadFrame..<min(range.end, last.end)
+        guard let passage = playedLoudness(oldRange, of: old, in: before, package: package),
             passage.value >= clipTarget(old.layout) - speechFloor
         else { continue }
         targets[id] = passage.value

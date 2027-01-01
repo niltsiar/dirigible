@@ -86,6 +86,21 @@ struct RangeLevelTests {
         try expectLoudness(-33, of: await stop(fixture), fixture)
     }
 
+    /// The take of 1 s replaces the range of 2 s when it moves the later audio. With another voice in the range it
+    /// replaces only its own length.
+    @Test(arguments: [true, false]) func aFreeTakeGetsTheLoudnessOfAllTheAudioThatItReplaces(moves: Bool) async throws {
+        let fixture = try RangeTake(
+            tracks: ["t1", "t2"], armed: ["t1"], range: Recording.Range(end: 192_000, length: .free),
+            old: [(3, -30), (7, -20)])
+        if moves { try fixture.edit { try $0.clear(96_000..<192_000, on: ["t2"]) } }
+        let replaced = Clip(id: "replaced", file: "old", start: 0, offset: 96_000, length: moves ? 96_000 : 48_000)
+        let loudness = try clipLoudness(replaced, in: fixture.package.read(), package: fixture.package.url).loudness
+        let expected = try #require(loudness.integrated?.value)
+        try fixture.segment(at: 0, seconds: 1, dBFS: -36)
+
+        try expectLoudness(expected, of: await stop(fixture), fixture)
+    }
+
     /// The passage of `t2` has a clip gain of -6 dB.
     @Test func eachArmGetsTheLoudnessOfItsOwnPassage() async throws {
         let fixture = try RangeTake(tracks: ["t1", "t2"], old: [(10, -20)])

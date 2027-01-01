@@ -33,6 +33,13 @@ enum Target: Hashable, Sendable {
     }
 }
 
+/// The result of the finalize of one segment.
+struct PlacedSegment {
+    var session: Session
+    /// The clip of all frames from the floor on, also of those after the end of a range. Nil with no such frame.
+    var wholeClip: Clip?
+}
+
 /// The finalize of one segment.
 struct SegmentFinalize {
     let name: SegmentName
@@ -51,7 +58,7 @@ struct SegmentFinalize {
     /// The session with the capture, the file, and the clip of the segment added, or the fault of
     /// the segment that keeps it unplaced. A segment with no frame from the floor (the playhead
     /// of an aligned target, 0 for a fixed one) to the ceiling (the end of a range) gets no clip.
-    func place(on session: Session) throws(FinalizeError) -> Result<Session, SegmentFault> {
+    func place(on session: Session) throws(FinalizeError) -> Result<PlacedSegment, SegmentFault> {
         // Held open, so a read error with no errno can be checked on the same file.
         // A listed CAF that is gone is take-wide: the package moved during the finalize.
         let descriptor = open(package.appending(path: caf).path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
@@ -117,7 +124,7 @@ struct SegmentFinalize {
     /// nothing.
     private func placeFromWAV(
         _ header: CaptureHeader, _ record: FinalizeRecord, checkpoints: [Checkpoint], on session: Session
-    ) throws(FinalizeError) -> Result<Session, SegmentFault> {
+    ) throws(FinalizeError) -> Result<PlacedSegment, SegmentFault> {
         let url = package.appending(path: wav)
         let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
@@ -163,7 +170,7 @@ struct SegmentFinalize {
     /// from `source`.
     private func place(
         _ header: CaptureHeader, _ choice: RateChoice, source: Double, length: Int, gain: Gain, on session: Session
-    ) -> Result<Session, SegmentFault> {
+    ) -> Result<PlacedSegment, SegmentFault> {
         let id = name.stem
         let capture = Capture(
             id: CaptureID(id), deviceUID: header.deviceUID, deviceName: header.deviceName,
@@ -183,7 +190,11 @@ struct SegmentFinalize {
         }
         // A start before the floor moves into the file offset.
         let offset = max(0, floor - anchor)
-        let clipLength = min(length - offset, ceiling - (anchor + offset))
+        let wholeClip =
+            length > offset
+            ? Clip(
+                id: ClipID(id), file: FileID(id), start: Frames(anchor + offset), offset: Frames(offset),
+                length: Frames(length - offset), gain: gain) : nil
 
         var copy = session
         do throws(SessionError) {
@@ -192,17 +203,14 @@ struct SegmentFinalize {
                 AudioFile(
                     id: FileID(id), path: "\(id).wav", layout: ChannelLayout(channelCount: header.channelCount)!,
                     length: Frames(length), capture: CaptureID(id)))
-            if clipLength > 0 {
-                try copy.place(
-                    Clip(
-                        id: ClipID(id), file: FileID(id), start: Frames(anchor + offset), offset: Frames(offset),
-                        length: Frames(clipLength), gain: gain),
-                    on: target.track)
+            if var clip = wholeClip, clip.start < Frames(ceiling) {
+                clip.length = min(clip.length, Frames(ceiling) - clip.start)
+                try copy.place(clip, on: target.track)
             }
         } catch {
             return .failure(.session(error))
         }
-        return .success(copy)
+        return .success(PlacedSegment(session: copy, wholeClip: wholeClip))
     }
 
     /// The sidecar, or `.noSidecar` when it is missing or refused, or `.newerSidecar` when a newer

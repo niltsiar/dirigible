@@ -197,6 +197,16 @@
 "error.segment.newer.anchor" = "The audio %@ was made by a newer version of Dirigible. Use Place at Playhead on Selected Track.";
 "error.segment.bad.audio" = "The audio %@ is damaged.";
 "alert.place.no.clip" = "The audio %@ is outside the time range of its take. Use Place at Playhead on Selected Track.";
+"alert.record.selection.none.title" = "Select the part to record again.";
+"alert.record.selection.none.body" = "Drag over a lane, or select words in the transcript. Then press Shift-P.";
+"alert.record.selection.arm.title" = "No track is armed.";
+"alert.record.selection.arm.body" = "Arm a track, or click its header. Then press Shift-P.";
+"alert.record.selection.input.title" = "There's no input for %@.";
+"alert.record.selection.input.body" = "Choose an input in the track header. Then press Shift-P.";
+"alert.record.selection.clip.title" = "The selection skips a clip on %@.";
+"alert.record.selection.clip.body" = "Add the clip to the selection, or drag over a lane. Then press Shift-P.";
+"alert.record.selection.changed.title" = "The session changed before the take started.";
+"alert.record.selection.changed.body" = "Press Shift-P again.";
 "error.segment.no.alignment" = "The recorded time of the audio %@ isn't known. Use Place at Playhead on Selected Track.";
 "error.segment.wav.in.use" = "Another file of the session uses the clip name of the audio %@.";
 "error.export.exists" = "An item with this name already exists. Choose another name.";

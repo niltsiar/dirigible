@@ -197,6 +197,16 @@
 "error.segment.newer.anchor" = "O áudio %@ foi criado por uma versão mais recente do Dirigible. Utilize \U201CPosicionar no cursor de reprodução na faixa selecionada\U201D.";
 "error.segment.bad.audio" = "O áudio %@ está danificado.";
 "alert.place.no.clip" = "O áudio %@ está fora do intervalo de tempo do excerto. Utilize \U201CPosicionar no cursor de reprodução na faixa selecionada\U201D.";
+"alert.record.selection.none.title" = "Selecione a parte a gravar novamente.";
+"alert.record.selection.none.body" = "Arraste sobre uma faixa ou selecione palavras na transcrição. Depois prima Maiúsculas-P.";
+"alert.record.selection.arm.title" = "Nenhuma faixa está ativada para gravação.";
+"alert.record.selection.arm.body" = "Ative uma faixa ou clique no respetivo cabeçalho. Depois prima Maiúsculas-P.";
+"alert.record.selection.input.title" = "Nenhuma entrada foi escolhida para %@.";
+"alert.record.selection.input.body" = "Escolha uma entrada no cabeçalho da faixa. Depois prima Maiúsculas-P.";
+"alert.record.selection.clip.title" = "A seleção ignora um clipe em %@.";
+"alert.record.selection.clip.body" = "Adicione o clipe à seleção ou arraste sobre uma faixa. Depois prima Maiúsculas-P.";
+"alert.record.selection.changed.title" = "A sessão mudou antes do início do excerto.";
+"alert.record.selection.changed.body" = "Prima novamente Maiúsculas-P.";
 "error.segment.no.alignment" = "A hora de gravação do áudio %@ é desconhecida. Utilize \U201CPosicionar no cursor de reprodução na faixa selecionada\U201D.";
 "error.segment.wav.in.use" = "Outro ficheiro da sessão utiliza o nome de clipe do áudio %@.";
 "error.export.exists" = "Já existe um item com este nome. Escolha outro nome.";

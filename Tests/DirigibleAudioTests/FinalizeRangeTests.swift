@@ -46,13 +46,24 @@ struct RangeTake {
         try session.write(to: package.url)
     }
 
+    /// Saves the finalized session with a pending take on `t1` over `range`.
+    func next(_ take: Int, after session: Session, over range: Recording.Range = RangeTake.range) throws {
+        var session = session
+        try session.setRecording(
+            Recording(
+                take: take, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"],
+                range: range))
+        try session.write(to: package.url)
+    }
+
     /// Writes a segment whose first sample arrives `frame` frames after the take start.
     func segment(
-        _ number: Int = 1, arm: Int = 1, at frame: Int, seconds: Double, latency: Int = 0, dBFS: Double = -30
+        _ number: Int = 1, take: Int = 1, arm: Int = 1, at frame: Int, seconds: Double, latency: Int = 0,
+        dBFS: Double = -30
     ) throws {
         let nanos = Int64((Double(frame) * 1e9 / Double(rate)).rounded())
         try package.segment(
-            arm: arm, segment: number,
+            take: take, arm: arm, segment: number,
             header: TakePackage.header(
                 rate: Double(rate), latency: latency, firstHost: UInt64(Int64(takeStart) + nanos)),
             samples: tone([(seconds, dBFS)], rate: rate, layout: .mono)[0])
@@ -79,8 +90,15 @@ struct RangeTake {
             crossfades: crossfades)
     }
 
+    /// The clips of `track` with no link. `PassageFinalizeTests` reads the links.
     static func lane(_ session: Session, _ track: TrackID = "t1") -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
+        (session.track(track)?.clips).map { lane in
+            lane.map { clip in
+                var clip = clip
+                clip.link = nil
+                return clip
+            }
+        } ?? []
     }
 }
 
@@ -127,7 +145,7 @@ struct FinalizeRangeTests {
         #expect(outcome.error == nil)
         #expect(
             RangeTake.lane(outcome.session) == [
-                RangeTake.old(0..<191_999),
+                RangeTake.old(0..<96_000), RangeTake.old(96_000..<191_999),
                 RangeTake.take(start: 191_999, length: 1, crossfades: Crossfades(start: 0, end: 2)!),
                 RangeTake.old(192_000..<480_000, crossfades: Crossfades(start: 2, end: 0)!),
             ])

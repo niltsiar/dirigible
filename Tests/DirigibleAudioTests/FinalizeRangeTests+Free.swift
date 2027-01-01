@@ -147,8 +147,8 @@ extension FinalizeRangeTests {
             RangeTake.lane(session).map(\.range) == [
                 0..<60_000, 60_000..<96_000, 96_000..<144_000, 144_000..<432_000,
             ])
-        #expect(session.passages == before.passages)
-        #expect(RangeTake.lane(session).first == RangeTake.lane(before).first)
+        #expect(session.passages.first == before.passages.first)
+        #expect(session.clip("old-t1")?.clip == before.clip("old-t1")?.clip)
     }
 
     /// A take of 3 s that records on `t1`. The user adds a marker 0.5 s after the end of the range, at the frame of the

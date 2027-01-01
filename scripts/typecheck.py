@@ -6,6 +6,8 @@ Changed files: the working tree against the merge base of HEAD and BASE (default
 untracked and deleted files too, or with --paths those on stdin. It checks each changed module, each
 product module that depends on one, and with ALL=1 each module. The compile flags come from the build
 manifest of this tree, else of another worktree. Exit 0: no error. 1: an error. 2: it cannot check.
+A hand-back file must stop at 1 and go on to the build at 2, and make gives 2 for both. Its line:
+  WITH_LOCK_NO_CAP=1 scripts/with-lock.sh python3 scripts/typecheck.py || [[ $? -eq 2 ]]
 """
 import glob
 import json
@@ -64,7 +66,7 @@ def swift_files(folder, exclude):
 def package_targets(out):
     """The targets of the package, each after the targets that it needs. A C target has no sources."""
     text = command("swift", "package", "--disable-sandbox", "--package-path", TREE, "--scratch-path", f"{out}/scratch",
-                   "--disable-automatic-resolution", "dump-package")
+                   "--manifest-cache", "none", "--disable-automatic-resolution", "dump-package")
     described = {target["name"]: target for target in json.loads(text)["targets"]}
     targets = {}
 
@@ -92,7 +94,7 @@ def package_targets(out):
 
 
 def select(targets, paths, check_all):
-    """The modules to check, and the modules that depend on a changed one and are not checked."""
+    """The modules to check, those that depend on a changed one and are not checked, and the changed C targets."""
     swift = {name for name, target in targets.items() if target["sources"]}
     hit = {name for name, target in targets.items() if any(p.startswith(target["folder"] + "/") for p in paths)}
     own = (hit & swift) | {name for name in swift if set(targets[name]["needs"]) & (hit - swift)}
@@ -101,7 +103,7 @@ def select(targets, paths, check_all):
         affected = swift
     product = {name for name in affected if not targets[name]["folder"].startswith("Tests/")}
     check = swift if check_all else own | product
-    return check, [name for name in targets if name in affected - check]
+    return check, [name for name in targets if name in affected - check], sorted(hit - swift)
 
 
 def read(path):
@@ -121,6 +123,8 @@ def build_of(tree, targets):
     for name in ("Package.swift", "Package.resolved"):
         if read(f"{TREE}/{name}") != read(f"{tree}/{name}"):
             return f"{name} differs"
+        if os.path.getmtime(f"{tree}/{name}") > os.path.getmtime(f"{tree}/.build/debug.yaml"):
+            return f"the manifest is older than {name}"
     calls = {}
     for match in re.finditer(r"^ *args: (\[.*\])$", manifest.decode(), re.MULTILINE):
         args = json.loads(match[1])
@@ -214,7 +218,9 @@ def compile_module(out, name, kind, call, sources):
 
 def check(out, paths, check_all):
     targets = package_targets(out)
-    checked, left = select(targets, paths, check_all)
+    checked, left, no_swift = select(targets, paths, check_all)
+    if no_swift:
+        print(f"typecheck: not checked, no Swift code: {', '.join(no_swift)}")
     if not checked:
         print("typecheck: no changed file in a module")
         return 0

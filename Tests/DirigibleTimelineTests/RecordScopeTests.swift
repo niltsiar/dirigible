@@ -140,6 +140,23 @@ struct RecordScopeTests {
                 == RecordScope(range: 48_000..<96_000, tracks: ["t1"]), "two clips that only touch the span")
     }
 
+    /// The clips of t2 are before and after clip A, and t2 has no input.
+    @Test func aClipOnATrackThatDoesNotRecordGivesNoEnd() throws {
+        var session = try Self.withInputs(Fixture.session(), tracks: ["t1"])
+        try session.place(Clip(id: "intro", file: "fa", start: 0, offset: 0, length: 24_000), on: "t2")
+        try session.place(Clip(id: "music", file: "fa", start: 240_000, offset: 0, length: 144_000), on: "t2")
+        func scope(_ ids: Set<ClipID>) throws -> RecordScope {
+            let clips = try #require(ClipSet(ids))
+            return try Selection.clips(clips).recordScope(in: session, armed: [])
+        }
+        for other in ["intro", "music"] as [ClipID] {
+            #expect(try scope(["A", other]) == RecordScope(range: 48_000..<96_000, tracks: ["t1"]), "\(other)")
+        }
+        session = try Self.withInputs(session)
+        #expect(
+            try scope(["A", "C", "intro"]) == RecordScope(range: 0..<96_000, tracks: ["t1", "t2"]), "both record")
+    }
+
     // MARK: The tracks
 
     /// A ruler drag, I and O, and a paste choose no track.

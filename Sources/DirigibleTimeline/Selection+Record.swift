@@ -36,7 +36,8 @@ extension Selection {
     }
 
     /// The range of the selection, and the tracks with an input that it names, armed or not. A word
-    /// selection ends in the pause after its last word, and each track of its words needs an input.
+    /// selection ends in the pause after its last word, and each track of its words needs an input. The range of
+    /// clips is the span of those on the tracks that record.
     public func recordScope(in session: Session, armed: Set<TrackID>) throws(RecordScopeRefusal) -> RecordScope {
         let records = live(in: session).marks?.records
         let named = records?.tracks ?? []
@@ -55,6 +56,9 @@ extension Selection {
         }
         switch self {
         case .clips(let set):
+            let clips = selectedClips(in: session).filter { tracks.contains(session.tracks[$0.lane].id) }.map(\.clip)
+            guard let start = clips.map(\.start).min(), let end = clips.map(\.end).max() else { throw .noSelection }
+            let range = start..<end
             let other = tracks.first { id in
                 session.track(id)?.clips.clips(overlapping: range).contains { !set.ids.contains($0.id) } == true
             }

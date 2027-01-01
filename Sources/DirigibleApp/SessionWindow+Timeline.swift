@@ -16,27 +16,6 @@ extension SessionWindow {
 }
 
 extension SessionWindow {
-    /// An item of the record-over chip. Each item first saves the typed drafts, as a ruler press
-    /// does. Show Clip shows the clip with the first start in the warning, and its lane.
-    func recordOver(_ action: RecordOverAction) {
-        commitDrafts()
-        switch action {
-        case .goToEnd: transport(.seek(.end))
-        case .turnOffRecord(let track): armed.remove(track)
-        case .showClip:
-            guard let studio else { return }
-            let tracks = studio.session.tracks
-            let reached = shown.recordOver.reached.compactMap { reached -> (lane: Int, start: Frames)? in
-                guard let lane = tracks.firstIndex(where: { $0.id == reached.track }),
-                    let clip = tracks[lane].clips.first(where: { $0.id == reached.clip })
-                else { return nil }
-                return (lane, clip.start)
-            }
-            guard let first = reached.min(by: { $0.start < $1.start }) else { return }
-            timelineView?.reveal(frame: max(studio.playhead, first.start), lane: first.lane)
-        }
-    }
-
     /// The effects of a timeline gesture (decision 0020). A commit makes one undo entry when the
     /// session is still the session of the mouse-down. Else, or during a take, it changes nothing
     /// and shows no alert. Studio refuses a ripple trim under a pending or split take, with a beep.
@@ -99,6 +78,8 @@ enum TimelineCommand: Hashable, CaseIterable {
     case addGainPoint, previousGainPoint, nextGainPoint
     /// Edit > Duck Selection (Shift-D): the range gain of decision 0060 at the duck depth.
     case duckSelection
+    /// Record > Record over Selection (Shift-P) and the same item of the lane menu and of the Transcript tab.
+    case recordSelection
 
     /// The selector of an item of the replaced Edit group. The item sends it from the first
     /// responder of the key window, so a focused text field takes it before the window (probe E3).
@@ -133,8 +114,8 @@ enum TimelineCommand: Hashable, CaseIterable {
         case .addMarker, .addChapter, .markerInfo, .moveMarker, .deleteMarker, .previousMarker, .nextMarker: true
         // A focused text field ends its edit with Return.
         case .renameTrack, .removeTrack, .showInFinder: true
-        // A focused text field types the capital letter of Shift-M, Shift-S, and Shift-D.
-        case .muteTracks, .soloTracks, .duckSelection: true
+        // A focused text field types the capital letter of Shift-M, Shift-S, Shift-D, and Shift-P.
+        case .muteTracks, .soloTracks, .duckSelection, .recordSelection: true
         // A text field does nothing with Control-=, Control-minus, or Control-0.
         case .raiseVolume, .lowerVolume, .resetVolume: false
         case .zoomIn, .zoomOut, .zoomToSession, .zoomBack, .zoomForward, .pagePrevious, .pageNext, .toggleFollow: false
@@ -331,6 +312,7 @@ extension SessionWindow {
         case .fade: runFade(studio)
         case .heal: runHeal(studio)
         case .duckSelection: runDuckSelection(studio)
+        case .recordSelection: Task { await recordSelection() }
         case .closeGaps, .rollToPlayhead, .slipLeft, .slipRight: runTrim(command, studio)
         case .addMarker, .addChapter, .markerInfo, .moveMarker, .deleteMarker, .previousMarker, .nextMarker:
             runMarker(command, studio)

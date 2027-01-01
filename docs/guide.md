@@ -141,20 +141,34 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 
 ### Record a sentence again
 
-`dirigible record --until` puts a new reading in place of a sentence and keeps the audio before and after it. The app has no menu command for it. An agent can do it in an open session, after you click Record: see [Let an agent record](#let-an-agent-record).
+**Record > Record over Selection** (**Grabar sobre la selección**, Shift-P) puts a new reading in place of a selection and keeps the audio before and after it. Only the tracks of the selection record.
 
 1. Put on headphones. The session plays before and after the sentence, and your microphone must not record that sound.
-2. Close the session in Dirigible.
-3. Find the first frame of the sentence and the frame after its last word. For a session with a transcript, `dirigible transcript words` shows both (see [The dirigible tool](#the-dirigible-tool)).
-4. In Terminal, give these frames with the track of the speaker: `dirigible record Demo.dirigible --arm <track> --playhead <first frame> --until <end frame>`.
-5. Listen to the 3 s before the sentence. Speak when your old voice stops.
+2. Select the sentence: drag over its words in the **Transcript** tab, or drag over its part of a track.
+3. Press Shift-P. The same command is in the menu of a Control-click on the selection, in the lanes and in the **Transcript** tab.
+4. Listen to the audio before the sentence. Speak at the red line, when your old voice stops.
+5. Read to the end of the selection. The take stops by itself 2 s after it.
 
-- The take stops by itself 2 s after the end frame. The timeline gets the audio up to the end frame, and the file of the take keeps the 2 s more. The audio after the end frame does not move, and it plays again while you record.
-- `--pre-roll <seconds>` changes the 3 s. With 0, the session does not play during the take. Near the start of the session, you hear only the whole seconds that are there.
-- The new audio has the loudness of the old reading, and a short crossfade joins it to the audio on each side. When you end the command with Control-C, the timeline does not change. `dirigible take finalize` then places the take, with its recorded level.
-- After the take, a warning names words that can be missing: the microphone started after the first frame, the speech goes on after the end frame, or no part of the take is in the range. Listen to that place before you go on. The file of the take keeps all the audio that the microphone sent.
+- A selection of words records on the tracks of these words, and a selection in the lanes records on its tracks. After words, the range goes on for up to 1 s into the pause, so a slower reading keeps its last word. The tracks record also when they are not armed. When you did not choose a track, for example after **Set In Point** and **Set Out Point**, the armed tracks record. With no armed track, the only track with an input records.
+- The pre-roll has the length of the row **Pre-roll** in **Dirigible > Settings...**. Near the start of the session, the missing part of that time is silent, so you always have the full time to get ready.
+- The timeline gets the audio up to the end of the selection, and the file of the take keeps the 2 s more. The audio after the selection does not move, and it plays again while you record.
+- The new audio has the loudness of the old reading, and a short crossfade joins it to the audio on each side.
+- After the take, the same range is selected. Press Shift-P to read it again. **Edit > Undo** brings the old reading back.
+- Press Esc, Space, or **Transport > Stop** before the red line to end the take. The audio of the session does not change, and the selection stays. After the red line, Esc only clears the selection.
+- In a room with more than one person, the microphone of another person can have some of your old voice. That track does not record, so the old voice stays on it. To record both tracks again, select the range on both.
+- When the selection cannot record, a message says what to change. During a take, and when a text field has the focus, Shift-P starts no take.
+- After the take, a warning names words that can be missing: the microphone started after the start of the range, the speech goes on after its end, or no part of the take is in the range. Listen to that place before you go on. The file of the take keeps all the audio that the microphone sent.
+- When you stop the take before the end of the range, the old audio after your last word stays. A warning gives the time where it starts. Play that part, and delete what you do not want.
+
+On the command line, `dirigible record --until` does the same in a session that is closed in Dirigible. An agent can do it in an open session, after you click Record: see [Let an agent record](#let-an-agent-record).
+
+1. Put on headphones, and close the session in Dirigible.
+2. Find the first frame of the sentence and the frame after its last word. For a session with a transcript, `dirigible transcript words` shows both (see [The dirigible tool](#the-dirigible-tool)).
+3. In Terminal, give these frames with the track of the speaker: `dirigible record Demo.dirigible --arm <track> --playhead <first frame> --until <end frame>`.
+
+- `--pre-roll <seconds>` changes the 3 s of the pre-roll. With 0, the session does not play during the take. Near the start of the session, you hear only the whole seconds that are there.
 - In the first second of a session, no pre-roll can play, so the session does not play during the take. The microphone can start after the first frame. Wait a moment before your first word there.
-- When you stop the take before the end frame, the old audio after your last word stays. A warning names the two frames. Play that place, and delete what you do not want.
+- When you end the command with Control-C, the timeline does not change. `dirigible take finalize` then places the take, with its recorded level.
 - The session keeps the old reading. `dirigible reading use` brings it back: see [Go back to an old reading](#go-back-to-an-old-reading). **Edit > Undo** does not, because a command has no step there. When the session cannot keep the old reading, a warning names the track. Then go back with `dirigible backup list` and `dirigible backup revert`.
 
 ### Hear a track while you record
@@ -396,7 +410,7 @@ A selection is a range or a set of clips. A range has an in point, an out point,
 - Drag the edge of a clip to make it shorter or longer. The edge stops at the clip next to it.
 - Hold Shift and Command and drag a join, the place where two clips touch, to roll it. One clip gets longer and the other gets shorter by the same time, and no other clip moves. Each clip keeps a length of at least 1 point, and the join stops where the file of a clip ends. Hold Shift and Command and drag the upper part of a clip to slip it: the audio moves under the clip with the pointer, and the clip keeps its place and its length. The audio stops at the start and at the end of its file. On the edge of a clip with no clip next to it, the same drag is a normal trim. A drag on a gap or on the lower part of a clip makes the range larger. Each drag is one step for **Undo**. With Shift and Command down, the pointer shows what a press does: two arrows on a join or a loose edge, an open hand on the upper part of a clip, and the text cursor on a gap or on the lower part of a clip. The pointer changes when you press or release the keys, with no mouse move. During a roll or a slip, a label next to the pointer shows the name and the move in whole ms, for example **Roll +500 ms** or **Slip -500 ms**. A plus sign means a move to the right. The tooltip of the tracks names this drag.
 - Hold Option and drag the edge of a clip to make a ripple trim. The audio after the edge moves with it on all tracks, and so do the markers. A shorter clip also removes that part of the other tracks; a longer clip adds silence to them. At the start edge, the clip start stays and the audio slides under it. With Option held over an edge, the pointer shows an arrow that points away from the clip.
-- Control-click or right-click a track to open its menu: **Cut**, **Copy**, **Paste**, **Paste to Fill Selection**, **Insert**, **Replace**, **Duplicate**, **Delete**, **Delete and Close Gap**, **Split**, **Split Stereo to Mono**, **Reduce Noise**, **Repair Sound**, **Reduce Bleed**, **Level Over Time**, **Restore Original Audio**, **Sync Clip to Track**, **Fade**, **Close Gaps**, **Use as Voice Reference**, **Add Marker**, and **Add Chapter**. A Control-click on a clip outside the selection selects that clip as a set of one clip first; a Control-click on a clip of a set of clips keeps the set. The menu shows only the commands that apply, and **Cut**, **Copy**, **Paste**, and **Paste to Fill Selection** show dimmed when they cannot run. During a take, the menu has only **Add Marker** and **Add Chapter**.
+- Control-click or right-click a track to open its menu: **Cut**, **Copy**, **Paste**, **Paste to Fill Selection**, **Insert**, **Replace**, **Duplicate**, **Delete**, **Delete and Close Gap**, **Split**, **Split Stereo to Mono**, **Reduce Noise**, **Repair Sound**, **Reduce Bleed**, **Level Over Time**, **Restore Original Audio**, **Sync Clip to Track**, **Fade**, **Close Gaps**, **Use as Voice Reference**, **Record over Selection**, **Add Marker**, and **Add Chapter**. A Control-click on a clip outside the selection selects that clip as a set of one clip first; a Control-click on a clip of a set of clips keeps the set. The menu shows only the commands that apply, and **Cut**, **Copy**, **Paste**, and **Paste to Fill Selection** show dimmed when they cannot run. During a take, the menu has only **Add Marker** and **Add Chapter**.
 - Press Esc during a drag to cancel it.
 
 Each edit is one step in the undo history. Choose **Edit > Undo** to reverse the last edit. After most commands, Undo and Redo name the command, for example "Undo Split" ("Deshacer Dividir"). After a drag that moves a clip or a marker, they say "Undo Move" ("Deshacer Mover"). During a transcription of several tracks, **Undo** goes back only to the last finished track. The end of each track clears **Redo**, as each edit does. When the job ends, or when you cancel it, **Undo** can reverse the older edits again.
@@ -1900,6 +1914,7 @@ The **Record** menu (**Grabación**).
 |---|---|---|
 | **Record** | **Grabar** | Command-R |
 | **Record with Pre-Roll** | **Grabar con pre-roll** | P |
+| **Record over Selection** | **Grabar sobre la selección** | Shift-P |
 | **Retry Finalize** | **Reintentar la finalización** | Option-Command-R |
 | **Input Levels** | **Niveles de entrada** | Shift-Command-M |
 

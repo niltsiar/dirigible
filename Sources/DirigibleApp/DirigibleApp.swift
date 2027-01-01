@@ -183,6 +183,7 @@ struct DirigibleApp: App {
                     // A plain key: never disabled (probe K1). The action gives it to text first.
                     let preRoll = WindowCommand.recordPreRoll.menuItem
                     Button(preRoll.title.key) { app.recordPreRoll() }.keyboardShortcut(preRoll.key)
+                    ForEach(TimelineCommand.recordItems, id: \.command) { item in menuButton(item) }
                     Button(L10n.menuRecordRetry.key) { Task { await app.key?.retry() } }
                         .keyboardShortcut(MenuKeys.retry).disabled(app.key?.canRetry != true)
                     let monitor = WindowCommand.toggleMonitor.menuItem

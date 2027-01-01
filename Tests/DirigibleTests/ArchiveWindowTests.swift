@@ -81,6 +81,19 @@ import Testing
         await model.close()
     }
 
+    /// A second run after the unarchive shows the alert of an empty selection.
+    @Test func recordOverSelectionUnarchivesAndRunsNoMore() async throws {
+        let (model, studio, window) = try await window(archived: true)
+
+        app.timeline(.recordSelection, event: nil, in: window)
+
+        await until("the unarchive ends") { model.archiveShown?.kind == .unarchive }
+        // A run that the unarchive started is before this task.
+        await Task {}.value
+        #expect(!studio.isArchived && studio.session.recording == nil && model.alert == nil)
+        await model.close()
+    }
+
     /// C8: a direct `Studio.edit` on an archived window gets the archived alert.
     @Test func aDirectEditGetsTheArchivedAlert() async throws {
         let (model, studio, _) = try await window(archived: true)

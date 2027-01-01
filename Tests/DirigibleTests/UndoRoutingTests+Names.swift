@@ -118,7 +118,8 @@ extension UndoRoutingTests {
             .waveformZoomReset:
             return .noEntry(run())
         case .setIn, .setOut, .deselectAll, .selectAll, .copy, .markerInfo, .previousMarker, .nextMarker,
-            .previousGainPoint, .nextGainPoint, .showInFinder, .episodeInfo, .showEffects, .useAsVoiceReference:
+            .previousGainPoint, .nextGainPoint, .showInFinder, .episodeInfo, .showEffects, .useAsVoiceReference,
+            .recordSelection:
             return .noEntry(run())
         case .export, .exportSelection, .exportChapters, .exportStems, .exportPresets, .exportTranscript:
             return .noEntry(run())

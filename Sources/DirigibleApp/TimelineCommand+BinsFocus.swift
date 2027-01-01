@@ -19,7 +19,8 @@ extension TimelineCommand {
             .resetVolume, .autoLevel, .autoLevelPerTrack, .levelOverTime, .removeLevelOverTime, .duck, .splitStereo,
             .reduceNoise, .repairSound, .reduceBleed, .restoreOriginal, .transcribe, .useAsVoiceReference, .syncClip,
             .selectAll,
-            .deselectAll, .addChapter, .deleteMarker, .moveMarker, .duckSelection, .duplicate, .showEffects:
+            .deselectAll, .addChapter, .deleteMarker, .moveMarker, .duckSelection, .duplicate, .showEffects,
+            .recordSelection:
             .beep
         case .zoomIn, .zoomOut, .zoomToSession, .zoomToSelection, .zoomBack, .zoomForward, .pagePrevious, .pageNext,
             .toggleFollow, .tallerTracks, .shorterTracks, .fitTracks, .waveformZoomIn, .waveformZoomOut,

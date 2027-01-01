@@ -22,6 +22,34 @@ extension SessionWindow {
         return recordOverText(
             names, from: recording.playheadFrame, to: recording.range?.end, rate: studio.session.sampleRate)
     }
+
+    /// An item of the record-over chip. Each item first saves the typed drafts, as a ruler press
+    /// does. Show Clip shows the clip with the first start in the warning, and its lane.
+    func recordOver(_ action: RecordOverAction) {
+        commitDrafts()
+        switch action {
+        case .goToEnd: transport(.seek(.end))
+        case .turnOffRecord(let track): armed.remove(track)
+        case .showClip:
+            guard let studio else { return }
+            let tracks = studio.session.tracks
+            let reached = shown.recordOver.reached.compactMap { reached -> (lane: Int, start: Frames)? in
+                guard let lane = tracks.firstIndex(where: { $0.id == reached.track }),
+                    let clip = tracks[lane].clips.first(where: { $0.id == reached.clip })
+                else { return nil }
+                return (lane, clip.start)
+            }
+            guard let first = reached.min(by: { $0.start < $1.start }) else { return }
+            timelineView?.reveal(frame: max(studio.playhead, first.start), lane: first.lane)
+        }
+    }
+
+    /// Esc before the start of a pre-roll take ends the take, as Stop does (decision 0070). False with no such take.
+    func cancelPreRoll() -> Bool {
+        guard studio?.preRollFrame != nil else { return false }
+        Task { await stop() }
+        return true
+    }
 }
 
 /// The line that a take replaces audio on the tracks `names`: all of it after `start`, or the range up to `end`.

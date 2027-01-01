@@ -26,7 +26,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F04 | Captured audio survives a crash, unplug, or full disk | Logic Pro | done, Release 1 run 2 | R6 |
 | F05 | Record audio from other apps to its own track | Hindenburg PRO | done, Release 2 run 6 | R12 |
 | F06 | Call recording preset: local mic and remote app on two tracks | Hindenburg PRO | done, Release 2 run 6 and Release 9 run 8 (run 8: Add Call Tracks turns Input Levels on, so macOS asks before the take; a microphone with only zeros shows No signal; a line after the take names each call track with no sound) | R12 |
-| F07 | Punch-in recording | Hindenburg PRO, Logic Pro | done, Release 11 run 2 (record over a range with `dirigible record --until` and `until` of the tool `record`; record at the playhead came with run 4a of Release 1); Later: record over a selection, in the app | R7 |
+| F07 | Punch-in recording | Hindenburg PRO, Logic Pro | done, Release 11 runs 2 and 3 (run 2: record over a range with `dirigible record --until` and `until` of the tool `record`; run 3: Record > Record over Selection, Shift-P; record at the playhead came with run 4a of Release 1) | R7 |
 | F08 | Pre-roll, record at the playhead | Hindenburg PRO | done, Release 6 runs 2 and 3 | R7 |
 | F09 | Retroactive capture of a take | Logic Pro | Later | - |
 | F10 | Transport: play, stop, go to start or end | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4a and Release 9 run 8 (run 8: Space at the session end plays from the start); Later: Stop when stopped goes to the start, as in Logic | R7 |

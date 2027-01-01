@@ -59,6 +59,7 @@ enum L10n: String, CaseIterable {
     case menuRecord = "menu.record"
     case menuRecordStart = "menu.record.start"
     case menuRecordPreRoll = "menu.record.pre.roll"
+    case menuRecordSelection = "menu.record.selection"
     case menuRecordRetry = "menu.record.retry"
     case menuRecordLeaveUnreadable = "menu.record.leave.unreadable"
     case menuUnplacedPlace = "menu.unplaced.place"

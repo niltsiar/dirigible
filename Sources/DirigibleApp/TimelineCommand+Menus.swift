@@ -90,6 +90,11 @@ extension TimelineCommand {
         MenuItem(command: .duckSelection, title: .menuEditDuckSelection, key: "d", modifiers: .shift),
     ]
 
+    /// The Record item after Record with Pre-Roll.
+    static let recordItems = [
+        MenuItem(command: .recordSelection, title: .menuRecordSelection, key: "p", modifiers: .shift)
+    ]
+
     /// The Transport items that move the playhead to a gain point (decision 0060).
     static let gainPointSeekItems = [
         MenuItem(command: .previousGainPoint, title: .menuTransportPreviousGainPoint, key: ";", modifiers: .option),
@@ -221,7 +226,7 @@ extension TimelineCommand {
             .raiseVolume, .lowerVolume, .resetVolume, .episodeInfo, .autoLevel, .autoLevelPerTrack,
             .levelOverTime, .removeLevelOverTime, .duck, .splitStereo, .reduceNoise, .repairSound, .reduceBleed,
             .restoreOriginal, .transcribe, .useAsVoiceReference, .findSilences, .syncClip, .addGainPoint,
-            .duckSelection, .duplicate:
+            .duckSelection, .duplicate, .recordSelection:
             false
         }
     }

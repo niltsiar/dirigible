@@ -33,6 +33,7 @@
 "menu.record" = "Registrazione";
 "menu.record.start" = "Registra";
 "menu.record.pre.roll" = "Registra con pre-roll";
+"menu.record.selection" = "Registra sulla selezione";
 "menu.record.retry" = "Riprova la finalizzazione";
 "menu.record.leave.unreadable" = "Termina comunque";
 "menu.unplaced.place" = "Posiziona";

@@ -67,6 +67,8 @@ import Observation
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized
     /// nothing, and after a new take starts. `take finalize` reads its armed tracks.
     public private(set) var recoveredTake: Recording?
+    /// The markers that the user added at the record head of the last take (F107).
+    @ObservationIgnored var takeMarkers: Set<MarkerID> = []
 
     /// The Core Audio calls of a take and the player output. Tests give their own.
     @ObservationIgnored var environment = CaptureEnvironment.live {
@@ -174,8 +176,7 @@ import Observation
     public internal(set) var transcriptionShown: TranscriptionShown?
     /// The number of the export that a take of another studio ended.
     @ObservationIgnored var yieldedExport: Int?
-    /// Why the last export stopped before its end, read after its `.export(.cancelled)`. Nil
-    /// while it runs.
+    /// Why the last export stopped before its end, read after its `.export(.cancelled)`. Nil while it runs.
     @ObservationIgnored public internal(set) var exportStop: ExportStop?
     /// Why the last import stopped before its end, read after its `.audioImport(.cancelled)`. Nil
     /// until a stop, and after a cancel of the calling task.
@@ -302,8 +303,7 @@ import Observation
         takeChain.begin(at: sessionRevision)
         (saveError, savedRevision) = (nil, sessionRevision)  // The start save wrote the whole session.
         url = started.package
-        lastTake = nil
-        recoveredTake = nil
+        (lastTake, recoveredTake, takeMarkers) = (nil, nil, [])
         generation += 1
     }
 

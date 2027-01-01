@@ -122,14 +122,14 @@ func marker(in package: URL) -> URL { package.appending(path: "recovery-attempt"
 /// audio. It resolves the package path once, before the finalize. The entry of `previous`, the
 /// path before a move, goes. Only a retry that the user chose passes `leavingUnreadable`. Only
 /// the stop passes `level`: after the save, it levels the take clips with one delta per track
-/// and saves again (decision 0031).
+/// and saves again (decision 0031). `takeMarkers` is that of `finalizeTake`; a recovery has none.
 @concurrent nonisolated func completeTake(
     of session: Session, lock: PackageLock, recordings: ActiveRecordings? = nil, previous: URL? = nil,
-    leavingUnreadable: Bool = false, level: Bool = false
+    leavingUnreadable: Bool = false, level: Bool = false, takeMarkers: Set<MarkerID> = []
 ) async -> TakeOutcome {
     completeTake(
         of: session, lock: lock, recordings: recordings, previous: previous, leavingUnreadable: leavingUnreadable,
-        level: level
+        level: level, takeMarkers: takeMarkers
     ) { session throws(SessionFileError) in try session.write(under: lock) }
 }
 
@@ -137,7 +137,8 @@ func marker(in package: URL) -> URL { package.appending(path: "recovery-attempt"
 /// fail. A failed level write keeps the take and gives no error.
 nonisolated func completeTake(
     of session: Session, lock: PackageLock, recordings: ActiveRecordings? = nil, previous: URL? = nil,
-    leavingUnreadable: Bool = false, level: Bool, write: (Session) throws(SessionFileError) -> Void
+    leavingUnreadable: Bool = false, level: Bool, takeMarkers: Set<MarkerID> = [],
+    write: (Session) throws(SessionFileError) -> Void
 ) -> TakeOutcome {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
@@ -162,7 +163,8 @@ nonisolated func completeTake(
     var replaced: Range<Frames>?
     do {
         finalized = try finalizeTake(
-            of: session, in: package, leavingUnreadable: leavingUnreadable, replaced: { replaced = $0 }
+            of: session, in: package, leavingUnreadable: leavingUnreadable, takeMarkers: takeMarkers,
+            replaced: { replaced = $0 }
         ).withoutEmptyPassages
     } catch {
         unlink(marker(in: package).path)

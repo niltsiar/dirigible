@@ -151,6 +151,65 @@ extension FinalizeRangeTests {
         #expect(RangeTake.lane(session).first == RangeTake.lane(before).first)
     }
 
+    /// A take of 3 s that records on `t1`. The user adds a marker 0.5 s after the end of the range, at the frame of the
+    /// marker "older".
+    @MainActor private func takeWithAMarker(_ fixture: RangeTake, length: Recording.Range.Length) async throws -> (
+        studio: Studio, marker: Marker
+    ) {
+        try fixture.edit { try $0.setMarker(Marker(id: "older", name: "older", position: 216_000, kind: .marker)) }
+        let studio = try await Studio.open(fixture.package.url)
+        let hal = TestHAL([usbMic])
+        studio.environment = .test(hal)
+        _ = try await studio.startTake(
+            armed: ["t1"], devices: [usbMic], playhead: 96_000, range: Recording.Range(end: 192_000, length: length),
+            hostTimeNanos: takeStart)
+        let input = SyntheticInput(hal, usbMic.uid)
+        input.play(records(tone([(3, -30)], layout: .mono), layout: [1], rate: 48_000, hostStart: takeStart))
+        await input.wait()
+        await drained(hal, usbMic.uid)
+        let marker = try studio.addMarkerAtRecordHead(.marker, name: "new", atHostNanos: takeStart + 2_500_000_000)
+        try #require(marker.position == 216_000)
+        return (studio, marker)
+    }
+
+    @Test(arguments: [Recording.Range.Length.fixed, .free])
+    @MainActor func aMarkerOfTheTakeStaysAtItsWord(length: Recording.Range.Length) async throws {
+        let fixture = try RangeTake(pending: false)
+        let (studio, marker) = try await takeWithAMarker(fixture, length: length)
+
+        try await studio.stopRecording()
+
+        let later = try #require(clips(studio, "t1").last)
+        #expect((later.start > 192_000) == (length == .free))
+        #expect(studio.session.markers["older"]?.position == later.start + 24_000)
+        #expect(studio.session.markers[marker.id] == marker)
+
+        // The level, then the take.
+        try studio.undo()
+        try studio.undo()
+        #expect(clips(studio, "t1") == [RangeTake.old(0..<480_000)])
+        #expect(studio.session.markers["older"]?.position == 216_000)
+        #expect(studio.session.markers[marker.id] == marker)
+    }
+
+    /// The file does not say which marker is new.
+    @Test @MainActor func aRecoveredFreeTakeMovesEachLaterMarker() async throws {
+        let fixture = try RangeTake(pending: false)
+        let (studio, marker) = try await takeWithAMarker(fixture, length: .free)
+        await studio.serialized {}
+        // The copy holds the files of a crash now: the take records, and its writer is open.
+        let copy = fixture.package.folder.url.appending(path: "Crash.dirigible")
+        try FileManager.default.copyItem(at: fixture.package.url, to: copy)
+        try await studio.stopRecording()
+
+        let recovered = try await Studio.open(copy)
+
+        let later = try #require(clips(recovered, "t1").last)
+        #expect(later.start > 192_000)
+        #expect(recovered.session.markers["older"]?.position == later.start + 24_000)
+        #expect(recovered.session.markers[marker.id]?.position == later.start + 24_000)
+    }
+
     private static func clip(_ id: ClipID, in session: Session) throws -> Clip { try #require(session.clip(id)).clip }
 
     /// Makes `clip` the one clip of a passage of `length` frames with two readings.

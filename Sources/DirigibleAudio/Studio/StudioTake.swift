@@ -311,7 +311,7 @@ extension Studio {
         await environment.beforeFinalize()
         let outcome = await completeTake(
             of: session, lock: lock, recordings: recordings, previous: url, leavingUnreadable: leavingUnreadable,
-            level: level)
+            level: level, takeMarkers: takeMarkers)
         takeError = outcome.error
         if outcome.error == nil { takeEnded(outcome.session) } else { dropLiveTake() }
         try apply(outcome, name: .record)

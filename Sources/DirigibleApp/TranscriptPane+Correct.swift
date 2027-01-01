@@ -42,14 +42,12 @@ extension TranscriptTextView {
 
     /// Runs after each apply: selects the words of the last correction, and opens or moves the popover.
     func correctionApplied() {
-        if !corrected.isEmpty, let text = currentText {
-            let units = units(of: corrected, in: text)
-            // The words before and after the correction. `pick` makes a new range with the new ones only.
-            let words = model?.transcriptLost.ownRange?.words ?? [:]
-            corrected = []
-            if let units {
-                pick(units)
-                model?.transcriptLost.add(words)
+        if let (old, new) = corrected, let text = currentText {
+            corrected = nil
+            if let found = units(of: new, in: text) {
+                pick(found)
+                let units = text.units[found]
+                model?.transcriptLost.add(old, to: Set(units.map(\.occurrence.word)), on: units[found.lowerBound].track)
             }
         }
         updateCanCorrect()

@@ -91,28 +91,63 @@ extension TranscriptCorrectionTests {
         await model.close()
     }
 
+    /// The row under the text, after the build and the count.
+    func row(_ model: SessionWindow) async -> String {
+        await find.settle(model)
+        await model.transcriptLost.count?.value
+        return model.transcriptLost.words
+    }
+
     /// Another count of words gives each word a new ID, and an Undo gives the old ones back.
     @Test(arguments: Save.allCases) func theRowNamesNoCorrectedWord(_ save: Save) async throws {
         let (model, studio, window, pane) = try await openWithReply()
-        func row() async -> String {
-            await find.settle(model)
-            await model.transcriptLost.count?.value
-            return model.transcriptLost.words
-        }
         select("Word", to: "one", pane)
-        #expect(await row() == "Guest (1): yeah")
+        #expect(await row(model) == "Guest (1): yeah")
 
         self.save(save, model, window, try retype("Word won it", model, window))
         #expect(words(studio).contains("won"))
-        #expect(await row() == "Guest (1): yeah", "after the correction")
+        #expect(await row(model) == "Guest (1): yeah", "after the correction")
 
         model.undo()
         #expect(words(studio).contains("one"))
-        #expect(await row() == "Guest (1): yeah", "after Undo")
+        #expect(await row(model) == "Guest (1): yeah", "after Undo")
 
         model.redo()
         #expect(words(studio).contains("won"))
-        #expect(await row() == "Guest (1): yeah", "after Redo")
+        #expect(await row(model) == "Guest (1): yeah", "after Redo")
+        await model.close()
+    }
+
+    enum NewSelection: CaseIterable {
+        case drag, menu, returnKey
+
+        var row: String { self == .returnKey ? "Host (1): Word" : "Guest (2): yes yes" }
+    }
+
+    /// The user selects words of the host while the correction of the reply is open. The row names each word that Cut
+    /// removes with the last selection.
+    @Test(arguments: NewSelection.allCases)
+    func theRowNamesTheCorrectedWordsOutsideTheSelection(_ selection: NewSelection) async throws {
+        let (model, studio, window, pane) = try await openWithReply()
+        select("yeah", pane)
+        let editor = try retype("yes yes", model, window)
+
+        switch selection {
+        case .drag:
+            // The end of `mouseDown`: the text has the new selection, and then the click saves.
+            select("Word", to: "one", pane)
+            model.clickOutsideCorrection()
+        case .menu:
+            let word = try #require(pane.shown?.text.units[0])
+            let point = pane.convert(try find.base.point(at: word.text, in: pane), to: nil)
+            _ = pane.menu(for: try click(.rightMouseDown, point, window))
+        case .returnKey:
+            select("Word", to: "one", pane)
+            press("\r", 36, editor)
+        }
+
+        #expect(model.transcriptCorrection == nil && words(studio).filter { $0 == "yes" }.count == 2)
+        #expect(await row(model) == selection.row)
         await model.close()
     }
 }

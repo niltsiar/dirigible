@@ -152,8 +152,9 @@ extension SessionWindow {
                 return try s.correctWords(correction.occurrences, to: text)
             }
             if studio.sessionRevision != revision {
-                transcriptLost.add([correction.track: Set(words.map(\.occurrence.word))])
-                if selecting { transcriptFollow.pane?.corrected = words.map(\.occurrence) }
+                let old = Set(correction.occurrences.map(\.word))
+                transcriptLost.add(Set(words.map(\.occurrence.word)), to: old, on: correction.track)
+                if selecting { transcriptFollow.pane?.corrected = (old, words.map(\.occurrence)) }
             }
             return words
         } catch .session(let error) {

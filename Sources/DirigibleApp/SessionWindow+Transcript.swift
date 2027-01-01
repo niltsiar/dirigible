@@ -47,8 +47,11 @@ import Observation
     /// Medium, so VoiceOver ends the word count first.
     @ObservationIgnored var announce: (String) -> Void = { postAnnouncement($0, priority: .medium) }
 
-    /// Adds words to those of the range.
-    func add(_ words: [TrackID: Set<WordID>]) { ownRange?.words.merge(words) { $0.union($1) } }
+    /// Adds the other form of corrected words to the range that has each of `words`. Another range does not name them.
+    func add(_ other: Set<WordID>, to words: Set<WordID>, on track: TrackID) {
+        guard ownRange?.words[track]?.isSuperset(of: words) == true else { return }
+        ownRange?.words[track]?.formUnion(other)
+    }
 }
 
 extension SessionWindow {

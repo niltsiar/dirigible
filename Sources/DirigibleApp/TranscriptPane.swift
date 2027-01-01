@@ -76,7 +76,7 @@ final class TranscriptTextView: NSTextView {
     /// The unit boundaries of the last key move and the selection that it made (P8).
     var moveEnds: (anchor: Int, active: Int, range: NSRange)?
     /// The words of the last correction, until the text that shows them comes.
-    var corrected: [WordOccurrence] = []
+    var corrected: (old: Set<WordID>, new: [WordOccurrence])?
     /// Correct Words came before the text of the session: the apply runs it.
     var correctPending = false
 

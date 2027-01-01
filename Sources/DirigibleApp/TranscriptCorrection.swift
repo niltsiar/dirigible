@@ -83,10 +83,8 @@ extension SessionWindow {
     /// popover and the text, and the line under the field says why.
     func applyCorrection() {
         guard let correction = transcriptCorrection else { return }
-        let revision = studio?.sessionRevision
-        guard let words = apply(correction) else { return transcriptFind.announce(correction.note) }
+        guard let words = apply(correction, selecting: true) else { return transcriptFind.announce(correction.note) }
         endCorrection()
-        if studio?.sessionRevision != revision { transcriptFollow.pane?.corrected = words.map(\.occurrence) }
         focusTranscript()
         transcriptFind.announce(
             correction.isRemoval ? L10n.transcriptCorrectRemoved.text : words.map(\.text).joined(separator: " "))
@@ -101,12 +99,12 @@ extension SessionWindow {
     /// Applies a changed text and closes the popover. An empty text changes no word, so it goes. A refused text stays,
     /// and a busy session takes no edit, so a changed text waits for the next call. `commitDrafts()` and `startTake` do
     /// not call it: a job or a take of an agent must not apply a half-typed text. Only the sheet of Correct All corrects
-    /// its places, so here the list goes.
-    func saveCorrection() {
+    /// its places, so here the list goes. With `selecting`, the pane selects the new words.
+    func saveCorrection(selecting: Bool = false) {
         guard let correction = transcriptCorrection else { return }
         correction.list = nil
         if correction.isChanged, !correction.isRemoval {
-            guard idleStudio != nil, apply(correction) != nil else { return }
+            guard idleStudio != nil, apply(correction, selecting: selecting) != nil else { return }
         }
         endCorrection()
     }
@@ -123,7 +121,7 @@ extension SessionWindow {
     /// popover.
     func holdsRefusedCorrection() -> Bool {
         let wasRefused = transcriptCorrection?.refusal != nil
-        saveCorrection()
+        saveCorrection(selecting: true)
         guard transcriptCorrection != nil, idleStudio != nil, canFindInTranscript else { return false }
         if wasRefused { beep() }
         if openTranscriptTab() { focusCorrection() }
@@ -136,14 +134,16 @@ extension SessionWindow {
         transcriptCorrection?.popover?.focus()
     }
 
-    /// The words that show in the place of the corrected ones, or nil after a refusal.
-    private func apply(_ correction: TranscriptCorrection) -> [SpokenWord]? {
+    /// The words that show in the place of the corrected ones, or nil after a refusal. An edit that changes nothing gives
+    /// the pane no words to select: its next text comes from another edit.
+    private func apply(_ correction: TranscriptCorrection, selecting: Bool) -> [SpokenWord]? {
         guard let studio = idleStudio else {
             correction.refuse(L10n.errorCorrectBusy.text)
             return nil
         }
+        let revision = studio.sessionRevision
         do throws(StudioError) {
-            return try studio.edit(ripple: false, name: .correctWords) { s throws(SessionError) in
+            let words: [SpokenWord] = try studio.edit(ripple: false, name: .correctWords) { s throws(SessionError) in
                 let text = try CorrectedText(correction.text)
                 // Another edit can change the words while the popover is open.
                 guard s.texts(of: correction.occurrences, on: correction.track) == correction.texts else {
@@ -151,6 +151,11 @@ extension SessionWindow {
                 }
                 return try s.correctWords(correction.occurrences, to: text)
             }
+            if studio.sessionRevision != revision {
+                transcriptLost.add([correction.track: Set(words.map(\.occurrence.word))])
+                if selecting { transcriptFollow.pane?.corrected = words.map(\.occurrence) }
+            }
+            return words
         } catch .session(let error) {
             correction.refuse(L10n.correctionMessage(for: error))
         } catch {

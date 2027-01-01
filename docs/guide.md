@@ -727,9 +727,9 @@ To correct the text of the transcript, select one or more words in the **Transcr
 - With an empty field, Return removes the words from the transcript. The audio stays.
 - Press Esc to close with no change. A click outside applies a changed text, but it never removes words.
 - Each correction is one step of **Edit > Undo**. The new words are selected after it, so press Command-G to go to the next match of a search, then press Return to correct it.
-- The words must be of one track and next to each other, and at most 500. Else the command is off.
+- The words must be of one track and next to each other, and at most 500. Else the command is off. With a reply of another person between two words, correct the words before it and after it apart.
 - When a correction is not possible, your text stays and a line under the field says why. For example, a correction with another number of words cannot cross a cut or two subtitles.
-- When you start a take, export the transcript, the tab or the window closes, or you quit, a changed text is saved first. An empty field removes nothing then. If the text is not possible, it stays, and Dirigible does not export the transcript, close, quit, or archive the session. Correct the text, or press Esc.
+- When you start a take, export the transcript, the tab or the window closes, or you quit, a changed text is saved first. After an export, the new words are selected. An empty field removes nothing then. If the text is not possible, it stays, and Dirigible does not export the transcript, close, quit, or archive the session. Correct the text, or press Esc.
 - When you close the window during a take, a text that you did not apply goes. Press Return after the take first.
 
 To correct a wrong name in all its places, type the new text in the small window. When the old text is in more than one place, the button **Correct All 12 Places...** shows the number of places. Click it, or press Option-Return. A sheet shows each place with its time, its track, and the words around it. An arrow points from the old words to the new ones, which are exactly those that the place gets. Nothing changes until you press **Correct 12 Places** in the sheet.

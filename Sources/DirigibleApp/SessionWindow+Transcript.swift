@@ -27,8 +27,9 @@ import Observation
     /// The range that the pane wrote. It stays after a click in the text, because Cut still takes it.
     struct OwnRange {
         let marks: Marks
-        /// The selected words of each track. They have no clip, because an edit can put a word under another one.
-        let words: [TrackID: Set<WordID>]
+        /// The selected words of each track, and the words of a correction before and after it, so the row is right after
+        /// an Undo. They have no clip, because an edit can put a word under another one.
+        var words: [TrackID: Set<WordID>]
         /// True until VoiceOver reads the row for a selection of the user.
         var speaks: Bool
     }
@@ -45,6 +46,9 @@ import Observation
     @ObservationIgnored var text: (L10n) -> String = { $0.text }
     /// Medium, so VoiceOver ends the word count first.
     @ObservationIgnored var announce: (String) -> Void = { postAnnouncement($0, priority: .medium) }
+
+    /// Adds words to those of the range.
+    func add(_ words: [TrackID: Set<WordID>]) { ownRange?.words.merge(words) { $0.union($1) } }
 }
 
 extension SessionWindow {

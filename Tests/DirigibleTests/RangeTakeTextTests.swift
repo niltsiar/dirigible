@@ -64,4 +64,20 @@ import Testing
         await until("the take ends") { studio.transport == .idle }
         await model.close()
     }
+
+    @Test func aNewPreRollInTheSettingsKeepsTheCountOfTheTake() async throws {
+        let base = try RecordSelectionTests()
+        let (model, studio, _, _) = try await base.open()
+        base.words.app.preRollSeconds = 3
+        model.timeline.selection = RecordSelectionTests.second
+        await model.recordSelection()
+
+        base.words.app.preRollSeconds = 1
+
+        let clock = try #require(model.rangeTakeClock)
+        #expect(clock.state(at: clock.start.advanced(by: .seconds(-2.5))) == .wait(3))
+        await model.stop()
+        await until("the take ends") { studio.transport == .idle }
+        await model.close()
+    }
 }

@@ -17,7 +17,7 @@ struct RangeTakeClock: Equatable {
     /// The start of the range (`Studio.takeStartInstant`).
     let start: ContinuousClock.Instant
     let length: Duration
-    /// The pre-roll of the preference in seconds. The range starts a short time after it, and the count never shows
+    /// The pre-roll of the take in seconds. The range starts a short time after it, and the count never shows
     /// that time as one more second.
     let preRoll: Int
 
@@ -62,7 +62,7 @@ extension SessionWindow {
         let frames = range.end - recording.playheadFrame
         return RangeTakeClock(
             start: start, length: .seconds(Double(frames.count) / Double(studio.session.sampleRate)),
-            preRoll: app?.preRollSeconds ?? PreRollSetting.standard)
+            preRoll: rangePreRoll)
     }
 }
 

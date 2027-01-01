@@ -226,6 +226,8 @@ import SwiftUI
     var agentRecord = AgentRecordState()
     /// True while the start of a take over a selection runs: Esc cancels it.
     @ObservationIgnored var startsRangeTake = false
+    /// The pre-roll in seconds of the last take over a selection: the settings can change during the take.
+    @ObservationIgnored var rangePreRoll = PreRollSetting.standard
     /// The space for the finalize of the pending take, when one waits.
     private(set) var pendingSpace: (needed: Int64, free: Int64)?
 

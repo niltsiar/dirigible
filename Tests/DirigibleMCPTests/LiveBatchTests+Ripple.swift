@@ -18,7 +18,7 @@ extension LiveBatchTests {
         try session.setRecording(recording)
         try session.write(to: package.url)
         for arm in [1, 2] { try package.writeSegment(arm: arm) }
-        var finalized = try finalizeTake(of: Session(contentsOf: package.url), in: package.url)
+        var finalized = try finalizeTake(of: Session(contentsOf: package.url), in: package.url).session
         let second = try #require(finalized.files.first { $0.value.capture == CaptureID("take1-2-1") }?.key)
         try finalized.removeClips(finalized.tracks.flatMap(\.clips).filter { $0.file == second }.map(\.id))
         try finalized.write(to: package.url)

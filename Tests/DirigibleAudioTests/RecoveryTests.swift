@@ -123,7 +123,7 @@ struct RecoveryTests {
     @Test func aCrashAfterTheMarkerDeleteGivesTheSameSessionAsOneRun() async throws {
         try package.segment(samples: sine(seconds: 2, rate: 48_000))
         // The first run wrote the WAV and died before the save. One WAV is cut to half.
-        let clean = try finalizeTake(of: package.read(), in: package.url)
+        let clean = try finalizeTake(of: package.read(), in: package.url).session
         let wav = package.url.appending(path: "Clips/take1-1-1.wav")
         let wavBytes = try Data(contentsOf: wav)
         try wavBytes.prefix(wavBytes.count / 2).write(to: wav)

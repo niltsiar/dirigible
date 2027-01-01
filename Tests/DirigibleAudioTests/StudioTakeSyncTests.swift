@@ -54,7 +54,7 @@ struct StudioTakeSyncTests {
         // The placement of a segment that the take end left out.
         let placed = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
         try placed.segment(arm: 1, samples: sine(seconds: 1, rate: 48_000))
-        try finalizeTake(of: placed.read(), in: placed.url).write(to: placed.url)
+        try finalizeTake(of: placed.read(), in: placed.url).session.write(to: placed.url)
         try placed.segment(arm: 2, samples: sine(seconds: 1, rate: 48_000))
         let third = try await Studio.open(placed.url)
         try Self.unreadableAnchor(in: placed)
@@ -72,7 +72,7 @@ struct StudioTakeSyncTests {
     @Test func aFailedTakeEndMakesTheMapFromItsAnchors() async throws {
         let package = try TakePackage()
         try package.segment(samples: sine(seconds: 1, rate: 48_000))
-        var session = try finalizeTake(of: package.read(), in: package.url)
+        var session = try finalizeTake(of: package.read(), in: package.url).session
         try session.setRecording(
             Recording(take: 2, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         try session.write(to: package.url)
@@ -100,7 +100,7 @@ struct StudioTakeSyncTests {
     @Test func aPlacementRecordsNoChange() async throws {
         let package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
         try package.segment(arm: 1, samples: sine(seconds: 1, rate: 48_000))
-        try finalizeTake(of: package.read(), in: package.url).write(to: package.url)
+        try finalizeTake(of: package.read(), in: package.url).session.write(to: package.url)
         try package.segment(arm: 2, samples: sine(seconds: 1, rate: 48_000))
         let studio = try await Studio.open(package.url)
         let before = studio.takeMap.map.sync[1]

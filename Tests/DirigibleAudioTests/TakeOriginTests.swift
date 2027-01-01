@@ -29,7 +29,7 @@ struct TakeOriginTests {
             samples: sine(seconds: 2, rate: 48_000))
 
         // The map reads the captures of `session.xml`, so the origins come from the saved session.
-        try finalizeTake(of: package.read(), in: package.url).write(to: package.url)
+        try finalizeTake(of: package.read(), in: package.url).session.write(to: package.url)
         let session = try package.read()
 
         #expect(session.captures["take1-2-1"]?.resampledFromRate == 44_100)
@@ -58,7 +58,7 @@ struct TakeOriginTests {
     func onlyAFinalizedFileWithAnAnchorHasTakeTime(_ kind: NoTakeTime) throws {
         let package = try TakePackage()
         try package.segment(samples: sine(seconds: 1, rate: 48_000))
-        var session = try finalizeTake(of: package.read(), in: package.url)
+        var session = try finalizeTake(of: package.read(), in: package.url).session
         let finalized: [FileID: TakeMap.Origin] = ["take1-1-1": TakeMap.Origin(take: 1, frame: 432)]
         #expect(try origins(session, package.url) == finalized)
         let anchor = package.capture.appending(path: "take1.anchor")

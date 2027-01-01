@@ -81,7 +81,7 @@ struct RawRemovalGateTests {
             try package.segment(
                 arm: arm, header: header, samples: sine(seconds: 4, rate: rate), checkpoints: bowed(points, bow: bow))
         }
-        return (package, try finalizeTake(of: package.read(), in: package.url))
+        return (package, try finalizeTake(of: package.read(), in: package.url).session)
     }
 
     static let first = SegmentName(stem: "take1-1-1")!

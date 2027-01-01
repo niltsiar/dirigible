@@ -31,7 +31,7 @@ extension FinalizeRangeTests {
         }
         try fixture.segment(at: 0, seconds: Double(seconds))
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         let move = seconds * 48_000 - 96_000
         #expect(
@@ -52,7 +52,7 @@ extension FinalizeRangeTests {
         let fixture = try Self.take()
         try fixture.segment(at: frame, seconds: 1)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(
             RangeTake.lane(session) == [
@@ -66,7 +66,7 @@ extension FinalizeRangeTests {
         try fixture.segment(arm: 1, at: 0, seconds: 3)
         try fixture.segment(arm: 2, at: 48_000, seconds: 2.5)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         for (track, take) in [
             ("t1", RangeTake.take(length: 144_000)), ("t2", RangeTake.take(arm: 2, start: 144_000, length: 120_000)),
@@ -84,7 +84,7 @@ extension FinalizeRangeTests {
         try fixture.edit { try $0.setFollowTrack(true, tracks: ["t1", "t2"]) }
         try fixture.segment(at: 0, seconds: 3)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(
             RangeTake.lane(session) == [
@@ -125,7 +125,7 @@ extension FinalizeRangeTests {
                 }
             }
             try fixture.segment(at: reason == .noAudio ? -96_000 : 0, seconds: 1)
-            return try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+            return try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
         }
 
         #expect(try finalized(.free) == finalized(.fixed))
@@ -141,7 +141,7 @@ extension FinalizeRangeTests {
         let before = try fixture.package.read()
         try fixture.segment(at: 0, seconds: 1)
 
-        let session = try finalizeTake(of: before, in: fixture.package.url)
+        let session = try finalizeTake(of: before, in: fixture.package.url).session
 
         #expect(
             RangeTake.lane(session).map(\.range) == [

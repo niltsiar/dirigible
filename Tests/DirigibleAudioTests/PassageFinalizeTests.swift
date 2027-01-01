@@ -16,7 +16,7 @@ struct PassageFinalizeTests {
     @Test func aRangeTakeKeepsTheOldReading() throws {
         let fixture = try RangeTake()
         try fixture.segment(at: 0, seconds: 3)
-        let finalized = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let finalized = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
         try finalized.write(to: fixture.package.url)
 
         var session = try fixture.package.read()
@@ -39,10 +39,10 @@ struct PassageFinalizeTests {
     @Test func aSecondTakeAddsAReadingToThePassage() throws {
         let fixture = try RangeTake()
         try fixture.segment(at: 0, seconds: 3)
-        try fixture.next(2, after: finalizeTake(of: fixture.package.read(), in: fixture.package.url))
+        try fixture.next(2, after: finalizeTake(of: fixture.package.read(), in: fixture.package.url).session)
         try fixture.segment(take: 2, at: 0, seconds: 3)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(session.passages.map(\.id) == ["take-1-1"])
         #expect(session.passages.first?.playing == 3)
@@ -77,7 +77,7 @@ struct PassageFinalizeTests {
             length = 192_000
         }
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         var old = Self.old
         if shape == .earlyStop { old.length = 48_000 }
@@ -89,7 +89,7 @@ struct PassageFinalizeTests {
         let fixture = try RangeTake(tracks: ["t1", "t2"])
         for arm in 1...2 { try fixture.segment(arm: arm, at: 0, seconds: 3) }
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(session.passages.map(\.id) == ["take-1-1", "take-1-2"])
         #expect((0...1).map { Self.readings(session, $0).first?.clips.map(\.id) } == [["old-t1"], ["old-t2"]])
@@ -103,7 +103,7 @@ struct PassageFinalizeTests {
         try fixture.edit { try $0.clear(96_000..<192_000, on: ["t1"]) }
         try fixture.segment(at: 0, seconds: 3)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(session.passages.isEmpty)
         #expect(RangeTake.lane(session).count == 3)

@@ -26,7 +26,7 @@ struct FinalizeFloorTests {
         // File frame 0 is at 96,000 - 3 s - 48 = -48,048, so the playhead is file frame 144,048.
         try segment(firstHostBeforeTakeStart: 3, length: 5)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(
             clips(session, "t1") == [
@@ -46,7 +46,7 @@ struct FinalizeFloorTests {
             try segment(firstHostBeforeTakeStart: 5, length: 2)
         }
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(clips(session, "t1").isEmpty)
         #expect(session.files["take1-1-1"]?.capture == "take1-1-1")
@@ -60,7 +60,7 @@ struct FinalizeFloorTests {
     @Test(arguments: [false, true])
     @MainActor func alignedPlacementHasTheFloor(wholeBeforeTheFloor: Bool) async throws {
         try segment(firstHostBeforeTakeStart: 1, length: wholeBeforeTheFloor ? 0.5 : 2)
-        var ended = try finalizeTake(of: package.read(), in: package.url)
+        var ended = try finalizeTake(of: package.read(), in: package.url).session
         try ended.clear(.zero..<Frames.limit, on: ["t1"])
         try ended.removeFile("take1-1-1")
         try ended.write(to: package.url)

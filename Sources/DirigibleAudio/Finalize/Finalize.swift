@@ -62,15 +62,11 @@ package struct ReadFault: Sendable {
 /// write throws too. An anchor of a newer version keeps its bytes (decision 0024 P4).
 ///
 /// `takeMarkers` are the markers that the user added at the record head: no take moves them.
-/// It calls `replaced` with the range of a take of free length that moved the later audio: the take
-/// replaces all of it, also when it is shorter. It calls `lostReading` with each track whose old audio is in no reading
-/// after a take over a range (decision 0090).
 func finalizeTake(
     of session: Session, in package: URL, leavingUnreadable: Bool = false, readFault: ReadFault? = nil,
-    blockFrames: Int = 65_536, takeMarkers: Set<MarkerID> = [], replaced: (Range<Frames>) -> Void = { _ in },
-    lostReading: (TrackID) -> Void = { _ in }
-) throws(FinalizeError) -> Session {
-    guard let recording = session.recording else { return session }
+    blockFrames: Int = 65_536, takeMarkers: Set<MarkerID> = []
+) throws(FinalizeError) -> FinalizedTake {
+    guard let recording = session.recording else { return FinalizedTake(session: session) }
     // `mkdir Capture/` comes before the save of <recording>, so a missing folder is a package
     // that moved or lost it (decision 0014), not a take with no audio.
     if openErrno(package.appending(path: captureFolderName).path) == ENOENT {
@@ -94,22 +90,13 @@ func finalizeTake(
             continue  // The user chose to end the take without it; it stays unplaced (decision 0021).
         }
     }
-    if let range = recording.range {
-        var move: Frames?
-        if let free = freeRangeTake(
-            recording, clips: wholeClips, fixed: result, before: session, keeping: takeMarkers, in: package)
-        {
-            (result, move) = (free.session, free.move)
-            replaced(recording.playheadFrame..<range.end)
-        }
-        for (index, track) in recording.armedTracks.enumerated() {
-            result = joinRangeTake(
-                recording, arm: index + 1, on: track, of: result, before: session, move: move, in: package,
-                lostReading: lostReading)
-        }
-    }
+    let free = freeRangeTake(
+        recording, clips: wholeClips, fixed: result, before: session, keeping: takeMarkers, in: package)
+    var take = joinRangeTake(
+        recording, arms: recording.armedTracks.enumerated().map { (arm: $0 + 1, track: $1) },
+        of: free?.session ?? result, before: session, move: free?.move, in: package)
     let clips = package.appending(path: clipsFolderName)
-    if result.files.count > session.files.count, let code = fullFlush(path: clips.path) {
+    if take.session.files.count > session.files.count, let code = fullFlush(path: clips.path) {
         throw .writeFailed(file: clipsFolderName, status: code)
     }
     // After every throw of the loop, so a take that stays pending has no anchor (decision 0021).
@@ -117,19 +104,17 @@ func finalizeTake(
     case .failure?: break  // A newer build wrote it (decision 0024 P4).
     case .success?, nil: try TakeAnchor.write(recording, in: package)
     }
-    try? result.setRecording(nil)  // Removing the recording never throws.
-    return result
+    try? take.session.setRecording(nil)  // Removing the recording never throws.
+    return take
 }
 
 /// The per-segment finalize of one segment to `target`, then the flush of `Clips/` (decision
 /// 0021). Returns the session with the capture, the file, and the clip of the segment added, or
 /// the fault that keeps it unplaced. At the recorded time of a take over a range, it joins the clip as
-/// the finalize does for a fixed length, and `lostReading` is that of `finalizeTake`. It never writes
-/// `session.xml`.
+/// the finalize does for a fixed length. It never writes `session.xml`.
 func placeSegment(
-    _ name: SegmentName, to target: Target, of session: Session, in package: URL, readFault: ReadFault? = nil,
-    lostReading: (TrackID) -> Void = { _ in }
-) throws(FinalizeError) -> Result<Session, SegmentFault> {
+    _ name: SegmentName, to target: Target, of session: Session, in package: URL, readFault: ReadFault? = nil
+) throws(FinalizeError) -> Result<FinalizedTake, SegmentFault> {
     let result = try SegmentFinalize(
         name: name, target: target, package: package, readFault: readFault, blockFrames: 65_536
     ).place(on: session)
@@ -137,10 +122,12 @@ func placeSegment(
         throw .writeFailed(file: clipsFolderName, status: code)
     }
     return result.map { placed in
-        guard case .aligned(let recording, let track) = target else { return placed.session }
+        guard case .aligned(let recording, let track) = target else {
+            return FinalizedTake(session: placed.session)
+        }
         return joinRangeTake(
-            recording, arm: name.arm, on: track, of: placed.session, before: session, move: nil, in: package,
-            lostReading: lostReading)
+            recording, arms: [(arm: name.arm, track: track)], of: placed.session, before: session, move: nil,
+            in: package)
     }
 }
 

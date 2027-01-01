@@ -65,7 +65,7 @@ extension RawRemovalGateTests {
         let package = try TakePackage()
         // Peak 2.0 on `side` only: the other side stays at 0.5.
         try package.segment(samples: sine(seconds: 1, rate: 48_000).map { $0 * side > 0 ? $0 * 4 : $0 })
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
         let clipGain = try #require(session.track("t1")?.clips.first).gain
         #expect(abs(clipGain.dB - 6.0206) < 1e-3)
         #expect([8_388_605, 8_388_606].contains(try Self.wavCode(package)))
@@ -84,7 +84,7 @@ extension RawRemovalGateTests {
         let samples = (0..<88_200).map { Float(1.3 * sin(Double.pi / 2 * Double($0) + Double.pi / 4)) }
         #expect(vDSP.maximumMagnitude(samples) < 1, "the raw peak is under full scale")
         try package.segment(header: TakePackage.header(rate: 44_100), samples: samples)
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
         #expect(session.captures["take1-1-1"]?.resampledFromRate == 44_100)
         let clipGain = try #require(session.track("t1")?.clips.first).gain
         #expect(clipGain.dB > 0, "the resampled peak is over full scale")
@@ -118,7 +118,7 @@ extension RawRemovalGateTests {
         samples[96_000] = 1e5
         try package.segment(samples: samples)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.track("t1")?.clips.first?.gain.dB == 96)
         #expect(rawCaptures(of: session, in: package.url) == [Self.first: .coarse])

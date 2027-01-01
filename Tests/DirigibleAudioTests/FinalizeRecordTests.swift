@@ -26,7 +26,7 @@ struct FinalizeRecordTests {
     @Test func aTakeFinalizeAppendsTheRecordOfItsConversion() throws {
         let before = try sidecar()
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let gain = try clipGain(session)
         #expect(abs(gain.dB - 6.0206) < 1e-3)
@@ -42,7 +42,7 @@ struct FinalizeRecordTests {
         #expect(try sidecar().finalized == old)
         let size = try Data(contentsOf: sidecarURL).count
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(try Data(contentsOf: sidecarURL).count == size + Self.recordSize)
         #expect(
@@ -56,7 +56,7 @@ struct FinalizeRecordTests {
         try (whole + Sidecar.encode(Checkpoint(fileFrame: 48_000, sampleTime: 0, hostTimeNanos: .max)).prefix(10))
             .write(to: sidecarURL)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let data = try Data(contentsOf: sidecarURL)
         #expect(data.count == whole.count + Self.recordSize)
@@ -65,7 +65,7 @@ struct FinalizeRecordTests {
     }
 
     @Test func aPlacementFromTheCAFAppendsTheRecord() throws {
-        var session = try finalizeTake(of: package.read(), in: package.url)
+        var session = try finalizeTake(of: package.read(), in: package.url).session
         let gain = try clipGain(session)
         try session.clear(.zero..<Frames.limit, on: ["t1"])
         try session.removeFile("take1-1-1")
@@ -87,7 +87,7 @@ struct FinalizeRecordTests {
         chmod(sidecarURL.path, 0o444)
         defer { chmod(sidecarURL.path, 0o644) }
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.recording == nil)
         #expect(session.track("t1")?.clips.count == 1)

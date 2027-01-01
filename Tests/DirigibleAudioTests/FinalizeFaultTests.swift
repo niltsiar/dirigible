@@ -50,7 +50,7 @@ struct FinalizeFaultTests {
     func aFaultOfOneSegmentLeavesItUnplacedAndPlacesTheOther(fault: Fault) throws {
         try apply(fault)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.recording == nil)
         #expect(session.track("t2")?.clips.contains { $0.id == "take1-2-1" } == true)
@@ -76,6 +76,7 @@ struct FinalizeFaultTests {
         )
 
         let session = try finalizeTake(of: package.read(), in: package.url, leavingUnreadable: leavingUnreadable)
+            .session
 
         #expect(session.recording == nil)
         #expect(session.track("t2")?.clips.map(\.id) == ["take1-2-1"])
@@ -145,7 +146,7 @@ struct FinalizeFaultTests {
         let (session, url) = (try package.read(), package.url)
 
         let value = await valueWithNoReader(of: fifo) {
-            Result { () throws(FinalizeError) in try finalizeTake(of: session, in: url) }
+            Result { () throws(FinalizeError) in try finalizeTake(of: session, in: url).session }
         }
 
         #expect(value == .failure(.writeFailed(file: "Clips/take1-1-1.wav", status: ENXIO)))
@@ -167,6 +168,7 @@ struct FinalizeFaultTests {
         let fault = ReadFault(stem: "take1-1-1", block: 1) { throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO)) }
 
         let session = try finalizeTake(of: package.read(), in: package.url, leavingUnreadable: true, readFault: fault)
+            .session
 
         #expect(session.track("t1")?.clips.isEmpty == true)
         #expect(session.track("t2")?.clips.map(\.id) == ["take1-2-1"])
@@ -181,7 +183,7 @@ struct FinalizeFaultTests {
             throw NSError(domain: "com.apple.coreaudio.avfaudio", code: -40)
         }
 
-        let session = try finalizeTake(of: package.read(), in: package.url, readFault: fault)
+        let session = try finalizeTake(of: package.read(), in: package.url, readFault: fault).session
 
         #expect(session.track("t1")?.clips.isEmpty == true)
         #expect(session.track("t2")?.clips.map(\.id) == ["take1-2-1"])
@@ -204,7 +206,7 @@ struct FinalizeFaultTests {
             try session.write(to: package.url)
         }
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.track("t2")?.clips.map(\.id) == ["take1-2-1"])
         guard let path else {
@@ -249,7 +251,7 @@ struct FinalizeFaultTests {
         let pending = try Session(contentsOf: moved)
         #expect(pending.recording?.take == 1)
 
-        let session = try finalizeTake(of: pending, in: moved)
+        let session = try finalizeTake(of: pending, in: moved).session
         #expect(session.track("t1")?.clips.map(\.id) == ["take1-1-1"])
         #expect(session.track("t2")?.clips.map(\.id) == ["take1-2-1"])
     }

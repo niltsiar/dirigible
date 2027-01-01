@@ -37,7 +37,7 @@ struct StudioFloorTests {
         try package.segment(
             arm: 1, header: TakePackage.header(firstHost: takeStart), samples: sine(seconds: 1, rate: 48_000))
 
-        let ended = try finalizeTake(of: package.read(), in: package.url)
+        let ended = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(
             ended.track("t1")?.clips.map { $0 } == [

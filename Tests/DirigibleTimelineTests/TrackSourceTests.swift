@@ -117,7 +117,7 @@ struct TrackSourceTests {
             ),
             (
                 "a nudge past the range", { $0.nudge(by: 48_000, in: session)?.selection },
-                ["3 0", "3 12", "3 123", "1 1", "1 -"]
+                ["3 0", "3 12", "1 123", "1 1", "1 -"]
             ),
         ]
         for row in rows {

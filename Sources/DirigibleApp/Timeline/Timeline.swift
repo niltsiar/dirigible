@@ -81,6 +81,8 @@ struct TimelineState {
     var selection = Selection.none {
         didSet { if !writingRows { laneRows(from: oldValue) } }
     }
+    /// The last take of Record over Selection that landed with a clip.
+    var rangeTake: Int?
     var scale = TimelineScale(framesPerPoint: 512)
     /// Automatic Scroll: on at open.
     var follows = true

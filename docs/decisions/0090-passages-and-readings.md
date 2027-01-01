@@ -131,6 +131,8 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 
 The command saves the typed texts first, then reads the selection and the revision of the session. It compares both again after the microphone prompt. After a change, no take starts, and an alert asks for a second press: a take on another range would replace audio that the user did not select.
 
+When the take lands, the window selects its range on the tracks that recorded, as tracks that the user chose. So a second press records the same range. The old selection cannot stay: its words or its clips are gone, and a range with no words has no pause at its end. A take of fixed length moves no audio, so an Undo and a Redo change no selection. A retry in the same window counts as a landing. A take with no clip changes nothing, and a selection that the user made during the take stays.
+
 **A ripple.** A ripple edit (0037) changes the length of a passage, and a neighbor only covers it. So the frames of the ripple leave the reading that plays, or come into it, in the list and on the timeline. The other readings stay whole, and a swap moves the later audio by the difference. `Session.settlePassages` is the rule. It runs one time for each track that a ripple cuts: in the ripple delete, in the ripple insert, and on the own track of a ripple trim.
 
 - A removed frame counts when it is in the visible range. Under a neighbor it counts only when the last swap placed it, because the user never heard an unplaced frame there. The part that only the list has loses each frame that counts, and the counts of the unplaced frames get smaller. The unplaced frames under a neighbor stay in the list next to their clip, and the audio that comes to their place covers them.

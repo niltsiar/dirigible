@@ -2,6 +2,7 @@ import DirigibleAudio
 import DirigibleCore
 import DirigibleMCP
 import DirigibleTimeline
+import Observation
 
 extension SessionWindow {
     /// Record over Selection (F07): a take over the range of the selection on the tracks that it names, armed or not,
@@ -13,10 +14,10 @@ extension SessionWindow {
         endCheckingConsent()
         commitDrafts()
         saveCorrection()
-        let (session, revision) = (studio.session, studio.sessionRevision)
+        let (session, revision, selection) = (studio.session, studio.sessionRevision, timeline.selection)
         let scope: RecordScope
         do throws(RecordScopeRefusal) {
-            scope = try timeline.selection.recordScope(in: session, armed: armed)
+            scope = try selection.recordScope(in: session, armed: armed)
         } catch {
             alert = .recordSelection(error)
             return
@@ -32,5 +33,29 @@ extension SessionWindow {
         }
         if case .refused = start { alert = .recordSelectionChanged }
         if start.isBusy { beep() }
+        if case .started(let take) = start { followRangeTake(studio, take: take, of: scope, from: selection) }
+    }
+
+    /// When the take lands, also by a retry in this window, selects its range on the tracks that recorded. The old
+    /// selection names words or clips that the take replaced. A take with no clip, and a selection that is no longer
+    /// `selection`, change nothing.
+    private func followRangeTake(_ studio: Studio, take: Int, of scope: RecordScope, from selection: Selection) {
+        guard self.studio === studio else { return }
+        guard studio.transport == .idle, studio.pendingTake == nil else {
+            withObservationTracking {
+                _ = studio.pendingTake
+            } onChange: { [weak self, weak studio] in
+                Task { @MainActor in
+                    guard let self, let studio else { return }
+                    self.followRangeTake(studio, take: take, of: scope, from: selection)
+                }
+            }
+            return
+        }
+        guard !studio.clipIDs(ofTake: take).isEmpty else { return }
+        timeline.rangeTake = take
+        guard timeline.selection == selection else { return }
+        timeline.selection = .range(
+            Marks(inPoint: scope.range.lowerBound, outPoint: scope.range.upperBound, tracks: Set(scope.tracks)))
     }
 }

@@ -185,11 +185,15 @@ extension EditCommandWindowTests {
         model.timeline.marks = Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"])
 
         model.run(.duplicate)
-        #expect(model.timeline.selection == .range(Marks(inPoint: 144_000, outPoint: 192_000, tracks: ["t2"])))
+        #expect(
+            model.timeline.selection
+                == .range(Marks(inPoint: 144_000, outPoint: 192_000, tracks: ["t2"], trackSource: .pasted)))
         #expect(ranges(studio, "t2") == [0..<144_000, 144_000..<192_000, 192_000..<2_880_000])
         model.run(.duplicate)
 
-        #expect(model.timeline.selection == .range(Marks(inPoint: 192_000, outPoint: 240_000, tracks: ["t2"])))
+        #expect(
+            model.timeline.selection
+                == .range(Marks(inPoint: 192_000, outPoint: 240_000, tracks: ["t2"], trackSource: .pasted)))
         #expect(ranges(studio, "t2") == [0..<144_000, 144_000..<192_000, 192_000..<240_000, 240_000..<2_880_000])
         let offsets = studio.session.track("t2")?.clips.map(\.offset)
         #expect(offsets == [0, 96_000, 96_000, 240_000], "both copies play the audio of the source")

@@ -88,7 +88,9 @@ import Testing
                 clip("c2@288000", 288_000..<2_880_000),
             ])
         #expect(Array(studio.session.track("t3")!.clips).map(\.id) == ["c3", "c2@240000", "c3@288000"])
-        #expect(model.timeline.marks == Marks(inPoint: 240_000, outPoint: 288_000, tracks: ["t2", "t3"]))
+        #expect(
+            model.timeline.marks
+                == Marks(inPoint: 240_000, outPoint: 288_000, tracks: ["t2", "t3"], trackSource: .pasted))
         model.undo()
         #expect(studio.session == before)
         await model.close()
@@ -104,7 +106,8 @@ import Testing
         model.run(.paste)
 
         #expect(Array(studio.session.track("t3")!.clips).map(\.id) == ["c3", "c3@96000", "c3@144000"])
-        #expect(model.timeline.marks == Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t3"]))
+        #expect(
+            model.timeline.marks == Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t3"], trackSource: .pasted))
         await model.close()
     }
 

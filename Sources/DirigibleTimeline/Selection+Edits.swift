@@ -21,7 +21,8 @@ extension Selection {
             case .range(let range, let tracks):
                 try session.duplicate(range, on: tracks)
                 let end = range.upperBound + (range.upperBound - range.lowerBound)
-                return .range(Marks(inPoint: range.upperBound, outPoint: end, tracks: Set(tracks)))
+                return .range(
+                    Marks(inPoint: range.upperBound, outPoint: end, tracks: Set(tracks), trackSource: .pasted))
             case .clips(let ids):
                 let pasted = try session.duplicate(ids)
                 return ClipSet(Set(pasted)).map { .clips($0) } ?? .none
@@ -58,7 +59,9 @@ extension Selection {
     /// pasted range can hold clips that were not copied; the pasted range for a range excerpt.
     public init(pasted ids: [ClipID], of excerpt: Excerpt, at start: Frames, on tracks: [TrackID]) {
         switch excerpt.kind {
-        case .range: self = .range(Marks(inPoint: start, outPoint: start + excerpt.length, tracks: Set(tracks)))
+        case .range:
+            self = .range(
+                Marks(inPoint: start, outPoint: start + excerpt.length, tracks: Set(tracks), trackSource: .pasted))
         case .clips: self = ClipSet(Set(ids)).map { .clips($0) } ?? .none
         }
     }

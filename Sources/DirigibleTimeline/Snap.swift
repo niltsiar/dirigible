@@ -169,13 +169,13 @@ extension TimelineGesture {
         return [.selection(.range(press.shift ? shiftBase(press).extended(by: drag) : drag))]
     }
 
-    /// A time-area range drag: on the header tracks of the selection at the down, else on all tracks
-    /// by default (decision 0073), which a selection with tracks by default keeps.
+    /// A time-area range drag: on the header tracks of the selection at the down with their source, else
+    /// on all tracks by default (decision 0073).
     private func timeDrag(_ press: Press, to end: Frames) -> Marks {
         let selected = press.selection.headerTracks(in: press.base)
         var marks = Marks.drag(
             from: press.frame, to: end, tracks: Set(selected.isEmpty ? press.base.tracks.map(\.id) : selected))
-        marks.tracksByDefault = selected.isEmpty || press.selection.marks?.tracksByDefault == true
+        marks.trackSource = selected.isEmpty ? .byDefault : press.marks.trackSource
         return marks
     }
 
@@ -185,6 +185,6 @@ extension TimelineGesture {
         guard case .clips = press.selection, let span = press.selection.span(in: press.base) else { return press.marks }
         return Marks(
             inPoint: span.lowerBound, outPoint: span.upperBound, tracks: press.marks.tracks,
-            tracksByDefault: press.marks.tracksByDefault)
+            trackSource: press.marks.trackSource)
     }
 }

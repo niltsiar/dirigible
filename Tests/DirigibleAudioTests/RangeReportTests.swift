@@ -73,9 +73,40 @@ struct RangeReportTests {
             ])
     }
 
+    /// Segment 1 is late, and segment 2 starts after the range.
+    @Test @MainActor func aPlacementWithNoClipKeepsTheReport() async throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: 4_800, seconds: 3, dBFS: -60)
+        try fixture.segment(2, at: 120_000, seconds: 1, dBFS: -60)
+        try takeBack(fixture)
+        let studio = try await Studio.open(fixture.package.url)
+        studio.environment = .test(TestHAL([]))
+        _ = try await studio.place(SegmentName(take: 1, arm: 1, segment: 1))
+
+        let clip = try await studio.place(SegmentName(take: 1, arm: 1, segment: 2))
+
+        #expect(clip == nil)
+        #expect(studio.rangeReports == [RangeReport(take: 1, track: "t1", end: 192_000, late: 4_800)])
+    }
+
+    /// The late clip of take 1 stays on the timeline, but its warning is not one of take 2.
+    @Test @MainActor func theNextTakeStartsWithNoReport() async throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: 4_800, seconds: 3, dBFS: -60)
+        let studio = try await Studio.open(fixture.package.url)
+        studio.environment = .test(TestHAL([usbMic]))
+        try #require(studio.rangeReports.map(\.late) == [4_800])
+
+        _ = try await studio.startTake(armed: ["t1"], devices: [usbMic], playhead: 0, hostTimeNanos: takeStart)
+
+        #expect(studio.rangeReports == [])
+        try await studio.stopRecording()
+    }
+
     @Test func aNewReportReplacesOnlyTheOneOfItsTakeAndTrack() async throws {
         let fixture = try RangeTake()
         try fixture.segment(at: 0, seconds: 1)
+        let undone = try fixture.package.read()
         let session = try await completeTake(
             of: fixture.package.read(), lock: PackageLock(fixture.package.url)
         ).session
@@ -84,11 +115,14 @@ struct RangeReportTests {
             RangeReport(take: 2, track: "t1", end: 192_000, late: 1),
         ]
         let old = RangeReport(take: 1, track: "t1", end: 192_000, late: 1, losesReading: true)
+        let new = [RangeReport(take: 1, track: "t1", end: 192_000)]
 
-        let reports = (others + [old]).replacing(with: [RangeReport(take: 1, track: "t1", end: 192_000)], in: session)
+        let reports = (others + [old]).replacing(with: new, in: session)
+        let afterUndo = [old].replacing(with: new, in: undone)
 
-        // No placement gives the lost reading back.
+        // No placement gives the lost reading back, but an Undo of the take does.
         #expect(reports == others + [RangeReport(take: 1, track: "t1", end: 192_000, losesReading: true)])
+        #expect(afterUndo == new)
     }
 
     @Test func aReportTakesThePlaceOfTheLateStartOfItsTakeAndTrack() {

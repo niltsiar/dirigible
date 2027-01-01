@@ -73,7 +73,7 @@ extension Studio {
     {
         try checkIdle()
         guard pendingTake == nil else { throw .busy }
-        isStarting = true
+        (isStarting, startCancel) = (true, nil)
         endEffectPreviewForTake()
         let stopped = endPlayForTake()
         await rawSweepsEnded()
@@ -104,9 +104,15 @@ extension Studio {
             let cut = WaitCut()
             startCut = cut
             var stop: UInt64?
+            let takeStart = started.session.recording?.takeStartHostTimeNanos ?? 0
+            // Before the device gives audio, so a cancelled take has none, also when this start ends after T.
+            if let cancel = startCancel, cancel < takeStart {
+                for writer in writers.values { writer.end(atHostNanos: cancel) }
+            } else {
+                startCancel = nil
+            }
             if let length {
-                let (sum, overflow) = (started.session.recording?.takeStartHostTimeNanos ?? 0)
-                    .addingReportingOverflow(length)
+                let (sum, overflow) = takeStart.addingReportingOverflow(length)
                 let end = overflow ? UInt64.max : sum
                 for writer in writers.values { writer.end(atHostNanos: end) }
                 stop = timedTakeStop(end: end, devices: started.routes.map(\.device))
@@ -157,31 +163,30 @@ extension Studio {
         }
     }
 
-    /// Cancels the take whose start runs: when the start returns, the take ends as of this call. Then it has no
-    /// audio, also when the start took longer than the pre-roll. With no start, it does nothing.
+    /// Cancels the take whose start runs, when this call comes before T: the take ends with no audio when the start
+    /// returns. After T, or with no start, it does nothing.
     public func cancelStart() {
-        guard isStarting else { return }
-        let asked = hostNanosNow()
+        guard isStarting, startCancel == nil else { return }
+        startCancel = environment.hostNanos()
         Task {
             await startsQueued()
-            guard case .recording = transport else { return }
-            try? await stop(.requested, cancelledAt: asked)
+            guard startCancel != nil, case .recording = transport else { return }
+            try? await stop(.requested)
         }
     }
 
-    /// `cancelledAt` is the host time of a cancel that came before the take began.
-    func stop(_ end: TakeEnd, cancelledAt: UInt64? = nil) async throws(StudioError) {
+    func stop(_ end: TakeEnd) async throws(StudioError) {
         if case .finalizing = transport { throw .busy }
         guard !isStarting else { throw .busy }
         guard case .recording(let take) = transport else { return }
         environment.log.note(.take, "stop-request", ["take": .number(Int64(take)), "end": .text("\(end)")])
         let (called, mine) = (ContinuousClock.now, generation)
-        let isCancelled = end == .requested && (cancelledAt != nil || preRollFrame != nil)
+        let isCancelled = end == .requested && (startCancel != nil || preRollFrame != nil)
         transport = .finalizing(take: take)
         // Before the first await, so a `settle()` during the Player stop waits for the finalize.
         let ticket = writeTicket()
         // E1: the take ends now on every track, also while an app attach waits for the prompt.
-        let now = cancelledAt ?? hostNanosNow()
+        let now = hostNanosNow()
         stopLive()
         diskWatcher?.cancel()
         diskWatcher = nil

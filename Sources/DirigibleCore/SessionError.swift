@@ -20,6 +20,9 @@ public enum SessionError: Error, Hashable, Sendable {
         case clipPastEnd(ClipID, reading: Int)
         /// No reading has the number that plays.
         case playing(Int)
+        /// An unplaced count is not in `0...Frames.limit`, or the two together leave no frame of the reading that
+        /// plays.
+        case unplaced
     }
 
     /// Why a swap or a removal of a reading is refused (decision 0090).

@@ -51,19 +51,30 @@ extension Session {
             let linked = lane.indices.filter { lane[$0].link?.passage == passage.id }
             guard !linked.isEmpty else { continue }
 
-            var covered = ClipLane()
-            covered.insert(sorted: before.coveredClips(of: passage, on: track, in: range, taken: &taken))
+            var listed = ClipLane()
+            listed.insert(sorted: before.listedClips(of: passage, on: track, in: range, taken: &taken))
             var (start, end) = (range.full.lowerBound, range.full.upperBound)
+            // The unplaced frames are before `placed` and from `unplaced` on.
+            var (placed, unplaced) = (start + range.unplacedAtStart, end - range.unplacedAtEnd)
             switch ripple {
             case .removed(let ranges):
-                covered.rippleDelete(ranges) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
+                listed.rippleDelete(ranges) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
                 (start, end) = (start.afterRippleDelete(of: ranges), end.afterRippleDelete(of: ranges))
+                (placed, unplaced) = (placed.afterRippleDelete(of: ranges), unplaced.afterRippleDelete(of: ranges))
             case .inserted(let length, let frame, _):
-                covered.shift(from: frame, by: length)
+                if let cut = listed.index(cutting: frame) {
+                    let right = Self.derivedID(of: listed[cut].id, at: frame, taken: &taken)
+                    listed.split(at: cut, frame: frame, rightID: right)
+                }
+                listed.shift(from: frame, by: length)
                 end = end + length
+                if placed > frame { placed = placed + length }
+                if unplaced >= frame { unplaced = unplaced + length }
             }
-            let present = Reading(number: passage.playing, clips: linked.map { lane[$0] } + covered, in: start..<end)
-            passages[at] = try passage.replacing(present, playing: passage.playing, files: files)
+            let present = Reading(number: passage.playing, clips: linked.map { lane[$0] } + listed, in: start..<end)
+            passages[at] = try passage.replacing(
+                present, playing: passage.playing, unplacedAtStart: placed - start, unplacedAtEnd: end - unplaced,
+                files: files)
             tracks[index].clips.replace(
                 linked.map { at in
                     var clip = lane[at]

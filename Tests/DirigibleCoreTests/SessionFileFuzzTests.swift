@@ -87,7 +87,7 @@ import Testing
                 id: "take-2-1", layout: .mono, playing: 2,
                 readings: [
                     Reading(number: 1, length: 4_000, clips: [old]), Reading(number: 2, length: 3_500, clips: [new]),
-                ], files: session.files)
+                ], unplacedAtStart: 5, unplacedAtEnd: 4, files: session.files)
         ]
         session.archive = .flac
         #expect(session.fileVersion == sessionVersion, "the corpus has each versioned feature")

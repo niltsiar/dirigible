@@ -57,6 +57,25 @@ extension SessionFileTests {
         #expect(text.components(separatedBy: "<ride id=").count == 4, "one list for the shared ride")
     }
 
+    /// A count of 0 has no attribute, and the reader takes an absent one as 0.
+    @Test(arguments: [
+        ([0, 0], ""), ([5, 0], #" unplacedStart="5""#), ([0, 4], #" unplacedEnd="4""#),
+        ([5, 4], #" unplacedStart="5" unplacedEnd="4""#),
+    ]) func theUnplacedFramesReadBackEqual(counts: [Int], attributes: String) throws {
+        var session = try Self.passageSession()
+        let passage = session.passages[0]
+        session.passages = [
+            try Passage(
+                id: passage.id, layout: passage.layout, playing: passage.playing, readings: passage.readings,
+                unplacedAtStart: Frames(counts[0]), unplacedAtEnd: Frames(counts[1]), files: session.files)
+        ]
+        let data = try session.checkedData()
+        let line = #"<passage id="take-4-1" layout="mono" playing="2"\#(attributes)>"#
+        #expect(String(decoding: data, as: UTF8.self).contains(line))
+        let isEqual = try Session(xml: data) == session
+        #expect(isEqual, "the session reads back equal")
+    }
+
     @Test func theBuildBeforeRefusesAPassage() throws {
         let data = try Self.passageSession().checkedData()
         #expect(throws: SessionFileError.unsupportedVersion(passageSessionVersion)) {
@@ -107,6 +126,11 @@ extension SessionFileTests {
             _ id: String, file: String = "f1", start: Int, offset: Int = 0, _ more: String = ""
         ) -> String {
             #"<clip id="\#(id)" file="\#(file)" start="\#(start)" offset="\#(offset)" length="10" gain="0" \#(more)/>"#
+        }
+
+        /// The start tag of the passage with these counts. Reading 2 plays, and it has 10 000 frames.
+        static func unplaced(_ start: Int, _ end: Int) -> [String: String] {
+            [#"playing="2""#: #"playing="2" unplacedStart="\#(start)" unplacedEnd="\#(end)""#]
         }
 
         /// Reading 3 with these clips, and the end of the passage.
@@ -213,6 +237,18 @@ extension SessionFileTests {
                 "an unknown reading that plays", [#"playing="2""#: #"playing="3""#],
                 valid: [#"playing="2""#: #"playing="1""#],
                 .invalidSession(.invalidPassage("take-4-1", .playing(3)))),
+            Damage(
+                "unplaced frames under 0", unplaced(-1, 0), valid: unplaced(0, 0),
+                .invalidSession(.invalidPassage("take-4-1", .unplaced))),
+            Damage(
+                "unplaced frames under 0 at the end", unplaced(0, -1),
+                .invalidSession(.invalidPassage("take-4-1", .unplaced))),
+            Damage(
+                "unplaced frames near Int.max", unplaced(.max, .max),
+                .invalidSession(.invalidPassage("take-4-1", .unplaced))),
+            Damage(
+                "a reading with each frame unplaced", unplaced(5_000, 5_000), valid: unplaced(5_000, 4_999),
+                .invalidSession(.invalidPassage("take-4-1", .unplaced))),
             Damage(
                 "a passage with no position", [link: #"passage="take-4-1""#],
                 .missingAttribute(element: "clip", attribute: "at")),

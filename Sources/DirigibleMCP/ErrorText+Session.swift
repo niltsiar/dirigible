@@ -134,6 +134,8 @@ extension SessionError {
             "clip \"\(clip)\" ends after the end of reading \(reading) of passage \"\(id)\"."
         case .invalidPassage(let id, .playing(let number)):
             "passage \"\(id)\" plays reading \(number), which it does not have."
+        case .invalidPassage(let id, .unplaced):
+            "passage \"\(id)\" has unplaced frames that are less than 0 or that leave none of its reading."
         case .linkedClip(let id):
             "clip \"\(id)\" is in a bin or in a reading, so it cannot be a part of a passage."
         case .readingRefused(let id, .noReading(let number)): "passage \"\(id)\" has no reading \(number)."

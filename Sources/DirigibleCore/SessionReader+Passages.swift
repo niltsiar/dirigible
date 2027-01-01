@@ -7,6 +7,8 @@ struct ParsedPassage {
     let layout: ChannelLayout
     let playing: Int
     let readings: [Reading]
+    let unplacedAtStart: Frames
+    let unplacedAtEnd: Frames
 
     /// The passages of `<passages>`, from `passageSessionVersion` on, in file order. Empty with no
     /// element. The call comes before `RideLists.checkAllNamed`, so a list that only a clip of a reading
@@ -27,7 +29,8 @@ struct ParsedPassage {
         return passages
     }
 
-    /// `<passage id layout playing>` with its `<reading number length>` children.
+    /// `<passage id layout playing>` with its `<reading number length>` children. `unplacedStart` and
+    /// `unplacedEnd` are 0 when they are absent.
     private init(_ node: XMLElement, version: Int, rides: inout RideLists) throws(SessionFileError) {
         guard let layout = ChannelLayout(rawValue: try node.string("layout")) else {
             throw .invalidValue(element: "passage", attribute: "layout")
@@ -45,6 +48,8 @@ struct ParsedPassage {
         self.layout = layout
         self.playing = try node.value("playing")
         self.readings = readings
+        unplacedAtStart = try node.optionalString("unplacedStart") == nil ? .zero : node.frames("unplacedStart")
+        unplacedAtEnd = try node.optionalString("unplacedEnd") == nil ? .zero : node.frames("unplacedEnd")
     }
 }
 
@@ -74,7 +79,8 @@ extension Session {
             guard !passages.contains(where: { $0.id == item.id }) else { throw .duplicateID(item.id.rawValue) }
             passages.append(
                 try Passage(
-                    id: item.id, layout: item.layout, playing: item.playing, readings: item.readings, files: files))
+                    id: item.id, layout: item.layout, playing: item.playing, readings: item.readings,
+                    unplacedAtStart: item.unplacedAtStart, unplacedAtEnd: item.unplacedAtEnd, files: files))
         }
     }
 

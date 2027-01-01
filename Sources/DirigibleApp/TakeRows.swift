@@ -14,7 +14,8 @@ func takeRows(
         rows = result.bannerLines(name: name, text: text)
     }
     // The row of old audio names no track, so two tracks give it one time.
-    for row in reports.flatMap({ $0.bannerLines(name: name, text: text) }) where !rows.contains(row) {
+    let lines = reports.flatMap { $0.bannerLines(name: name, rate: session.sampleRate, text: text) }
+    for row in lines where !rows.contains(row) {
         rows.append(row)
     }
     return rows
@@ -23,14 +24,19 @@ func takeRows(
 extension RangeReport {
     /// A row for each fact: a late start, speech after the range, old audio that is left after the take, a file with no
     /// sound in the range, and old audio that no reading holds.
-    fileprivate func bannerLines(name: (TrackID) -> String, text: (L10n) -> String) -> [String] {
+    fileprivate func bannerLines(name: (TrackID) -> String, rate: Int, text: (L10n) -> String) -> [String] {
         func row(_ key: L10n, _ arguments: any CVarArg...) -> String {
             String(format: text(key), locale: .current, arguments: arguments)
         }
         var lines: [String] = []
         if late != nil { lines.append(row(.takeLateStart, name(track))) }
         if speechAfterEnd != nil { lines.append(row(.takeRangeSpeech, name(track))) }
-        if oldAudio != nil { lines.append(text(.takeRangeShort)) }
+        if let oldAudio {
+            lines.append(
+                row(
+                    .takeRangeShort, rangeTimeText(oldAudio.lowerBound, rate: rate, .down),
+                    rangeTimeText(oldAudio.upperBound, rate: rate, .up)))
+        }
         if !noClip.isEmpty { lines.append(row(.takeRangeNoClip, take, name(track))) }
         if losesReading { lines.append(row(.takeRangeLost, name(track))) }
         return lines

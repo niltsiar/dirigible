@@ -150,10 +150,10 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 5. Listen to the 3 s before the sentence. Speak when your old voice stops.
 
 - The take stops by itself 2 s after the end frame. The timeline gets the audio up to the end frame, and the file of the take keeps the 2 s more. The audio after the end frame does not move, and it plays again while you record.
-- `--pre-roll <seconds>` changes the 3 s. With 0, you hear nothing before the sentence. Near the start of the session, you hear only the whole seconds that are there.
-- The new audio has the loudness of the old reading, and a short crossfade joins it to the audio on each side.
+- `--pre-roll <seconds>` changes the 3 s. With 0, the session does not play during the take. Near the start of the session, you hear only the whole seconds that are there.
+- The new audio has the loudness of the old reading, and a short crossfade joins it to the audio on each side. When you end the command with Control-C, the timeline does not change. `dirigible take finalize` then places the take, with its recorded level.
 - After the take, a warning names words that can be missing: the microphone started after the first frame, the speech goes on after the end frame, or no part of the take is in the range. Listen to that place before you go on. The file of the take keeps all the audio that the microphone sent.
-- In the first second of a session, no pre-roll can play, and the microphone can start after the first frame. Wait a moment before your first word there.
+- In the first second of a session, no pre-roll can play, so the session does not play during the take. The microphone can start after the first frame. Wait a moment before your first word there.
 - When you stop the take before the end frame, the old audio after your last word stays. A warning names the two frames. Play that place, and delete what you do not want.
 - The session keeps the old reading. `dirigible reading use` brings it back: see [Go back to an old reading](#go-back-to-an-old-reading). **Edit > Undo** does not, because a command has no step there. When the session cannot keep the old reading, a warning names the track. Then go back with `dirigible backup list` and `dirigible backup revert`.
 

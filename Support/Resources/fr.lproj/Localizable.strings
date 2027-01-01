@@ -513,7 +513,7 @@
 "take.range.speech" = "La piste \U00AB\U00A0%@\U00A0\U00BB a de la voix après la plage. Écoutez la fin et réenregistrez s\U2019il manque des mots.";
 "take.range.no.clip" = "Une partie de la prise %1$lld sur \U00AB\U00A0%2$@\U00A0\U00BB est hors de la plage. Enregistrez de nouveau la plage.";
 "take.range.lost" = "L\U2019ancien audio de \U00AB\U00A0%@\U00A0\U00BB n\U2019a pas été gardé. Reprenez-le dans une copie via Fichier > Revenir à.";
-"take.range.short" = "Il reste de l\U2019ancien audio après la nouvelle prise. Écoutez cet endroit et supprimez le superflu.";
+"take.range.short" = "Il reste de l\U2019ancien audio après la prise, de %1$@ à %2$@. Écoutez-le et supprimez le superflu.";
 "take.recovered" = "La prise %lld a été récupérée.";
 "take.unplaced" = "Audio qui n’est sur aucune piste :";
 "take.unplaced.redo" = "Rétablir ramène cet audio.";

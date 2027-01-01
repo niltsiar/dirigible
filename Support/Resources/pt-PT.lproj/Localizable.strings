@@ -513,7 +513,7 @@
 "take.range.speech" = "A faixa \U201C%@\U201D tem voz depois do intervalo. Ouça o fim e volte a gravar se faltarem palavras.";
 "take.range.no.clip" = "Parte do excerto %1$lld em \U201C%2$@\U201D não tem áudio no intervalo. Volte a gravar o intervalo.";
 "take.range.lost" = "O áudio antigo de \U201C%@\U201D não foi mantido. Recupere-o de uma cópia em Ficheiro > Restabelecer.";
-"take.range.short" = "Resta áudio antigo depois do novo excerto. Ouça esse ponto e apague o que não quiser.";
+"take.range.short" = "Resta áudio antigo depois do excerto, de %1$@ a %2$@. Ouça-o e apague o que não quiser.";
 "take.recovered" = "O excerto %lld foi recuperado.";
 "take.unplaced" = "Áudio que não está em nenhuma faixa:";
 "take.unplaced.redo" = "Refazer traz este áudio de volta.";

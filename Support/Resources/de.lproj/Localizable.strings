@@ -513,7 +513,7 @@
 "take.range.speech" = "Spur \U201E%@\U201C hat nach dem Bereich Sprache. Prüfe das Ende, und nimm neu auf, wenn Wörter fehlen.";
 "take.range.no.clip" = "Ein Teil von Take %1$lld auf \U201E%2$@\U201C hat kein Audio im Bereich. Nimm den Bereich erneut auf.";
 "take.range.lost" = "Das alte Audio von \U201E%@\U201C wurde nicht behalten. Hole es aus einem Backup in Ablage > Zurücksetzen auf.";
-"take.range.short" = "Nach dem neuen Take bleibt altes Audio. Spiele die Stelle ab und lösche, was du nicht willst.";
+"take.range.short" = "Nach dem Take bleibt altes Audio, von %1$@ bis %2$@. Spiele es ab und lösche, was du nicht willst.";
 "take.recovered" = "Take %lld wurde wiederhergestellt.";
 "take.unplaced" = "Audio, das auf keiner Spur liegt:";
 "take.unplaced.redo" = "„Wiederholen“ bringt dieses Audio zurück.";
@@ -695,9 +695,9 @@
 "consent.agent.line" = "Er sagt, er sei „%@“.";
 "consent.app.tracks" = "Personen im Anruf werden nicht benachrichtigt, dass dieser Take %@ aufnimmt.";
 "consent.message" = "Der Take nimmt %1$@ auf, auf %2$@, ab %3$@. Antworte innerhalb von %4$@.";
-"consent.message.range" = "Der Take nimmt auf %1$@ von %2$@ bis %3$@ auf, dazu %4$@, die er nicht verwendet. Antworte innerhalb von %5$@.";
+"consent.message.range" = "Der Take nimmt %1$@ von %2$@ bis %3$@ auf, dazu %4$@, die er nicht verwendet. Antworte innerhalb von %5$@.";
 "consent.record.over" = "Die Aufnahme ersetzt Audio auf %1$@ nach %2$@.";
-"consent.replaces.range" = "Er ersetzt das Audio dort. Das alte Audio bleibt als früherer Take erhalten.";
+"consent.replaces.range" = "Der Take ersetzt das Audio dort. Das alte Audio bleibt als früherer Take erhalten.";
 "consent.pre.roll.line" = "Startet die Aufnahme bei %1$@ nach %2$@ Vorlauf.";
 "consent.dont.record" = "Nicht aufnehmen";
 "consent.grant" = "Nicht erneut fragen, bis ich dieses Fenster schließe";

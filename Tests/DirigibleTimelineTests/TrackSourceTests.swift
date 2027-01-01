@@ -144,6 +144,18 @@ struct TrackSourceTests {
         }
     }
 
+    /// The user added the track t4 and named it with a Shift-click on its lane. Then an Undo removed it.
+    @Test func aNewRulerRangeNamesNoTrackThatIsGone() throws {
+        let start = Marks(inPoint: 48_000, outPoint: 96_000, tracks: all, tracksByDefault: true)
+        let old = Selection.range(start.extended(to: 96_000, lane: "t4", playhead: 48_000))
+        #expect(try outcome(old) == "- 123", "the old range")
+        #expect(try outcome(ruler(old, 250, 350, shift: true)) == "- 123", "a Shift-drag extends the old range")
+        #expect(try outcome(ruler(old, 250, 350)) == "3 123", "a new range")
+
+        let two = Selection.range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t4"]))
+        #expect(try outcome(ruler(two, 250, 350)) == "1 1", "the named track that is left")
+    }
+
     /// The user touches only t1 and the time, in any order, so t2 never records.
     @Test func noOrderOfGesturesRecordsATrackThatTheUserDidNotTouch() throws {
         let gestures: [(Selection) throws -> Selection?] = [

@@ -100,14 +100,21 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - **Level of a part from the list.** It gets the gain, the envelope, and the ride of the linked clip beside it when both play one file. When an effect gave that clip another file, the part keeps its file and gets the gain without the added gain of the effect (0057). When the two files come from different recordings, it keeps its level. A drift-corrected file counts as another recording.
 - **Clip IDs.** A stored clip whose ID a clip of a track has gets a new one, "<id>@<frame>".
 - **The edges.** The list has no crossfade at an edge, so a swap back does not bring back a crossfade with another length, or a hard cut. An edge with a fade keeps the fade. The automatic crossfade is shorter, or 0, when the fade at the other edge of one of the two clips leaves less room, so a swap changes no fade.
-- A swap to the reading that plays changes nothing.
+- **A use of the reading that plays.** The reading comes in as it is now, with its present length, so no audio moves. Its unplaced frames go to the timeline where no neighbor covers them now. A frame that a trim cut stays cut. With no such frame, nothing changes.
+
+**Keep the time.** `useReading(_:of:keepingTime: true)` moves no audio, no marker, and no other passage on any track. So it is the swap for a passage with another voice or a point in its range.
+
+- The other reading starts at the start of the full range, and it plays up to the next clip of the track. A shorter reading leaves silence there.
+- The unplaced frames at the start are the covered ones. At the end, they are the frames of the new reading that go past the start of the next clip. The covered frames of the old reading are for another length, so they do not give that count.
+- The list gets the reading that plays as in the normal swap, and each edge with a join gets its crossfade.
+- The user goes back with the same form. A normal swap moves the later audio by the difference of the two lengths, also when the swap before it kept the time.
 
 `SessionError.readingRefused` gives the reason of a refusal, and a refused swap changes nothing. A swap is refused when:
 
 - The passage does not have the reading.
 - `swapRange(of:)` refuses the passage, for parts on two tracks or for a foreign clip inside.
 - The other reading has no audio in the frames that are not covered.
-- Audio moves, and another voice is in the visible range: a clip of another track, or the visible range of a passage of another track, also where it is silent. The ripple would cut it. A follow track is no other voice (0073). `Session.otherVoice(in:besides:)` is the rule.
+- Audio moves, so the swap does not keep the time and the lengths differ, and another voice is in the visible range: a clip of another track, or the visible range of a passage of another track, also where it is silent. The ripple would cut it. A follow track is no other voice (0073). `Session.otherVoice(in:besides:)` is the rule.
 - Audio moves, and a point is in the last frames of the visible range. A point is a marker, or the start of a clip on a follow track other than the track of the swap. A shorter reading puts each point of the removed frames on one frame, and the swap back then moves it to the end of the range. So these frames are the removed ones, and the unplaced frames at the end, where the swap before removed its frames. The first one of them counts too.
 
 `Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. The counts of the unplaced frames stay. When only the reading that plays is left, the passage goes, and its clips stay with no link. But it stays with this one reading while the list has audio of it that no clip plays, because no other place has it.

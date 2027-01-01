@@ -33,7 +33,10 @@ extension StudioPreRollTests {
 
     @Test(arguments: [true, false]) func aStopBeforeTMakesNoUndoStep(range: Bool) async throws {
         let studio = try await studio()
-        try rename(studio, to: "First")
+        try studio.edit(ripple: false, name: .renameTrack) { s throws(SessionError) in
+            try s.renameTrack("t1", to: "First")
+            try s.setMarker(Marker(id: "m1", name: "Intro", position: 96_000, kind: .marker))
+        }
         try rename(studio, to: "Second")
         try studio.undo()
         let before = studio.session
@@ -44,6 +47,7 @@ extension StudioPreRollTests {
 
         #expect(studio.undoName == .renameTrack && studio.redoName == .renameTrack)
         #expect(studio.session.tracks == before.tracks && studio.session.passages == before.passages)
+        #expect(studio.session.markers == before.markers && before.markers["m1"] != nil)
         #expect(studio.rangeReports == [] && studio.playhead == 96_000)
         #expect(studio.pendingTake == nil && studio.session.recording == nil)
         let saved = try Session(contentsOf: package.url)

@@ -323,8 +323,8 @@ extension Studio {
     /// `.segment(segment, .session(.frameOutOfRange))`. A running play stops first, as
     /// at a take start. The conversion and the save run off the main actor; meanwhile every other
     /// entry point throws `.busy`. A success records one undo entry and returns the clip ID, or
-    /// nil when the segment has no frame after the take playhead: then it is a pool file with no
-    /// clip. A throw changes nothing.
+    /// nil when the segment has no frame from the take playhead to the end of the range of the take:
+    /// then it is a pool file with no clip. A throw changes nothing.
     public func place(_ segment: SegmentName, on track: TrackID? = nil, at start: Frames? = nil)
         async throws(StudioError) -> ClipID?
     {

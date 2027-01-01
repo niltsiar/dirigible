@@ -29,6 +29,9 @@ struct TakeOutcome: Sendable {
     var segmentsWithAudio: [SegmentName]
     /// The segments whose CAF opens but is not audio (decision 0037).
     var notAudioSegments: Set<SegmentName> = []
+    /// The segments of the take that have a file and no clip, in name order: no frame of their audio
+    /// is from the take playhead to the end of the range of the take.
+    var segmentsWithNoClip: [SegmentName] = []
     /// The package path that the lock holds (`packageIdentity` form). Nil when the package left
     /// its volume.
     var package: URL?
@@ -143,13 +146,15 @@ nonisolated func completeTake(
     } catch {
         return TakeOutcome(session: session, error: .file(error), segmentsWithAudio: [], package: nil)
     }
-    func outcome(_ session: Session, _ error: StudioError?, beforeLevel: Session? = nil) -> TakeOutcome {
+    func outcome(
+        _ session: Session, _ error: StudioError?, noClip: [SegmentName] = [], beforeLevel: Session? = nil
+    ) -> TakeOutcome {
         let identity = packageIdentity(package)
         recordings?.set(identity, active: session.recording != nil, previous: previous)
         let scan = scanSegments(in: package)
         return TakeOutcome(
             session: session, error: error, segmentsWithAudio: scan.withAudio, notAudioSegments: scan.notAudio,
-            package: identity,
+            segmentsWithNoClip: noClip, package: identity,
             missingMedia: try? checkMedia(session, package: package), beforeLevel: beforeLevel,
             backups: Backup.all(in: package), takeAnchors: TakeAnchors.result(package))
     }
@@ -169,16 +174,17 @@ nonisolated func completeTake(
     } catch {
         return outcome(session, .file(error))
     }
-    guard level else { return outcome(finalized, nil) }
+    let noClip = segmentsWithNoClip(of: finalized, before: session)
+    guard level else { return outcome(finalized, nil, noClip: noClip) }
     let take = takeClips(of: finalized, before: session).map(\.id)
     let leveled = autoLevel(Set(take), .equallyPerTrack, of: finalized, in: package).session
-    guard leveled != finalized else { return outcome(finalized, nil) }
+    guard leveled != finalized else { return outcome(finalized, nil, noClip: noClip) }
     do {
         try write(leveled)
     } catch {
-        return outcome(finalized, nil, beforeLevel: finalized)
+        return outcome(finalized, nil, noClip: noClip, beforeLevel: finalized)
     }
-    return outcome(leveled, nil, beforeLevel: finalized)
+    return outcome(leveled, nil, noClip: noClip, beforeLevel: finalized)
 }
 
 /// The clips of a take (decision 0031): the clips of `finalized` whose file is not in the pool of
@@ -186,6 +192,14 @@ nonisolated func completeTake(
 /// does not mark a take clip.
 func takeClips(of finalized: Session, before: Session) -> [Clip] {
     finalized.tracks.flatMap(\.clips).filter { before.files[$0.file] == nil }
+}
+
+/// The segments of a take that have a file and no clip in `finalized`, in name order. `before` is the session
+/// before the finalize.
+private func segmentsWithNoClip(of finalized: Session, before: Session) -> [SegmentName] {
+    let placed = Set(takeClips(of: finalized, before: before).map(\.file))
+    return finalized.files.keys.filter { before.files[$0] == nil && !placed.contains($0) }
+        .compactMap { SegmentName(stem: $0.rawValue) }.sorted()
 }
 
 /// The placement of decision 0021, off the main actor, in the package that `lock` holds now: the

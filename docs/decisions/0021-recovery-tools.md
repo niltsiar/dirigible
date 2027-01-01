@@ -8,6 +8,7 @@
 - Amended: 2026-11-03, run `2026-10-28-pre-roll` (see 0004). A placement at the recorded time has the floor of 0004 **Timing**; a segment with no frame after it is a pool file with no clip, not a fault.
 - Amended: 2026-10-22, run `2026-10-22-take-sync` (see 0061). The take map is a second reader of the anchor files: they keep the take time, so they must stay. `TakeAnchors.read` reads each anchor of `Capture/`; an errno other than ENOENT on `Capture/` throws, and on an anchor it is the fault of that take only.
 - Amended: 2026-11-04, run `2026-11-03-caf-removal` (see 0071). A placement of a WAV-backed segment reads no CAF and converts nothing: the capture comes from the sidecar header and the finalize record, and the clip gets the gain of the record. The sweep removes only a CAF of a placed segment, so the CAF of the pending take and the files of an unplaced segment stay.
+- Amended: 2027-01-01, run `2026-12-31-record-over-range` (see 0004). The anchor of a take over a range holds the range, and a placement at the recorded time ends at its end.
 
 ## Context
 
@@ -35,7 +36,7 @@ The run compared three places for the anchor (below).
 
 - `SegmentName` becomes public. The CLI parses a stem with it at the boundary.
 - The segment must be in `Studio.unplacedSegments`, which becomes `[SegmentName]`. So a segment of the pending take, a placed segment, and a stem with no CAF are refused before any file I/O.
-- With no track and no start, the segment goes where the finalize of its take would have put it: the track of its arm and the aligned start, from the anchor file. A given track replaces the anchor track. A given start puts the first frame of the WAV at that frame (offset 0). With no anchor file, the call needs both. A negative start throws `.segment(s, .session(.frameOutOfRange))` before any file I/O: only an aligned start moves its negative part into the file offset.
+- With no track and no start, the segment goes where the finalize of its take would have put it: the track of its arm, the aligned start, and the end of the range of the take, from the anchor file. A given track replaces the anchor track. A given start puts the first frame of the WAV at that frame (offset 0), and the clip has the whole WAV. With no anchor file, the call needs both. A negative start throws `.segment(s, .session(.frameOutOfRange))` before any file I/O: only an aligned start moves its negative part into the file offset.
 - It first ends a running play, as a take start does (`endPlayForTake`, then the Player stop), so no play reads the session while it changes.
 - Before the CAF opens, it resolves the target into one of two cases: `aligned(Recording, track:)` (the anchor, with the given track or the track of the arm) or `fixed(track:, start:)`. An arm outside the armed tracks of the anchor, or a missing track or start with no anchor, throws `.segment(s, .noAlignment)`.
 - After the sidecar read and before the conversion, the per-segment finalize checks the target track: a track that is not in the session throws `.segment(s, .session(.unknownTrack))`, and a track whose layout does not match the channel count of the sidecar throws `.segment(s, .session(.layoutMismatch))`. So a bad target converts nothing.

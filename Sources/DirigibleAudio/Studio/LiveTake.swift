@@ -164,7 +164,7 @@ func checkRoutes(_ session: Session, armed: [TrackID], devices: [InputDevice]) t
 /// `session.xml` unchanged. Off the main actor.
 func saveTakeStart(
     _ session: Session, take: Int, lock: PackageLock, routes: [ArmedRoute], playhead: Frames, hostTimeNanos: UInt64,
-    preRoll: Bool = false
+    preRoll: Bool = false, range: Recording.Range? = nil
 ) throws(StudioError) -> StartedTake {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
@@ -174,7 +174,7 @@ func saveTakeStart(
         try started.setRecording(
             Recording(
                 take: take, playheadFrame: playhead, takeStartHostTimeNanos: hostTimeNanos,
-                armedTracks: routes.map(\.track), isPreRoll: preRoll))
+                armedTracks: routes.map(\.track), isPreRoll: preRoll, range: range))
     } catch {
         throw .session(error)
     }
@@ -193,14 +193,15 @@ func saveTakeStart(
 
 /// The save of the test take start (`Studio.startTake`), off the main actor, as `prepareTake`.
 @concurrent nonisolated func saveTestTakeStart(
-    _ session: Session, lock: PackageLock, routes: [ArmedRoute], playhead: Frames, hostTimeNanos: UInt64,
-    environment: CaptureEnvironment
+    _ session: Session, lock: PackageLock, routes: [ArmedRoute], playhead: Frames, range: Recording.Range?,
+    hostTimeNanos: UInt64, environment: CaptureEnvironment
 ) async throws(StudioError) -> StartedTake {
     await environment.beforeStartSave(#isolation)
     let take: Int
     do { take = try SegmentName.nextTake(in: lock.package(), session: session) } catch { throw .file(error) }
     return try saveTakeStart(
-        session, take: take, lock: lock, routes: routes, playhead: playhead, hostTimeNanos: hostTimeNanos)
+        session, take: take, lock: lock, routes: routes, playhead: playhead, hostTimeNanos: hostTimeNanos,
+        range: range)
 }
 
 /// Steps 2 and 3 of the start order of decision 0013: the device lookup and the route checks,

@@ -124,10 +124,10 @@ struct PlaceCommandTests {
                     + "cannot place take1-1-1.\n"
             )
         case .newerAnchor:
-            try setMagicDigit(anchor, "3")
+            try setMagicDigit(anchor, "4")
             return (
                 ["take1-1-1"],
-                "Error: Capture/take1.anchor was made by a newer version of Dirigible (version 3). Give --track and "
+                "Error: Capture/take1.anchor was made by a newer version of Dirigible (version 4). Give --track and "
                     + "--at to place take1-1-1.\n"
             )
         }

@@ -30,6 +30,7 @@ struct TakeAnchorTests {
     /// Every recording that `Session.setRecording` accepts, the reader accepts.
     @Test func aSeededRandomAnchorRoundTrips() throws {
         var random = SeededGenerator(seed: 21)
+        let lengths: [Recording.Range.Length?] = [nil, .fixed, .free]
         let scalars = Array("abcXYZ019-_ .éñ😀\u{7F}\u{FFFD}".unicodeScalars)
         for _ in 0..<200 {
             var session = Session(sampleRate: 48_000)
@@ -42,16 +43,88 @@ struct TakeAnchorTests {
                 try session.addTrack(id, name: "Track", layout: .mono)
                 tracks.append(id)
             }
+            let playhead = Int.random(in: 0..<Frames.limit.count, using: &random)
+            let end = Frames(Int.random(in: (playhead + 1)...Frames.limit.count, using: &random))
+            let length = lengths.randomElement(using: &random)!
             try session.setRecording(
                 Recording(
-                    take: Int.random(in: Recording.takes, using: &random),
-                    playheadFrame: Frames(Int.random(in: 0...Frames.limit.count, using: &random)),
+                    take: Int.random(in: Recording.takes, using: &random), playheadFrame: Frames(playhead),
                     takeStartHostTimeNanos: UInt64.random(in: 0...UInt64.max, using: &random), armedTracks: tracks,
-                    isPreRoll: Bool.random(using: &random)))
+                    isPreRoll: Bool.random(using: &random),
+                    range: length.map { Recording.Range(end: end, length: $0) }))
             let recording = try #require(session.recording)
 
             #expect(try TakeAnchor.decode(TakeAnchor.encode(recording), take: recording.take) == recording)
         }
+    }
+
+    /// C4: a take over a range writes version 3 and reads back whole.
+    @Test(arguments: [Recording.Range.Length.fixed, .free], [false, true])
+    func anAnchorKeepsItsRangeAndItsPreRoll(length: Recording.Range.Length, isPreRoll: Bool) throws {
+        var take = recording
+        take.isPreRoll = isPreRoll
+        take.range = Recording.Range(end: 192_000, length: length)
+
+        let bytes = TakeAnchor.encode(take)
+
+        #expect(bytes.prefix(8) == Data("DRGANCH3".utf8))
+        #expect(try TakeAnchor.decode(bytes, take: 1) == take)
+    }
+
+    /// C4: the bytes that builds with no range wrote, after the magic, for `recording`.
+    @Test(arguments: [false, true]) func aTakeWithNoRangeWritesTheOldBytes(isPreRoll: Bool) {
+        var take = recording
+        take.isPreRoll = isPreRoll
+        let record = """
+            24000000010100000000770100000000000010a5d4e80000000200000002000000743102000000743243a8fba7
+            """
+
+        let bytes = TakeAnchor.encode(take)
+
+        #expect(bytes.prefix(8) == Data((isPreRoll ? "DRGANCH2" : "DRGANCH1").utf8))
+        #expect(bytes.dropFirst(8).map { String(format: "%02x", $0) }.joined() == record)
+    }
+
+    /// The bytes of a range after the track IDs of `recording`, without the last `cut` bytes, and if the
+    /// anchor with them reads.
+    struct RangeBytes: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        var preRoll: UInt8 = 0
+        var end = 192_000
+        var length: UInt8 = 1
+        var cut = 0
+        var reads = false
+
+        var anchor: Data {
+            let plain = Array(
+                TakeAnchor.encode(
+                    Recording(
+                        take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"])))
+            // After the magic, the payload length, and the kind; before the hash.
+            var payload = ByteWriter(bytes: Array(plain[13..<(plain.count - 4)]))
+            payload.put(preRoll)
+            payload.put(Int64(end))
+            payload.put(length)
+            return Data("DRGANCH3".utf8) + Sidecar.record(1, Array(payload.bytes.dropLast(cut)))
+        }
+
+        static let list = [
+            RangeBytes(testDescription: "the first end", end: 96_001, reads: true),
+            RangeBytes(testDescription: "the last end", end: 1 << 40, reads: true),
+            RangeBytes(testDescription: "a cut record", cut: 1),
+            RangeBytes(testDescription: "no range", cut: 10),
+            RangeBytes(testDescription: "a pre-roll byte of 2", preRoll: 2),
+            RangeBytes(testDescription: "a length byte of 2", length: 2),
+            RangeBytes(testDescription: "an end at the start", end: 96_000),
+            RangeBytes(testDescription: "an end over the limit", end: (1 << 40) + 1),
+        ]
+    }
+
+    @Test(arguments: RangeBytes.list) func aDamagedAnchorOfVersion3IsRefused(bytes: RangeBytes) throws {
+        let read = try TakeAnchor.decode(bytes.anchor, take: 1)
+
+        #expect(read?.range == (bytes.reads ? Recording.Range(end: Frames(bytes.end), length: .free) : nil))
+        #expect((read != nil) == bytes.reads)
     }
 
     enum Damage: String, CaseIterable, CustomTestStringConvertible {
@@ -92,11 +165,11 @@ struct TakeAnchorTests {
         #expect(try TakeAnchor.decode(bytes, take: take) == nil)
     }
 
-    /// Decision 0024 P3 and P9: digit 3 is a newer anchor; digit 0 and a byte that is not a
+    /// Decision 0024 P3 and P9: digit 4 is a newer anchor; digit 0 and a byte that is not a
     /// digit are damaged.
     @Test func aNewerAnchorIsNewer() throws {
         let package = try TakePackage.twoTracks()
-        for (digit, expected) in [("3", .failure(NewerFormat(version: 3))), ("0", nil), ("X", nil)]
+        for (digit, expected) in [("4", .failure(NewerFormat(version: 4))), ("0", nil), ("X", nil)]
             as [(String, Result<Recording, NewerFormat>?)]
         {
             try TakeAnchor.encode(recording).write(to: anchor(package))
@@ -111,7 +184,7 @@ struct TakeAnchorTests {
     @Test func aFinalizeKeepsANewerAnchor() async throws {
         let package = try TakePackage.twoTracks()
         try TakeAnchor.encode(recording).write(to: anchor(package))
-        try setMagicDigit(anchor(package), "3")
+        try setMagicDigit(anchor(package), "4")
         let bytes = try Data(contentsOf: anchor(package))
 
         let outcome = await completeTake(of: try package.read(), lock: try PackageLock(package.url))
@@ -128,7 +201,7 @@ struct TakeAnchorTests {
     @Test func aFinalizeWithAnUnreadableAnchorStaysPending() async throws {
         let package = try TakePackage.twoTracks()
         try TakeAnchor.encode(recording).write(to: anchor(package))
-        try setMagicDigit(anchor(package), "3")
+        try setMagicDigit(anchor(package), "4")
         let bytes = try Data(contentsOf: anchor(package))
         chmod(anchor(package).path, 0o000)
 

@@ -108,6 +108,11 @@ extension TranscriptPaneTests {
                 try addGuest(&$0)
                 _ = try $0.correctWords([words[4]], to: CorrectedText(""))
             },
+            // Without the words of the host around it, the reply "yes" gets a header and has no indent.
+            try changed {
+                try addGuest(&$0)
+                _ = try $0.correctWords([words[2], words[3]], to: CorrectedText(""))
+            },
         ]
         var built: [TranscriptTextView.Built] = []
         for notices in [[], ["Guest did not load."]] {

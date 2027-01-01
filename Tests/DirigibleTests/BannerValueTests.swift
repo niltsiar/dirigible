@@ -102,6 +102,7 @@ struct BannerValueTests {
             ("sessionImported", WindowBanner.sessionImported(importCheck, press: 1).text),
             ("saveError", L10n.bannerSaveError.text),
             ("savesNothing", WindowBanner.savesNothing.text),
+            ("takePlays", WindowBanner.takePlays(take: 3, tracks: ["Host", "Guest"], lacksWords: true).spoken),
         ]
         let take = TakeResult(
             take: 3, end: .diskLow, gaps: ["t1": .deviceLost, "t2": .writeFailed], droppedFrames: ["t1": 512],

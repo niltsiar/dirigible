@@ -56,6 +56,15 @@ extension TranscriptTextView {
         moveScroll(to: min(max(0, target.minY - clip.bounds.height / 3), most))
     }
 
+    /// Scrolls the first word of `range` on `tracks` to about one third from the top. A word in view stays in its place.
+    func showWords(in range: Range<Frames>, on tracks: [TrackID]) {
+        let words = shown?.text.units.filter { tracks.contains($0.track) && $0.frames.overlaps(range) } ?? []
+        guard let first = words.min(by: { $0.frames.lowerBound < $1.frames.lowerBound }),
+            let target = segmentFrames(of: first.text).first, !visibleRect.contains(target)
+        else { return }
+        scrollToThird(target)
+    }
+
     private func moveScroll(to origin: CGFloat) {
         guard let scroll = enclosingScrollView, abs(scroll.contentView.bounds.origin.y - origin) >= 0.5 else { return }
         scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: origin))

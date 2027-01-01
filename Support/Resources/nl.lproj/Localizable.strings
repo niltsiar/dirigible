@@ -531,6 +531,8 @@
 "take.pill.wait" = "Wacht";
 "take.pill.read" = "Lees";
 "take.pill.done" = "Klaar";
+"take.plays" = "De nieuwe take speelt op %@.";
+"take.plays.words" = "Transcribeer het spoor opnieuw om de woorden te zien.";
 "take.recovered" = "Take %lld is hersteld.";
 "take.unplaced" = "Audio die op geen enkel spoor staat:";
 "take.unplaced.redo" = "Kies Wijzig > Opnieuw om deze audio terug te halen.";

@@ -531,6 +531,8 @@
 "take.pill.wait" = "Espera";
 "take.pill.read" = "Lee";
 "take.pill.done" = "Listo";
+"take.plays" = "La nueva toma suena en %@.";
+"take.plays.words" = "Transcribe la pista de nuevo para ver sus palabras.";
 "take.recovered" = "Se recuperó la toma %lld.";
 "take.unplaced" = "Audio que no está en ninguna pista:";
 "take.unplaced.redo" = "Rehacer recupera este audio.";

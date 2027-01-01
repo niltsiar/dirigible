@@ -464,6 +464,8 @@ enum L10n: String, CaseIterable {
     case takePillWait = "take.pill.wait"
     case takePillRead = "take.pill.read"
     case takePillDone = "take.pill.done"
+    case takePlays = "take.plays"
+    case takePlaysWords = "take.plays.words"
     case takeRecovered = "take.recovered"
     case takeUnplaced = "take.unplaced"
     case takeUnplacedRedo = "take.unplaced.redo"

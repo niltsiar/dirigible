@@ -149,6 +149,9 @@ enum WindowBanner: Equatable {
     /// The muted call tracks and the left out markers of File > Import Session (decision 0075, C16). The
     /// window announces the whole result line itself.
     case sessionImported(String, press: Int)
+    /// A take over a range plays on `tracks` (names, `takePlaysRow`). `lacksWords`: the words of the old audio went
+    /// away with it, and the new take has none.
+    case takePlays(take: Int, tracks: [String], lacksWords: Bool)
 
     enum Kind: CaseIterable {
         case warning, error, info, recording
@@ -218,6 +221,7 @@ enum WindowBanner: Equatable {
         case .transcriptionStopped(_, let press): "transcriptionStopped.\(press)"
         case .transcriptionResult(_, let press): "transcriptionResult.\(press)"
         case .sessionImported(_, let press): "sessionImported.\(press)"
+        case .takePlays(let take, _, _): "takePlays.\(take)"
         }
     }
 
@@ -229,7 +233,8 @@ enum WindowBanner: Equatable {
             .syncNoMatch, .syncCut, .stemsClipped, .stemsMixClipped, .stemsStopped, .sessionImported, .leveledOverTime:
             .warning
         case .missingMedia, .unusedFilesFailed, .archiveDamaged: .error
-        case .archived, .archiveSaved, .consentExpired, .noiseUnchanged, .transcriptionResult, .stemsDone: .info
+        case .archived, .archiveSaved, .consentExpired, .noiseUnchanged, .transcriptionResult, .stemsDone, .takePlays:
+            .info
         case .syncMoved(let moved, _, _): moved.needsCheck ? .warning : .info
         case .levelReport(let report, _): report.atLimit > 0 || report.unmeasured > 0 ? .warning : .info
         case .soundRepaired(let result, _): result.drop > 0 ? .warning : .info
@@ -288,17 +293,19 @@ enum WindowBanner: Equatable {
         case .transcriptionStopped: L10n.transcribeStopped.text
         case .transcriptionResult(let result, _): result.lines()[0]
         case .sessionImported(let text, _): text
+        case .takePlays(_, let tracks, _): L10n.takePlays.format(ListFormatter.localizedString(byJoining: tracks))
         }
     }
 
     /// The lines under the text: the file names of a missing media banner, the other lines of the result of a
-    /// transcription job, or the lost speaker names of a transcript import.
+    /// transcription job, the lost speaker names of a transcript import, or how to get the words of a new take.
     var detail: String? {
         switch self {
         case .missingMedia(let paths): paths.joined(separator: ", ")
         case .transcriptionResult(let result, _):
             result.lines().count > 1 ? result.lines().dropFirst().joined(separator: "\n") : nil
         case .transcriptImported(_, let detail, _, _): detail
+        case .takePlays(_, _, true): L10n.takePlaysWords.text
         default: nil
         }
     }
@@ -319,7 +326,7 @@ enum WindowBanner: Equatable {
             .levelReport, .noiseUnchanged, .soundRepaired, .debleedResult, .leveledOverTime, .voiceMatchRefused,
             .transcriptImported, .archived, .archiveSaved, .archiveDamaged, .unusedFilesFailed, .consentExpired,
             .duckNoSpeech, .duckUnread, .takeSyncBroken,
-            .transcriptionStopped, .transcriptionResult, .syncMoved, .syncCut, .syncNoMatch:
+            .transcriptionStopped, .transcriptionResult, .syncMoved, .syncCut, .syncNoMatch, .takePlays:
             .medium
         case .sessionImported: nil
         }

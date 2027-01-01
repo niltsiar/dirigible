@@ -33,7 +33,11 @@ extension SessionWindow {
         }
         if case .refused = start { alert = .recordSelectionChanged }
         if start.isBusy { beep() }
-        if case .started(let take) = start { followRangeTake(studio, take: take, of: scope, from: selection) }
+        guard case .started(let take) = start else { return }
+        followRangeTake(studio, take: take, of: scope, from: selection)
+        // The pill makes its row higher, so the text gets its place first.
+        window?.contentView?.layoutSubtreeIfNeeded()
+        transcriptFollow.pane?.showWords(in: scope.range, on: scope.tracks)
     }
 
     /// When the take lands, also by a retry in this window, selects its range on the tracks that recorded. The old

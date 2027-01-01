@@ -422,7 +422,8 @@ both Sources/App/App.swift 'needs CoreNewer' > "$tmp/both.patch"
 { printf -- '--- a/%s\n+++ b/%s\n@@ -1 +1,2 @@\n int shim(void);\n+int more(void);\n' Sources/CShim/include/shim.h Sources/CShim/include/shim.h
   patch_of Sources/App/App.swift 'body 1 1 more is not in scope'; } > "$tmp/header.patch"
 sed -e 's|^--- a/|--- |' -e 's|^+++ b/|+++ |' "$tmp/good.patch" > "$tmp/plain.patch"
-for given in both.patch header.patch plain.patch no.patch; do
+{ cat "$tmp/good.patch"; printf -- '--- a/Package.swift\n+++ b/Package.swift\n@@ -1 +1,2 @@\n %s\n+new flags\n' "$(head -1 "$tree/Package.swift")"; } > "$tmp/manifest.patch"
+for given in both.patch header.patch plain.patch manifest.patch no.patch; do
   patches "$given" good.patch
   [[ $code -eq 2 && "$out" != *FAULT* ]] || fail "$given and a good patch: exit $code: $out"
   has "$given: not checked: " "$given and a good patch"

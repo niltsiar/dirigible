@@ -73,6 +73,10 @@ struct TrackSourceTests {
         func header(_ track: TrackID, command: Bool = false, shift: Bool = false) -> Gesture {
             { $0.clickingHeader(track, command: command, shift: shift, in: session) }
         }
+        func twice(_ track: TrackID) -> Gesture {
+            let click = header(track, command: true)
+            return { try click($0).flatMap(click) }
+        }
         let gap = Place.lanes(x: 700, y: 70)
         let rows: [(name: String, gesture: Gesture, outcomes: [String])] = [
             ("a click on the header of t2", header("t2"), ["2 2", "2 2", "2 2", "2 2", "- -"]),
@@ -88,6 +92,9 @@ struct TrackSourceTests {
             ),
             ("Command on the header of t2", header("t2", command: true), ["3 13", "- 1", "1 1", "12 12", "- -"]),
             ("Command on the header of t3", header("t3", command: true), ["- 12", "3 123", "1 1", "13 13", "- -"]),
+            ("Command two times on t1", twice("t1"), ["3 123", "3 12", "- -", "- -", "- -"]),
+            ("Command two times on t2", twice("t2"), ["3 123", "3 12", "12 12", "1 1", "- -"]),
+            ("Command two times on t3", twice("t3"), ["3 123", "- 12", "13 13", "1 1", "- -"]),
             ("a drag on the ruler", { ruler($0, 250, 350) }, ["3 0", "3 12", "3 123", "1 1", "3 0"]),
             (
                 "a drag on the ruler over the range", { ruler($0, 120, 350) }, ["3 0", "3 12", "3 123", "1 1", "3 0"]
@@ -166,6 +173,17 @@ struct TrackSourceTests {
         #expect(takes > 300)
     }
 
+    /// The Shift-click names t1, and then the user takes out t2, and t1 two times.
+    @Test func aTrackThatWasTakenOutStaysOutWhenANamedOneComesBack() throws {
+        let start = Selection.range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: all, tracksByDefault: true))
+        let inputs = try RecordScopeTests.withInputs(session, tracks: ["t1", "t2", "t3"])
+        var selection = try click("t1", start, shift: true)
+        for (track, records) in [("t2", ["t1"]), ("t1", ["t3"]), ("t1", ["t1"])] as [(TrackID, [TrackID])] {
+            selection = selection.clickingHeader(track, command: true, shift: false, in: session)
+            #expect(try selection.recordScope(in: inputs, armed: ["t2", "t3"]).tracks == records, "\(track)")
+        }
+    }
+
     /// The user clicks the highlighted track of the other person to take that person out.
     @Test func aCommandClickAfterWordsStartsFromTheirTracks() throws {
         let rows: [(tracks: Set<TrackID>, words: Set<TrackID>, clicks: [TrackID], left: [TrackID])] = [
@@ -230,7 +248,10 @@ struct TrackSourceTests {
             "a duplicate")
 
         let clicked = pasted.clickingHeader("t2", command: true, shift: false, in: session)
-        #expect(clicked.headerTracks(in: session) == ["t1"] && clicked.marks?.records == .armedSelected, "then a click")
+        #expect(
+            clicked.headerTracks(in: session) == ["t1"]
+                && clicked.marks?.records == .armedSelected(from: ["t1", "t2"]),
+            "then a click")
     }
 
     /// Track t2 follows in ripples and is highlighted, so a Cut of the words cuts it as a track that the

@@ -61,8 +61,9 @@ public struct Marks: Hashable, Sendable {
     public enum RecordTracks: Hashable, Sendable {
         /// The user named no track.
         case armed
-        /// The user named no track and took one out with a Command-click: the armed ones in `tracks`.
-        case armedSelected
+        /// No track is named, and the user took one out with a Command-click: the armed ones in `tracks`. With
+        /// no track named before, `from` is the tracks before the first such click, else it is empty.
+        case armedSelected(from: Set<TrackID>)
         /// Named by a lane, a header, or a clip.
         case named(Set<TrackID>)
         /// Named by a word of the transcript.
@@ -156,20 +157,29 @@ public struct Marks: Hashable, Sendable {
 
     /// Command-click: the lane goes into or out of the tracks. With no tracks left, no Marks. After a
     /// word selection, a click on a track that is selected and has none of the words leaves the tracks
-    /// of the words. A lane that goes in is named. One that goes out names no other.
+    /// of the words. A lane that goes in is named, but one of `armedSelected(from:)` only goes back. One that
+    /// goes out names no other.
     public func toggled(_ track: TrackID) -> Marks {
         var marks = self
         marks.tracksByDefault = false
         marks.tracks = pickedTracks
         var named = records.tracks
+        let from: Set<TrackID> =
+            switch records {
+            case .armed: tracks
+            case .armedSelected(let before): before
+            case .named, .words: []
+            }
         if pickedTracks.contains(track) {
             marks.tracks.remove(track)
             named.remove(track)
+        } else if from.contains(track) {
+            marks.tracks.insert(track)
         } else if !tracks.contains(track) {
             marks.tracks.insert(track)
             named.insert(track)
         }
-        marks.records = named.isEmpty ? .armedSelected : .named(named)
+        marks.records = !named.isEmpty ? .named(named) : marks.tracks == from ? .armed : .armedSelected(from: from)
         return marks.tracks.isEmpty ? Marks() : marks
     }
 

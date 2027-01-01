@@ -146,7 +146,7 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 1. Put on headphones. The session plays before and after the sentence, and your microphone must not record that sound.
 2. Select the sentence: drag over its words in the **Transcript** tab, or drag over its part of a track.
 3. Press Shift-P. The same command is in the menu of a Control-click on the selection, in the lanes and in the **Transcript** tab.
-4. Listen to the audio before the sentence. Speak at the red line, when your old voice stops.
+4. Listen to the audio before the sentence. Speak at the red line, when your old voice stops. The banner counts the seconds to the red line, and then to the end of the selection.
 5. Read to the end of the selection. The take stops by itself 2 s after it.
 
 - A selection of words records on the tracks of these words, and a selection in the lanes records on its tracks. After words, the range goes on for up to 1 s into the pause, so a slower reading keeps its last word. The tracks record also when they are not armed. When you did not choose a track, for example after **Set In Point** and **Set Out Point**, the armed tracks record. With no armed track, the only track with an input records.

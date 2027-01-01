@@ -525,6 +525,9 @@
 "take.range.no.clip" = "Parte do excerto %1$lld em \U201C%2$@\U201D não tem áudio no intervalo. Volte a gravar o intervalo.";
 "take.range.lost" = "O áudio antigo de \U201C%@\U201D não foi mantido. Recupere-o de uma cópia em Ficheiro > Restabelecer.";
 "take.range.short" = "Resta áudio antigo depois do excerto, a partir de %@. Ouça-o e apague o que não quiser.";
+"take.range.wait" = "O excerto %1$lld começa em %2$@.";
+"take.range.read" = "A gravar o excerto %1$lld. Tempo restante: %2$@.";
+"take.range.done" = "O excerto %lld já tem o seu intervalo. O áudio antigo está a tocar.";
 "take.recovered" = "O excerto %lld foi recuperado.";
 "take.unplaced" = "Áudio que não está em nenhuma faixa:";
 "take.unplaced.redo" = "Refazer traz este áudio de volta.";

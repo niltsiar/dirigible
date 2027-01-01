@@ -525,6 +525,9 @@
 "take.range.no.clip" = "Ein Teil von Take %1$lld auf \U201E%2$@\U201C hat kein Audio im Bereich. Nimm den Bereich erneut auf.";
 "take.range.lost" = "Das alte Audio von \U201E%@\U201C wurde nicht behalten. Hole es aus einem Backup in Ablage > Zurücksetzen auf.";
 "take.range.short" = "Nach dem Take bleibt altes Audio, ab %@. Spiele es ab und lösche, was du nicht willst.";
+"take.range.wait" = "Take %1$lld beginnt in %2$@.";
+"take.range.read" = "Take %1$lld wird aufgenommen. Noch %2$@.";
+"take.range.done" = "Take %lld hat seinen Bereich. Das alte Audio läuft.";
 "take.recovered" = "Take %lld wurde wiederhergestellt.";
 "take.unplaced" = "Audio, das auf keiner Spur liegt:";
 "take.unplaced.redo" = "„Wiederholen“ bringt dieses Audio zurück.";

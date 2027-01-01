@@ -525,6 +525,9 @@
 "take.range.no.clip" = "Parte del take %1$lld su \U201C%2$@\U201D non ha audio nell\U2019intervallo. Registra di nuovo l\U2019intervallo.";
 "take.range.lost" = "Il vecchio audio di \U201C%@\U201D non è stato conservato. Recuperalo da un backup in File > Ripristina a.";
 "take.range.short" = "Resta vecchio audio dopo il take, da %@. Ascoltalo ed elimina ciò che non vuoi.";
+"take.range.wait" = "Il take %1$lld inizia tra %2$@.";
+"take.range.read" = "Registrazione del take %1$lld. Restano %2$@.";
+"take.range.done" = "Il take %lld ha il suo intervallo. Si sente il vecchio audio.";
 "take.recovered" = "Il take %lld è stato recuperato.";
 "take.unplaced" = "Audio che non è su nessuna traccia:";
 "take.unplaced.redo" = "Con Ripristina, questo audio torna al suo posto.";

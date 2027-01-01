@@ -525,6 +525,9 @@
 "take.range.no.clip" = "Parte de la toma %1$lld en \U00AB%2$@\U00BB no tiene audio en el rango. Graba el rango de nuevo.";
 "take.range.lost" = "El audio antiguo de \U00AB%@\U00BB no se conservó. Recupéralo de una copia en Archivo > Volver a.";
 "take.range.short" = "Queda audio antiguo después de la toma, desde %@. Escúchalo y borra lo que no quieras.";
+"take.range.wait" = "La toma %1$lld empieza en %2$@.";
+"take.range.read" = "Grabando la toma %1$lld. Quedan %2$@.";
+"take.range.done" = "La toma %lld ya tiene su rango. Suena el audio antiguo.";
 "take.recovered" = "Se recuperó la toma %lld.";
 "take.unplaced" = "Audio que no está en ninguna pista:";
 "take.unplaced.redo" = "Rehacer recupera este audio.";

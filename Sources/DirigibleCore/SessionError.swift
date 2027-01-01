@@ -35,8 +35,11 @@ public enum SessionError: Error, Hashable, Sendable {
         case foreignClip(ClipID)
         /// The neighbors of the passage cover all audio of this reading.
         case covered(Int)
-        /// The reading has another length, and this track has a clip in the range.
+        /// The reading has another length, and this track has a clip or a passage in the range.
         case otherVoice(TrackID)
+        /// The reading has another length. A marker or a clip of a follow track starts at this frame, and a swap
+        /// back would put it at another frame.
+        case startWouldMove(Frames)
     }
 
     case duplicateID(String)

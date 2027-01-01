@@ -115,8 +115,8 @@ extension Session {
     /// Makes `range` longer or shorter by `change` frames, on each track of `tracks` in one edit: a ripple
     /// insert at its end, or a ripple delete of its last frames. So the later material moves by `change`. The
     /// range has at least the frames that it loses. A `change` of 0 changes nothing. The tracks, `naming`, and
-    /// the refusals are those of `rippleInsert` and `rippleDelete`. A throw changes nothing. Give each passage of
-    /// a track that moves as one piece to `keeping`: it keeps its length and its positions (decision 0090).
+    /// the refusals are those of `rippleInsert` and `rippleDelete`. A throw changes nothing. Give each passage to
+    /// `keeping` when the edit cuts no clip of a passage: it keeps its length and its positions (decision 0090).
     package mutating func changeLength(
         of range: Range<Frames>, by change: Frames, on tracks: [TrackID], naming: [TrackID],
         keeping: Set<PassageID> = []

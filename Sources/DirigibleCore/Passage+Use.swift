@@ -14,8 +14,8 @@ extension Session {
     /// covered. Each edge gets the crossfade of `edgeCrossfade(after:in:)`. The reading that plays changes nothing.
     ///
     /// It refuses an unknown passage or reading, a passage with no range for a swap (`swapRange(of:)`), a reading
-    /// with no audio in the visible range, and, when audio moves, a clip of another track in the visible range. A
-    /// follow track is no reason to refuse: no ripple cuts its clips (decision 0073). A throw changes nothing.
+    /// with no audio in the visible range, and, when audio moves, another voice in the visible range
+    /// (`otherVoice(in:besides:)`) or a point that a swap back would not put back. A throw changes nothing.
     @discardableResult
     package mutating func useReading(_ number: Int, of id: PassageID) throws(SessionError) -> ReadingUse {
         let (at, reading) = try findReading(number, of: id)
@@ -27,12 +27,13 @@ extension Session {
         let shown = head < reading.length - tail ? reading.parts(in: head..<(reading.length - tail)) : []
         guard !shown.isEmpty else { throw .readingRefused(id, .covered(number)) }
         let moved = reading.length - range.length
-        if moved != .zero,
-            let voice = tracks.first(where: {
-                $0.id != track && !$0.isFollowTrack && !$0.clips.clips(overlapping: range.visible).isEmpty
-            })
-        {
-            throw .readingRefused(id, .otherVoice(voice.id))
+        if moved != .zero {
+            if let voice = otherVoice(in: range.visible, besides: [track]) {
+                throw .readingRefused(id, .otherVoice(voice))
+            }
+            if let frame = pointToLose(after: range, movedBy: moved, on: track) {
+                throw .readingRefused(id, .startWouldMove(frame))
+            }
         }
 
         var copy = self
@@ -41,11 +42,10 @@ extension Session {
         copy.passages[at] = try passage.replacing(
             present, playing: number, unplacedAtStart: head, unplacedAtEnd: tail, files: files)
         copy.tracks[index].clips.remove(ids: Set(tracks[index].clips.filter { $0.link?.passage == id }.map(\.id)))
-        // The visible range is empty on this track now, so its other clips move and none is cut.
-        // The passages beside this one keep their places, so a swap back gives them back as they were.
+        // No clip is in the visible range now, so the other clips only move and none is cut. So each other passage
+        // keeps its length, also one whose silent end is in the range behind a clip.
         try copy.changeLength(
-            of: range.visible, by: moved, on: tracks.map(\.id), naming: [track],
-            keeping: Set(tracks[index].clips.compactMap { $0.link?.passage }))
+            of: range.visible, by: moved, on: tracks.map(\.id), naming: [track], keeping: Set(passages.map(\.id)))
 
         let onTracks = copy.clipIDs
         var taken = copy.takenClipIDs
@@ -68,6 +68,31 @@ extension Session {
         }
         self = copy
         return ReadingUse(coveredAtStart: head, coveredAtEnd: tail, moved: moved)
+    }
+
+    /// The first track, not in `tracks` and no follow track, that has audio of its own in `range`: a clip, or the
+    /// visible range of a passage, also where it is silent. A ripple of `range` would cut it. No ripple cuts the
+    /// clips of a follow track (decision 0073).
+    package func otherVoice(in range: Range<Frames>, besides tracks: Set<TrackID>) -> TrackID? {
+        self.tracks.first { track in
+            guard !tracks.contains(track.id), !track.isFollowTrack else { return false }
+            return !track.clips.clips(overlapping: range).isEmpty
+                || Set(track.clips.compactMap { $0.link?.passage }).contains {
+                    passageRange($0, on: track.id)?.visible.overlaps(range) == true
+                }
+        }?.id
+    }
+
+    /// The first marker or clip start of a follow track that a swap of the passage at `range` on `track` moves, and
+    /// that a swap back leaves at another frame. `move` is the move of the later audio, not 0.
+    ///
+    /// A shorter reading puts each point of the removed frames on one frame, and a later insert moves all points
+    /// there. A point in the unplaced frames at the end is such a point of the swap before.
+    private func pointToLose(after range: PassageRange, movedBy move: Frames, on track: TrackID) -> Frames? {
+        let end = range.visible.upperBound
+        let lost = min(end + min(move, .zero), range.full.upperBound - range.listedAtEnd)..<end
+        let starts = tracks.filter { $0.isFollowTrack && $0.id != track }.flatMap(\.clips).map(\.start)
+        return (starts + markers.values.map(\.position)).filter(lost.contains).min()
     }
 
     /// Removes the reading `number` from the passage. Its files stay in the pool. When only the reading that

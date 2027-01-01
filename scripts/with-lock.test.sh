@@ -883,7 +883,7 @@ reset_builders
 marks="$repo/.git/dirigible-bench-marks" frees="$repo/.git/dirigible-lock-free" bmlog="$tmp/bm.log"
 export BM_LOG="$bmlog"
 mkdir -p "$fake/bm" "$repo/.build/debug"
-printf '#!/bin/bash\necho "L-start $*" >> "$BM_LOG"\nsleep "${BM_SLEEP:-0}"\necho L-end >> "$BM_LOG"\n' > "$fake/bm/make"
+printf '#!/bin/bash\necho "L-start $*" >> "$BM_LOG"\nsleep "${BM_SLEEP:-0}"\nwhile [[ -e "${BM_HOLD:-}" ]]; do sleep 0.1; done\necho L-end >> "$BM_LOG"\n' > "$fake/bm/make"
 printf '#!/bin/bash\necho "RAN-swift $*" >> "$BM_LOG"\n' > "$fake/bm/swift"
 printf '#!/bin/bash\necho W-start >> "$BM_LOG"\nsleep 2\necho W-end >> "$BM_LOG"\n' > "$repo/.build/debug/whisper"
 printf '#!/bin/bash\necho "RAN-built $*" >> "$BM_LOG"\n' > "$repo/.build/debug/stub"
@@ -1041,15 +1041,21 @@ fi
 
 # A lock-free call that runs when the marked call starts: the marked command starts after it ends,
 # and a lock-free call that starts after the marker waits for the command. The file of the
-# lock-free call is named after its pid while it runs.
+# lock-free call is named after its pid while it runs. The call runs until the test removes its hold file.
 : > "$bmlog"
+: > "$tmp/hold"
 reset_builders
-BM_SLEEP=2 "$repo/scripts/with-lock.sh" "$fake/bm/make" test-hooks HOOK_TESTS=a > "$tmp/free.out" 2>&1 &
+BM_HOLD="$tmp/hold" "$repo/scripts/with-lock.sh" "$fake/bm/make" test-hooks HOOK_TESTS=a > "$tmp/free.out" 2>&1 &
 inner=$!
 until_true 50 free_up || fail 'lock-free call in flight: no lock-free file'
 is 'lock-free file name' "$(ls "$frees" 2>/dev/null)" "$inner"
-WITH_LOCK_MAX_WAIT=30 "$repo/scripts/with-lock.sh" --bench-mark bash -c "echo M-start >> '$bmlog'; sleep 0.3; echo M-end >> '$bmlog'" > "$tmp/bm.out" 2>&1
+WITH_LOCK_MAX_WAIT=30 "$repo/scripts/with-lock.sh" --bench-mark bash -c "echo M-start >> '$bmlog'; echo M-end >> '$bmlog'" > "$tmp/bm.out" 2>&1 &
+waiter=$!
+until_true 50 bm_ready || fail 'lock-free call in flight: no marker of the marked call'
+rm -f "$tmp/hold"
+wait "$waiter"
 is 'lock-free call in flight, then the marked call: exit' "$?" 0
+waiter=""
 wait "$inner"
 inner=""
 is 'lock-free call in flight, then the marked call: order' "$(bm_events)" 'L-start L-end wait-load M-start M-end'

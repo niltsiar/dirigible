@@ -74,6 +74,14 @@ struct CorrectPlacesTests {
         }
     }
 
+    /// `words(matching:)` lists the place too, so an agent that reads the list first sees each word that changes.
+    @Test(arguments: PlaceCases.marksOfOtherScripts) func aMarkOfAnotherScriptIsNoPartOfAWord(mark: String) throws {
+        let session = try phraseSession("cloud\(mark) es \(mark)Cloud")
+        let places = session.places(of: "cloud", to: try CorrectedText("Claude"))
+        #expect(session.hostText(with: places) == "Claude\(mark) es \(mark)Claude")
+        #expect(session.words(matching: "cloud").map(\.occurrence) == places.flatMap(\.words).map(\.occurrence))
+    }
+
     /// Two times gives the result of one time, and the loose match of `words(matching:)` lists each word of a place.
     @Test func twoTimesGivesTheResultOfOneTime() throws {
         var random = SeededGenerator(seed: 180)

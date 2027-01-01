@@ -97,6 +97,13 @@ extension Character {
     fileprivate var isSentenceMark: Bool {
         if isASCII { return isWhitespace || ",.:;?!\"'()[]{}-".contains(self) }
         if "\u{BF}\u{A1}\u{2026}".contains(self) || isWhitespace { return true }
+        // Full width, ideographic, Arabic, and the danda.
+        if "\u{FF01}\u{FF02}\u{FF07}\u{FF0C}\u{FF0E}\u{FF1A}\u{FF1B}\u{FF1F}".contains(self)
+            || "\u{3001}\u{3002}\u{FF61}\u{FF64}".contains(self)
+            || "\u{60C}\u{61B}\u{61F}\u{6D4}\u{964}\u{965}".contains(self)
+        {
+            return true
+        }
         return switch unicodeScalars.first?.properties.generalCategory {
         case .initialPunctuation, .finalPunctuation, .openPunctuation, .closePunctuation, .dashPunctuation: true
         default: false
@@ -105,7 +112,7 @@ extension Character {
 
     fileprivate var isQuote: Bool {
         let category = unicodeScalars.first?.properties.generalCategory
-        return "\"'".contains(self) || category == .initialPunctuation || category == .finalPunctuation
+        return "\"'\u{FF02}\u{FF07}".contains(self) || category == .initialPunctuation || category == .finalPunctuation
     }
 }
 

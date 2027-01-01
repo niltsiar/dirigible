@@ -81,6 +81,16 @@ enum PlaceCases {
         ("Cloud, cloud, y Cloud", "Cloud,", "Cloud.", "Cloud. Cloud. y Cloud"),
         ("cloud code y cloud", "cloud", "Cloud Code", "cloud code y Cloud Code"),
         ("¿Cloud? ¡cloud!", "cloud", "Claude", "¿Claude? ¡Claude!"),
+        ("cloud\u{FF0C} cloud\u{3002}", "cloud\u{FF0C}", "Claude\u{FF0C}", "Claude\u{FF0C} Claude\u{3002}"),
+        ("\u{FF02}cloud\u{FF02}", "cloud", "\"Claude\"", "\u{FF02}Claude\u{FF02}"),
+        ("C\u{FF03} y C\u{FF0C}", "C", "Go", "C\u{FF03} y Go\u{FF0C}"),
+    ]
+
+    /// The marks of a sentence in other scripts: full width, ideographic, Arabic, and the danda.
+    static let marksOfOtherScripts = [
+        "\u{FF01}", "\u{FF02}", "\u{FF07}", "\u{FF0C}", "\u{FF0E}", "\u{FF1A}", "\u{FF1B}", "\u{FF1F}",
+        "\u{3001}", "\u{3002}", "\u{FF61}", "\u{FF64}", "\u{60C}", "\u{61B}", "\u{61F}", "\u{6D4}", "\u{964}",
+        "\u{965}",
     ]
 
     private static let names = [

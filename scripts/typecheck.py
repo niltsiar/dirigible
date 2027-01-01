@@ -6,10 +6,12 @@ Changed files: the working tree against the merge base of HEAD and BASE (default
 untracked and deleted files too, or with --paths those on stdin. It checks each changed module, each
 product module that depends on one, and with ALL=1 each module. With --patch <file>..., it checks each
 patch by itself on a copy of its files, and prints one line for each: only the modules that the patch
-changes, against the other modules with no patch. The compile flags come from the build
-manifest of this tree, else of another worktree. Exit 0: no error. 1: an error. 2: it cannot check.
+changes, against the other modules with no patch. So it does not check a patch that changes two modules
+when one of them needs the other, or a patch that it cannot read: the line says so, and the other patches
+are checked. The compile flags come from the build manifest of this tree, else of another worktree.
+Exit 0: no error. 1: an error. 2: it cannot check, or not each patch.
 A hand-back file must stop at 1 and go on to the build at 2, and make gives 2 for both. Its line, after
-the cd to the worktree (bash 3.2 needs the exit, also with set -e):
+the cd to the worktree, with --patch <file>... for its patches (bash 3.2 needs the exit, also with set -e):
   WITH_LOCK_NO_CAP=1 scripts/with-lock.sh python3 scripts/typecheck.py || [ $? -eq 2 ] || exit 1
 """
 import glob
@@ -47,7 +49,7 @@ def command(*args):
     except FileNotFoundError:
         raise Cannot(f"{args[0]} is missing")
     if done.returncode:
-        raise Cannot(f"`{' '.join(args)}` failed: {done.stderr.strip()[-2000:]}")
+        raise Cannot(f"`{' '.join(args)}` failed: {(done.stderr.strip() or done.stdout.strip())[-2000:]}")
     return done.stdout
 
 
@@ -220,20 +222,33 @@ def errors(lines):
 
 def patched(patch, folder, targets):
     """Applies a patch to copies of its files in `folder`. Returns the source list of each module that it changes."""
-    names = set(re.findall(r"^(?:---|\+\+\+) [ab]/(.+)$", (read(patch) or b"").decode(errors="replace"), re.MULTILINE))
+    text = read(patch)
+    if text is None:
+        raise Cannot("no such file")
+    # The prefixes of git: a b, i w c o with diff.mnemonicPrefix, and 1 2 with --no-index. A tab can end a name.
+    names = set(re.findall(r"^(?:---|\+\+\+) [abciow12]/([^\t\n]+)", text.decode(errors="replace"), re.MULTILINE))
+    # A target with no Swift source is a C target, and its headers count.
+    changed = {}
+    for target, place in targets.items():
+        own = {name for name in names if has(place, name) and (name.endswith(".swift") or not place["sources"])}
+        if own:
+            changed[target] = own
+    if not any(targets[target]["sources"] for target in changed):
+        raise Cannot("no Swift file of a module in it")
+    for target in changed:
+        for other in changed:
+            if other in targets[target]["reach"]:
+                raise Cannot(f"it changes {other} and {target}, and {target} needs {other}")
     for name in names:
         os.makedirs(os.path.dirname(f"{folder}/{name}"), exist_ok=True)
         if os.path.exists(f"{TREE}/{name}"):
             shutil.copy(f"{TREE}/{name}", f"{folder}/{name}")
     command("patch", "-p1", "-s", "-f", "-d", folder, "-i", os.path.abspath(patch))
     sources = {}
-    for target, place in targets.items():
-        own = {name for name in names if name.endswith(".swift") and has(place, name)}
-        if own:
-            kept = [path for path in place["sources"] if os.path.relpath(path, TREE) not in own]
+    for target, own in changed.items():
+        if targets[target]["sources"]:
+            kept = [path for path in targets[target]["sources"] if os.path.relpath(path, TREE) not in own]
             sources[target] = kept + sorted(f"{folder}/{name}" for name in own if os.path.exists(f"{folder}/{name}"))
-    if not sources:
-        raise Cannot(f"{patch} changes no Swift file of a module")
     return sources
 
 
@@ -254,7 +269,14 @@ def compile_module(out, name, kind, call, sources):
 def check(out, paths, check_all, patches):
     targets = package_targets(out)
     checked, left, no_swift = select(targets, paths, check_all)
-    changes = {patch: patched(patch, f"{out}/patch-{at}", targets) for at, patch in enumerate(patches)}
+    changes = {}
+    for at, patch in enumerate(patches):
+        try:
+            changes[at] = patched(patch, f"{out}/patch-{at}", targets)
+        except Cannot as fault:
+            print(f"{patch}: not checked: {fault}", flush=True)
+    if patches and not changes:
+        return 2
     if patches:
         checked, left, no_swift = set().union(*changes.values()), [], []
     if no_swift:
@@ -305,11 +327,11 @@ def check(out, paths, check_all, patches):
                 continue
             if not report(name, kind, call + extra, target["sources"]) and kind == "module":
                 broken.add(name)
-    for at, (patch, sources) in enumerate(changes.items()):
+    for at, sources in changes.items():
         good = not skipped and all([
             report(name, f"patch-{at}-check", [calls[name][0], *flags(calls[name], donor_modules, out), "-Onone", *SIL],
                    files, at) for name, files in sources.items()])
-        print(f"{patch}: {'ok' if good else 'FAULT'}", flush=True)
+        print(f"{patches[at]}: {'ok' if good else 'FAULT'}", flush=True)
     if skipped:
         print(f"typecheck: not checked, a module that they need failed: {', '.join(skipped)}")
     if left:
@@ -320,7 +342,7 @@ def check(out, paths, check_all, patches):
             raise Cannot(f"{donor} changed during the check: {again}")
     if unclear and not printed:
         raise Cannot("the compiler failed, and no error is in a file of this tree")
-    return 1 if printed else 0
+    return 1 if printed else 2 if len(changes) < len(patches) else 0
 
 
 def sweep():

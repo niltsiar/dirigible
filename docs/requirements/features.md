@@ -157,7 +157,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F143 | Keyboard ripple trims (Q and W) | Hindenburg PRO | Later | R7 |
 | F144 | Track > Arm Track (Shift-R), and Option-click to arm all tracks | Hindenburg PRO, Pro Tools | Release 11 | R3 |
 | F145 | Agent setup for MCP clients other than Claude Code | user 2026-10-12 | Later (Copy Setup Command for Claude Code, Codex, opencode, and any MCP app shipped in Release 3 run 6; other clients are later) | R16 |
-| F146 | The take length during a take | Hindenburg PRO | done, Release 1 run 3 (the take banner shows the time of the take) | R1 |
+| F146 | The take length during a take | Hindenburg PRO | done, Release 10 run 9 (the take banner shows the time of the take since Release 1; run 9 corrects this row) | R1 |
 | F147 | Agent tools for peaks, capture place, take finalize, capture add, and file add | brief R16 (decision 0041 parity list) | Later | R16 |
 | F148 | A clip mark on a live peak at 0 dBFS during a take | Audacity | Release 11 | R3 |
 | F149 | Split a whole stereo track into L and R tracks that replace it | Audacity | Later | R7 |

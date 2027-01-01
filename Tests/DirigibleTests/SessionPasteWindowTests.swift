@@ -57,7 +57,7 @@ import Testing
         #expect(pasted?.track == "t2" && pasted?.clip.file == "f1 2" && pasted?.clip.length == 48_000)
         #expect(
             second.timeline.selection
-                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"], trackSource: .pasted)))
+                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"], records: .armed)))
         #expect(studio.playhead == 96_000 && window.firstResponder === second.timelineView?.lanes, "C20")
         await second.close()
     }
@@ -110,7 +110,7 @@ import Testing
         #expect(studio.session.clip("half@0")?.clip.length == 24_000, "the clip scales to 0.5 s at 48 kHz")
         #expect(
             second.timeline.selection
-                == .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t2"], trackSource: .pasted)))
+                == .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t2"], records: .armed)))
         await first.close()
         await second.close()
     }

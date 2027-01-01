@@ -18,8 +18,8 @@ struct RecordScopeTests {
     }
 
     /// The range 48,000 to 96,000.
-    func range(_ tracks: Set<TrackID>, _ source: Marks.TrackSource) -> Selection {
-        .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: tracks, trackSource: source))
+    func range(_ tracks: Set<TrackID>, _ records: Marks.RecordTracks) -> Selection {
+        .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: tracks, records: records))
     }
 
     /// The other person is armed and highlighted, and does not record.
@@ -31,8 +31,10 @@ struct RecordScopeTests {
         #expect(
             try range(["t1", "t2"], .words(["t1", "t2"])).recordScope(in: session, armed: []).tracks == ["t1", "t2"],
             "words of both")
-        #expect(throws: RecordScopeRefusal.noSelection, "an Undo removed the track of the words") {
-            try range(["t1", "t2"], .words(["gone"])).recordScope(in: session, armed: ["t1"])
+        for records in [Marks.RecordTracks.words(["gone"]), .named(["gone"])] {
+            #expect(throws: RecordScopeRefusal.noSelection, "an Undo removed the track: \(records)") {
+                try range(["t1", "t2"], records).recordScope(in: session, armed: ["t1"])
+            }
         }
     }
 
@@ -75,7 +77,9 @@ struct RecordScopeTests {
         #expect(try out.recordScope(in: long, armed: []).range == 48_000..<130_000, "O keeps its end")
         let moved = Selection.range(words.settingIn(60_000, in: long))
         #expect(try moved.recordScope(in: long, armed: []).range == 60_000..<144_000, "I keeps the pause")
-        #expect(try range(["t1"], .chosen).recordScope(in: long, armed: []).range == 48_000..<96_000, "a drawn range")
+        #expect(
+            try range(["t1"], .named(["t1"])).recordScope(in: long, armed: []).range == 48_000..<96_000, "a drawn range"
+        )
     }
 
     /// With words and a clip start at random places, the added pause is at most 1 s, and it has no word, no clip
@@ -126,8 +130,11 @@ struct RecordScopeTests {
     /// A ruler drag, I and O, and a paste choose no track.
     @Test func aRangeByDefaultNamesTheArmedTracks() throws {
         let one = try Self.withInputs(Fixture.session(), tracks: ["t1"])
-        for source in [Marks.TrackSource.byDefault, .pasted] {
-            let all = range(["t1", "t2", "t3"], source)
+        for source in ["default", "paste"] {
+            let all = Selection.range(
+                Marks(
+                    inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2", "t3"], tracksByDefault: source == "default",
+                    records: .armed))
             func tracks(_ session: Session, armed: Set<TrackID>) throws -> [TrackID] {
                 try all.recordScope(in: session, armed: armed).tracks
             }
@@ -142,7 +149,7 @@ struct RecordScopeTests {
         }
     }
 
-    /// The user selected one clip, so the tracks that the drag adds record only when they are armed.
+    /// The user named the track of the clip, and the tracks that the drag adds do not record, armed or not.
     @Test func aShiftDragOnTheRulerFromAClipAddsNoTrack() throws {
         let session = try Self.withInputs(Fixture.session(), tracks: ["t1", "t2", "t3"])
         let context = GestureContext(
@@ -156,12 +163,12 @@ struct RecordScopeTests {
         let dragged = try #require(selections.last)
         #expect(
             try dragged.recordScope(in: session, armed: ["t2"])
-                == RecordScope(range: 48_000..<168_000, tracks: ["t2"]))
+                == RecordScope(range: 48_000..<168_000, tracks: ["t1"]))
     }
 
     @Test func aChosenTrackRecordsWithItsInput() throws {
         func tracks(_ chosen: Set<TrackID>) throws -> [TrackID] {
-            try range(chosen, .chosen).recordScope(in: session, armed: []).tracks
+            try range(chosen, .named(chosen)).recordScope(in: session, armed: []).tracks
         }
         #expect(try tracks(["t2", "t1"]) == ["t1", "t2"], "in session order, not armed")
         #expect(try tracks(["t1", "t3"]) == ["t1"], "the track with no input does not record")

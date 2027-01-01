@@ -22,7 +22,7 @@ extension Selection {
                 try session.duplicate(range, on: tracks)
                 let end = range.upperBound + (range.upperBound - range.lowerBound)
                 return .range(
-                    Marks(inPoint: range.upperBound, outPoint: end, tracks: Set(tracks), trackSource: .pasted))
+                    Marks(inPoint: range.upperBound, outPoint: end, tracks: Set(tracks), records: .armed))
             case .clips(let ids):
                 let pasted = try session.duplicate(ids)
                 return ClipSet(Set(pasted)).map { .clips($0) } ?? .none
@@ -61,7 +61,7 @@ extension Selection {
         switch excerpt.kind {
         case .range:
             self = .range(
-                Marks(inPoint: start, outPoint: start + excerpt.length, tracks: Set(tracks), trackSource: .pasted))
+                Marks(inPoint: start, outPoint: start + excerpt.length, tracks: Set(tracks), records: .armed))
         case .clips: self = ClipSet(Set(ids)).map { .clips($0) } ?? .none
         }
     }

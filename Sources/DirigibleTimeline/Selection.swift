@@ -67,17 +67,20 @@ public enum Selection: Hashable, Sendable {
 
     /// A click on the header of `track`. A range keeps its points; a clip set becomes a range with
     /// no points. Command toggles the track. Shift spans the tracks in session order from the
-    /// selected tracks, or the tracks of the words, to `track`.
+    /// selected tracks, or the tracks of the words, to `track`. It names only the span from the named tracks.
     public func clickingHeader(_ track: TrackID, command: Bool, shift: Bool, in session: Session) -> Selection {
         let marks = live(in: session).marks ?? Marks()
         if command { return .range(marks.toggled(track)) }
-        var tracks: Set<TrackID> = [track]
-        if shift {
-            let picked = marks.pickedTracks.union([track])
-            let lanes = session.tracks.indices.filter { picked.contains(session.tracks[$0].id) }
-            if let first = lanes.first, let last = lanes.last { tracks = Set(session.tracks[first...last].map(\.id)) }
+        func span(from tracks: Set<TrackID>) -> Set<TrackID> {
+            let ends = tracks.union([track])
+            let lanes = session.tracks.indices.filter { ends.contains(session.tracks[$0].id) }
+            guard shift, let first = lanes.first, let last = lanes.last else { return [track] }
+            return Set(session.tracks[first...last].map(\.id))
         }
-        return .range(Marks(inPoint: marks.inPoint, outPoint: marks.outPoint, tracks: tracks))
+        return .range(
+            Marks(
+                inPoint: marks.inPoint, outPoint: marks.outPoint, tracks: span(from: marks.pickedTracks),
+                records: .named(span(from: marks.records.tracks))))
     }
 }
 

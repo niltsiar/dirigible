@@ -10,7 +10,7 @@ public struct RecordScope: Hashable, Sendable {
 
 /// Why a selection gives no `RecordScope`.
 public enum RecordScopeRefusal: Error, Hashable, Sendable {
-    /// No range with frames, no clip, or no track of the words left in the session.
+    /// No range with frames, no clip, or no named track left in the session.
     case noSelection
     /// The user chose no track, two or more tracks have an input, and none of them is armed.
     case noArmedTrack
@@ -23,22 +23,25 @@ public enum RecordScopeRefusal: Error, Hashable, Sendable {
 extension Selection {
     /// The tracks of `candidates` that the selection names, in session order: those that the user chose by
     /// their words, lanes, headers, or clips. When the user chose none, the only candidate, else the armed
-    /// ones.
+    /// ones, less those that the user took out.
     public func namedTracks(among candidates: Set<TrackID>, armed: Set<TrackID>, in session: Session) -> [TrackID] {
         let marks = live(in: session).rangeMarks(in: session)
         let ordered = session.tracks.map(\.id).filter(candidates.contains)
-        switch marks.trackSource {
-        case .words(let words): return ordered.filter(words.contains)
-        case .chosen where !marks.tracks.isEmpty: return ordered.filter(marks.tracks.contains)
-        case .chosen, .byDefault, .pasted: return ordered.count == 1 ? ordered : ordered.filter(armed.contains)
+        let unnamed = ordered.count == 1 ? ordered : ordered.filter(armed.contains)
+        switch marks.records {
+        case .armed: return unnamed
+        case .armedSelected: return unnamed.filter(marks.tracks.contains)
+        case .named(let named), .words(let named): return ordered.filter(named.contains)
         }
     }
 
     /// The range of the selection, and the tracks with an input that it names, armed or not. A word
     /// selection ends in the pause after its last word.
     public func recordScope(in session: Session, armed: Set<TrackID>) throws(RecordScopeRefusal) -> RecordScope {
-        let source = live(in: session).marks?.trackSource
-        guard let range = span(in: session), source != .words([]) else { throw .noSelection }
+        let records = live(in: session).marks?.records
+        let named = records?.tracks ?? []
+        guard let range = span(in: session), named.isEmpty || session.tracks.contains(where: { named.contains($0.id) })
+        else { throw .noSelection }
         let inputs = Set(session.tracks.filter { $0.route != nil }.map(\.id))
         let tracks = namedTracks(among: inputs, armed: armed, in: session)
         guard !tracks.isEmpty else {
@@ -54,7 +57,7 @@ extension Selection {
             if let other { throw .otherClip(other) }
             return RecordScope(range: range, tracks: tracks)
         case .range:
-            guard case .words = source else { return RecordScope(range: range, tracks: tracks) }
+            guard case .words = records else { return RecordScope(range: range, tracks: tracks) }
             let end = Self.pauseEnd(after: range.upperBound, on: tracks, in: session)
             return RecordScope(range: range.lowerBound..<end, tracks: tracks)
         }

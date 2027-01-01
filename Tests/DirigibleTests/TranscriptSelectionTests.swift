@@ -21,7 +21,7 @@ import Testing
 
     /// A range on all tracks that the words of t1 gave.
     static func range(_ start: Frames, _ end: Frames) -> Selection {
-        .range(Marks(inPoint: start, outPoint: end, tracks: tracks, trackSource: .words(["t1"])))
+        .range(Marks(inPoint: start, outPoint: end, tracks: tracks, records: .words(["t1"])))
     }
 
     static let host: [(Double, Double, String)] = [

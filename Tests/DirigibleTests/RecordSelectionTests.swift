@@ -18,7 +18,7 @@ import os
     static let all: Set<TrackID> = ["t1", "t2", "t3"]
     /// "Second part" of Host, as the pane selects it.
     static let second = Selection.range(
-        Marks(inPoint: 288_000, outPoint: 336_000, tracks: all, trackSource: .words(["t1"])))
+        Marks(inPoint: 288_000, outPoint: 336_000, tracks: all, records: .words(["t1"])))
 
     init() throws { words = try TranscriptSelectionTests() }
 
@@ -86,8 +86,11 @@ import os
 
         model.timeline.scale = TimelineScale(framesPerPoint: 960)
         await until("the lanes take the zoom") { view.framesPerPoint == 960 }
-        let drags = [("a ruler drag", 420.0, 480.0, 10.0), ("a drag of the out edge", 350.0, 400.0, 20.0)]
-        for (name, from, to, y) in drags {
+        let drags: [(String, Double, Double, Double, [TrackID])] = [
+            ("a ruler drag, which is a new range", 420, 480, 10, ["t1", "t2"]),
+            ("a drag of the out edge", 350, 400, 20, ["t1"]),
+        ]
+        for (name, from, to, y, tracks) in drags {
             model.timeline.selection = Self.second
             await until("the ruler shows the selection") { view.ruler.inputs?.marks == Self.second.marks }
             view.ruler.mouseDown(with: try rulerMouse(.leftMouseDown, from, y, in: view))
@@ -96,7 +99,7 @@ import os
             let marks = try #require(model.timeline.selection.marks)
             let (start, end) = (try #require(marks.inPoint), try #require(marks.outPoint))
             try #require(end != 336_000 && start < end, "\(name) did nothing")
-            expect(await press(model, studio), start..<end, ["t1"], "\(name)")
+            expect(await press(model, studio), start..<end, tracks, "\(name)")
         }
         await model.close()
     }

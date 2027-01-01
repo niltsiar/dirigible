@@ -3,9 +3,9 @@ import Testing
 
 @testable import DirigibleTimeline
 
-/// Who chose the tracks of the marks, after each action of the user. The fixture has t1, t2, and t3 at 480
-/// frames per point, with a gap on each lane from x 400 pt on. A word selection marks each track that its
-/// Cut ripples, and only some of them have its words.
+/// The tracks that record after each action of the user, and the tracks that a ripple names. The fixture has t1,
+/// t2, and t3 at 480 frames per point, with a gap on each lane from x 400 pt on. A word selection marks each
+/// track that its Cut ripples, and only some of them have its words.
 struct TrackSourceTests {
     let session: Session
     let all: Set<TrackID> = ["t1", "t2", "t3"]
@@ -14,7 +14,7 @@ struct TrackSourceTests {
 
     /// The range 48,000 to 96,000 of a selection of words on `words`.
     func wordMarks(_ tracks: Set<TrackID>, words: Set<TrackID>) -> Marks {
-        Marks(inPoint: 48_000, outPoint: 96_000, tracks: tracks, trackSource: .words(words))
+        Marks(inPoint: 48_000, outPoint: 96_000, tracks: tracks, records: .words(words))
     }
 
     /// The selection after a press at `from` and a mouse-up at `to`.
@@ -39,25 +39,131 @@ struct TrackSourceTests {
         return try #require(drag(selection, from: place, to: place, shift: shift, command: command))
     }
 
-    @Test func aRulerDragKeepsTheTracksOfTheWords() {
-        for source in [Marks.TrackSource.words(["t1"]), .chosen, .pasted] {
-            let marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2"], trackSource: source)
-            func ruler(_ from: Double, _ to: Double, y: Double = 10, shift: Bool = false) -> Marks? {
-                drag(.range(marks), from: .ruler(x: from, y: y), to: .ruler(x: to, y: y), shift: shift)?.marks
-            }
-            let results: [(String, Marks?)] = [
-                ("a ruler drag", ruler(250, 350)), ("a Shift-drag on the ruler", ruler(250, 350, shift: true)),
-                ("a drag of the in point", ruler(100, 150, y: 20)),
-                ("a drag of the out point", ruler(200, 250, y: 20)),
-                ("I", marks.settingIn(60_000, in: session)), ("O", marks.settingOut(60_000, in: session)),
-                ("a nudge", marks.nudge(by: 480, in: session)?.marks),
-            ]
-            for (action, result) in results {
-                #expect(result?.trackSource == source, "\(action) after \(source)")
-                #expect(result?.tracks == ["t1", "t2"], "\(action) after \(source)")
-                #expect(result?.inPoint != marks.inPoint || result?.outPoint != marks.outPoint, "\(action) did nothing")
+    // MARK: Who records
+
+    /// The tracks that record with only t3 armed, and the tracks that a ripple names, as the digits of their IDs: "12 3".
+    /// "0" is none by default, and "-" is a refusal or no range.
+    func outcome(_ selection: Selection?) throws -> String {
+        func digits(_ tracks: [TrackID]) -> String {
+            tracks.isEmpty ? "0" : tracks.map { String($0.rawValue.dropFirst()) }.joined()
+        }
+        let selection = try #require(selection)
+        let inputs = try RecordScopeTests.withInputs(session, tracks: ["t1", "t2", "t3"])
+        let records = (try? selection.recordScope(in: inputs, armed: ["t3"])).map { digits($0.tracks) } ?? "-"
+        let scope = selection.marks?.rippleScope(selectedOnly: false, in: session)
+        return records + " " + (scope.map { digits($0.named) } ?? "-")
+    }
+
+    func ruler(_ selection: Selection, _ from: Double, _ to: Double, y: Double = 10, shift: Bool = false) -> Selection?
+    {
+        drag(selection, from: .ruler(x: from, y: y), to: .ruler(x: to, y: y), shift: shift)
+    }
+
+    /// Each start has the frames 48,000 to 96,000. A track that the user named records, and with no named track the
+    /// armed one.
+    @Test func eachGestureRecordsOnlyTheTracksThatTheUserNamed() throws {
+        typealias Gesture = (Selection) throws -> Selection?
+        let starts: [(name: String, selection: Selection)] = [
+            ("default", .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: all, tracksByDefault: true))),
+            ("paste", .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2"], records: .armed))),
+            ("words of t1", .range(wordMarks(all, words: ["t1"]))),
+            ("lane t1", .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))),
+            ("a clip of t1", .clips(ClipSet("A"))),
+        ]
+        func header(_ track: TrackID, command: Bool = false, shift: Bool = false) -> Gesture {
+            { $0.clickingHeader(track, command: command, shift: shift, in: session) }
+        }
+        let gap = Place.lanes(x: 700, y: 70)
+        let rows: [(name: String, gesture: Gesture, outcomes: [String])] = [
+            ("a click on the header of t2", header("t2"), ["2 2", "2 2", "2 2", "2 2", "- -"]),
+            ("Shift on the header of t2", header("t2", shift: true), ["2 123", "2 12", "12 12", "12 12", "- -"]),
+            (
+                "Shift on the lane of t2", { try click("t2", $0, shift: true) },
+                ["2 0", "2 12", "12 12", "12 12", "12 12"]
+            ),
+            (
+                "Shift-Command drag on the lane of t2",
+                { drag($0, from: gap, to: .lanes(x: 750, y: 70), shift: true, command: true) },
+                ["2 123", "2 12", "12 12", "12 12", "12 12"]
+            ),
+            ("Command on the header of t2", header("t2", command: true), ["3 13", "- 1", "1 1", "12 12", "- -"]),
+            ("Command on the header of t3", header("t3", command: true), ["- 12", "3 123", "1 1", "13 13", "- -"]),
+            ("a drag on the ruler", { ruler($0, 250, 350) }, ["3 0", "3 12", "3 123", "1 1", "3 0"]),
+            (
+                "a drag on the ruler over the range", { ruler($0, 120, 350) }, ["3 0", "3 12", "3 123", "1 1", "3 0"]
+            ),
+            (
+                "a Shift-drag on the ruler", { ruler($0, 250, 350, shift: true) },
+                ["3 0", "3 12", "1 123", "1 1", "1 123"]
+            ),
+            (
+                "I, then O in the range",
+                { .range(Selection.range($0.settingIn(60_000, in: session)).settingOut(84_000, in: session)) },
+                ["3 0", "3 12", "1 123", "1 1", "1 1"]
+            ),
+            (
+                "I, then O after the range",
+                { .range(Selection.range($0.settingIn(120_000, in: session)).settingOut(168_000, in: session)) },
+                ["3 0", "3 12", "3 123", "1 1", "1 1"]
+            ),
+            (
+                "O, then I before the range",
+                { .range(Selection.range($0.settingOut(40_000, in: session)).settingIn(20_000, in: session)) },
+                ["3 0", "3 12", "3 123", "1 1", "1 1"]
+            ),
+            (
+                "a short nudge", { $0.nudge(by: 480, in: session)?.selection },
+                ["3 0", "3 12", "1 123", "1 1", "1 -"]
+            ),
+            (
+                "a nudge past the range", { $0.nudge(by: 48_000, in: session)?.selection },
+                ["3 0", "3 12", "3 123", "1 1", "1 -"]
+            ),
+        ]
+        for row in rows {
+            for (start, outcome) in zip(starts, row.outcomes) {
+                #expect(try self.outcome(row.gesture(start.selection)) == outcome, "\(row.name) after \(start.name)")
             }
         }
+        for (start, expected) in zip(starts.dropLast(), ["3 0", "3 12", "1 123", "1 1"]) {
+            let edges = [
+                ("the in point", ruler(start.selection, 100, 150, y: 20)),
+                ("out", ruler(start.selection, 200, 250, y: 20)),
+            ]
+            for (edge, dragged) in edges {
+                #expect(dragged != start.selection)
+                #expect(try outcome(dragged) == expected, "a drag of \(edge) after \(start.name)")
+            }
+        }
+    }
+
+    /// The user touches only t1 and the time, in any order, so t2 never records.
+    @Test func noOrderOfGesturesRecordsATrackThatTheUserDidNotTouch() throws {
+        let gestures: [(Selection) throws -> Selection?] = [
+            { $0.clickingHeader("t1", command: false, shift: true, in: session) },
+            { $0.clickingHeader("t1", command: true, shift: false, in: session) },
+            { try click("t1", $0, shift: true) },
+            { drag($0, from: .lanes(x: 700, y: 10), to: .lanes(x: 750, y: 10), shift: true, command: true) },
+            { ruler($0, 250, 350) }, { ruler($0, 400, 500, shift: true) },
+            { .range($0.settingIn(120_000, in: session)) }, { .range($0.settingOut(168_000, in: session)) },
+        ]
+        let inputs = try RecordScopeTests.withInputs(session, tracks: ["t1", "t2", "t3"])
+        var random = SeededGenerator(seed: 1)
+        var takes = 0
+        for _ in 0..<300 {
+            let marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: all, tracksByDefault: true)
+            let words = wordMarks(all, words: ["t1"])
+            var selection = Selection.range(Bool.random(using: &random) ? marks : words)
+            var order: [Int] = []
+            for _ in 0..<5 {
+                order.append(Int.random(in: gestures.indices, using: &random))
+                selection = try #require(try gestures[order[order.count - 1]](selection))
+                guard let scope = try? selection.recordScope(in: inputs, armed: ["t3"]) else { continue }
+                takes += 1
+                #expect(scope.tracks == ["t1"] || scope.tracks == ["t3"], "\(order) gives \(scope.tracks)")
+            }
+        }
+        #expect(takes > 300)
     }
 
     /// The user clicks the highlighted track of the other person to take that person out.
@@ -79,7 +185,7 @@ struct TrackSourceTests {
                 lane = try click(track, lane, command: true)
             }
             #expect(header.headerTracks(in: session) == row.left, "\(row)")
-            #expect(header.marks?.trackSource == .chosen, "\(row)")
+            #expect(header.marks?.records == (row.left.isEmpty ? .armed : .named(Set(row.left))), "\(row)")
             #expect(lane == header, "\(row): a lane has the rule of a header")
         }
     }
@@ -101,7 +207,7 @@ struct TrackSourceTests {
         ]
         for (action, result, tracks) in results {
             #expect(result?.headerTracks(in: session) == tracks, "\(action)")
-            #expect(result?.marks?.trackSource == .chosen, "\(action)")
+            #expect(result?.marks?.records == .named(Set(tracks)), "\(action)")
         }
     }
 
@@ -113,18 +219,18 @@ struct TrackSourceTests {
         #expect(
             pasted
                 == .range(
-                    Marks(inPoint: 240_000, outPoint: 288_000, tracks: ["t1", "t2"], trackSource: .pasted)), "a paste")
+                    Marks(inPoint: 240_000, outPoint: 288_000, tracks: ["t1", "t2"], records: .armed)), "a paste")
 
         var doubled = session
         let source = try #require(words.copySource(in: session))
         let copy = try source.duplicate(&doubled)
         #expect(
             copy
-                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t1", "t2"], trackSource: .pasted)),
+                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t1", "t2"], records: .armed)),
             "a duplicate")
 
         let clicked = pasted.clickingHeader("t2", command: true, shift: false, in: session)
-        #expect(clicked.headerTracks(in: session) == ["t1"] && clicked.marks?.trackSource == .chosen, "then a click")
+        #expect(clicked.headerTracks(in: session) == ["t1"] && clicked.marks?.records == .armedSelected, "then a click")
     }
 
     /// Track t2 follows in ripples and is highlighted, so a Cut of the words cuts it as a track that the
@@ -133,28 +239,20 @@ struct TrackSourceTests {
         var session = session
         try session.setFollowTrack(true, tracks: ["t2"])
         let copied = try session.excerpt(of: 48_000..<96_000, on: ["t2"])
-        let rows: [(Marks.TrackSource, lane: [Range<Frames>], paste: [TrackID])] = [
-            (.words(["t1"]), [48_000..<60_000, 60_000..<72_000], ["t1"]),
-            (.chosen, [48_000..<60_000, 60_000..<72_000], ["t1"]),
-            (.pasted, [48_000..<60_000, 60_000..<72_000], ["t1"]),
-            (.byDefault, [48_000..<96_000], ["t2"]),
+        let rows: [(Marks.RecordTracks, byDefault: Bool, lane: [Range<Frames>], paste: [TrackID])] = [
+            (.words(["t1"]), false, [48_000..<60_000, 60_000..<72_000], ["t1"]),
+            (.named(all), false, [48_000..<60_000, 60_000..<72_000], ["t1"]),
+            (.armed, false, [48_000..<60_000, 60_000..<72_000], ["t1"]),
+            (.armed, true, [48_000..<96_000], ["t2"]),
         ]
-        for (source, lane, paste) in rows {
-            let marks = Marks(inPoint: 60_000, outPoint: 84_000, tracks: all, trackSource: source)
+        for (source, byDefault, lane, paste) in rows {
+            let marks = Marks(
+                inPoint: 60_000, outPoint: 84_000, tracks: all, tracksByDefault: byDefault, records: source)
             let scope = try #require(marks.rippleScope(selectedOnly: false, in: session))
             var cut = session
             try cut.rippleDelete(scope.range, on: scope.tracks, naming: scope.named)
             #expect(cut.track("t2")?.clips.map(\.range) == lane, "\(source)")
             #expect(marks.pasteTracks(for: copied, in: session) == paste, "\(source)")
         }
-    }
-
-    /// An Undo can remove a track of the words, also the last one. The other tracks of the marks stay, and
-    /// the source does not name them.
-    @Test func aTrackThatIsGoneLeavesTheSource() {
-        let one = wordMarks(["t1", "t2", "gone"], words: ["t1", "gone"]).live(in: session)
-        #expect(one == wordMarks(["t1", "t2"], words: ["t1"]))
-        let none = wordMarks(["t2", "gone"], words: ["gone"]).live(in: session)
-        #expect(none == wordMarks(["t2"], words: []))
     }
 }

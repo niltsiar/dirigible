@@ -56,12 +56,14 @@ extension TranscriptTextView {
         }
     }
 
+    /// The units of `occurrences`, up to the first word of another track between them.
     private func units(of occurrences: [WordOccurrence], in text: TranscriptText) -> Range<Int>? {
         let wanted = Set(occurrences)
         guard let first = text.units.firstIndex(where: { wanted.contains($0.occurrence) }),
             let last = text.units.lastIndex(where: { wanted.contains($0.occurrence) })
         else { return nil }
-        return first..<(last + 1)
+        let track = text.units[first].track
+        return first..<(text.units[first...last].firstIndex { $0.track != track } ?? last + 1)
     }
 
     /// Shows the popover of the correction at the part of its words in view, or moves it there. With no such part, it

@@ -5,7 +5,7 @@ import DirigibleTimeline
 /// The click and Return in a header (run transcript-1, landing 2, criteria P5, P21).
 extension TranscriptTextView {
     /// A click at `point` (view coordinates) puts the playhead at the start of the unit under it, or of the first unit
-    /// under a header. A track name and the space after a line do not seek. The click makes no range.
+    /// under a header or a reply label. The space after a line does not seek. The click makes no range.
     func click(at point: NSPoint) {
         guard let unit = unit(at: point) ?? headerUnit(at: point) else { return }
         clicked = unit.text
@@ -23,12 +23,12 @@ extension TranscriptTextView {
             .first { unit in segmentFrames(of: unit.text).contains { $0.contains(point) } }
     }
 
-    /// The first unit of the paragraph whose header has its text at `point`.
+    /// The first unit after the header or the reply label that has its text at `point`.
     private func headerUnit(at point: NSPoint) -> TranscriptText.Unit? {
         guard let text = currentText else { return nil }
         let index = characterIndexForInsertion(at: point) - noticeLength
-        guard let header = text.headers.first(where: { index <= $0.range.upperBound }),
-            segmentFrames(of: header.range).contains(where: { $0.contains(point) })
+        guard let label = text.label(atTextLocation: index),
+            segmentFrames(of: label).contains(where: { $0.contains(point) })
         else { return nil }
         return text.headerUnit(atTextLocation: index)
     }
@@ -101,8 +101,8 @@ extension TranscriptTextView {
         super.scrollWheel(with: event)
     }
 
-    /// Return with the insertion point in a header puts the playhead at the first unit of its
-    /// paragraph. False when the key is not for the pane: the caller runs the lanes action.
+    /// Return with the insertion point in a header or a reply label puts the playhead at the first unit
+    /// after it. False when the key is not for the pane: the caller runs the lanes action.
     func returnInHeader() -> Bool {
         let selection = selectedRange()
         guard window?.firstResponder === self, selection.length == 0,

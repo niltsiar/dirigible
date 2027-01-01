@@ -7,7 +7,7 @@ import Testing
 extension TranscriptTextTests {
     // MARK: Slice 13 (P8, P9, P16)
 
-    /// Host "so right" and "again." in two paragraphs, a guest backchannel "Mm-hm." in the first.
+    /// Host "so right" and "again." in two paragraphs, and a guest reply "Mm-hm." after the first.
     static func selectionText() throws -> TranscriptText {
         TranscriptText(
             session: try session([
@@ -17,7 +17,7 @@ extension TranscriptTextTests {
     }
 
     /// P9: a text range snaps to the whole units that it touches, in one range. A range inside a
-    /// header, a backchannel track name, or a line break, and a collapsed range, give none.
+    /// header, the label of a reply, or a line break, and a collapsed range, give none.
     @Test func snapsToWholeUnits() throws {
         let text = try Self.selectionText()
         let so = try #require(text.units.first { Self.slice(text, $0.text) == "so" })
@@ -34,7 +34,7 @@ extension TranscriptTextTests {
                 .lowerBound..<again.text.upperBound)
         #expect(text.snapped(so.text.upperBound..<so.text.upperBound + 1) == nil, "the space between two units")
         #expect(text.snapped(header.range) == nil, "a header only")
-        #expect(text.snapped(line.name) == nil, "a backchannel track name only")
+        #expect(text.snapped(line.label) == nil, "the label of a reply only")
         #expect(text.snapped(so.text.lowerBound + 1..<so.text.lowerBound + 1) == nil, "a collapsed range")
     }
 
@@ -43,7 +43,7 @@ extension TranscriptTextTests {
     @Test func framesOfARangeUseTheLatestEnd() throws {
         let text = TranscriptText(
             session: try Self.session([
-                Voice("host", "Host", [(0, 24_000, "one"), (48_000, 72_000, "two")]),
+                Voice("host", "Host", [(0, 24_000, "one."), (48_000, 72_000, "two")]),
                 Voice("guest", "Guest", [(30_000, 200_000, "long")]),
             ]))
         let all = 0..<text.string.utf16.count
@@ -54,7 +54,7 @@ extension TranscriptTextTests {
     }
 
     /// P16: the text of a range: the tinted units in text order, one space apart, a line break
-    /// between paragraphs and before a backchannel line, with no header and no track name.
+    /// between paragraphs and before a reply, with no header and no label.
     @Test func copyTextOfARange() throws {
         let text = try Self.selectionText()
         #expect(text.copyText(0..<300_000, tracks: ["host", "guest"]) == "so right\nMm-hm.\nagain.")

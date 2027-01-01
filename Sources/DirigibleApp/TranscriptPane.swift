@@ -6,8 +6,8 @@ import SwiftUI
 
 /// The text of the Transcript tab (decision 0023): selectable, with no typing in it, TextKit 2 only. Every key
 /// with a menu item does what it does with the focus in the lanes, except Shift-Left and Shift-Right
-/// (they move the end of the selection), Command-F (the find field), and Return (it seeks in a header and corrects
-/// words).
+/// (they move the end of the selection), Command-F (the find field), and Return (it seeks in a header or in the label
+/// of a reply, and corrects words).
 final class TranscriptTextView: NSTextView {
     nonisolated static var headerFont: NSFont { NSFont.systemFont(ofSize: 11, weight: .semibold) }
     nonisolated static var bodyFont: NSFont { NSFont.systemFont(ofSize: NSFont.systemFontSize) }
@@ -192,8 +192,12 @@ final class TranscriptTextView: NSTextView {
                 [.font: headerFont, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: header],
                 range: paragraph)
         }
-        for line in text.backchannels {
-            body.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(line.name))
+        let reply = NSMutableParagraphStyle()
+        (reply.firstLineHeadIndent, reply.headIndent) = (16, 16)
+        for item in text.backchannels {
+            let paragraph = NSRange(location: item.line.lowerBound, length: item.line.count + 1)
+            body.addAttribute(.paragraphStyle, value: reply, range: paragraph)
+            body.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(item.label))
         }
         out.append(body)
         return out

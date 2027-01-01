@@ -33,7 +33,8 @@ extension TranscriptTextView {
         let first: WordOccurrence
         let last: WordOccurrence
         let start: Frames
-        let selected: Bool
+        /// The tracks of the selected words, or none for a caret.
+        let tracks: Set<TrackID>
     }
 
     /// Where the selection is, for `restore` in the next text. Nil after the last word.
@@ -43,16 +44,21 @@ extension TranscriptTextView {
         else { return nil }
         let (first, last) = (units[found.lowerBound], units[max(found.lowerBound, found.upperBound - 1)])
         return Spot(
-            first: first.occurrence, last: last.occurrence, start: first.frames.lowerBound, selected: !found.isEmpty)
+            first: first.occurrence, last: last.occurrence, start: first.frames.lowerBound,
+            tracks: Set(units[found].map(\.track)))
     }
 
     /// Selects the words of `spot` in a new text while they still have the timeline range: a selection of words
-    /// that moved would show other words than Cut takes. Else it puts the caret at the first word, or at the word
-    /// that took its time. So a step of the search starts at the same place after an edit.
+    /// that moved would show other words than Cut takes. It selects no word of a track that had none selected. Else it
+    /// puts the caret at the first word, or at the word that took its time. So a step of the search starts at the same
+    /// place after an edit.
     func restore(_ spot: Spot) {
         guard let text = shown?.text, !text.units.isEmpty else { return }
         let first = text.units.firstIndex { $0.occurrence == spot.first }
-        if spot.selected, let first, let last = text.units[first...].firstIndex(where: { $0.occurrence == spot.last }) {
+        if !spot.tracks.isEmpty, let first,
+            let last = text.units[first...].firstIndex(where: { $0.occurrence == spot.last }),
+            text.units[first...last].allSatisfy({ spot.tracks.contains($0.track) })
+        {
             let range = text.range(of: first..<(last + 1))
             let (marks, frames) = (model?.timeline.selection.marks, text.frames(inText: range))
             if let frames, marks?.inPoint == frames.lowerBound, marks?.outPoint == frames.upperBound {

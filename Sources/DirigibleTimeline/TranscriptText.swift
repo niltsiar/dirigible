@@ -9,9 +9,12 @@ public struct TranscriptText: Equatable, Sendable {
         public let range: Range<Int>
     }
 
-    /// A line "<track name>: <text>" for a short run of another track inside a paragraph.
+    /// A line "<track name> · h:mm:ss: <text>" for a short reply inside the speech of another track.
     public struct Backchannel: Equatable, Sendable {
-        public let name: Range<Int>
+        /// The track name and the time.
+        public let label: Range<Int>
+        /// The label and the words.
+        public let line: Range<Int>
     }
 
     /// One shown word or cue, and its range in the text.
@@ -32,8 +35,7 @@ public struct TranscriptText: Equatable, Sendable {
     private let latestEnd: [Frames]
     /// The line of each unit, counted from 0: two units are on one line when the numbers are equal.
     let lines: [Int]
-    /// The speech of each unit, counted from 0. The paragraphs of one long speech have one number, and each short
-    /// run of another track has its own.
+    /// The turn of each unit, counted from 0. All lines of one turn have one number.
     let speeches: [Int]
 
     public init(session: Session) {
@@ -44,13 +46,17 @@ public struct TranscriptText: Equatable, Sendable {
         var units: [Unit] = []
         var lines: [Int] = []
         var speeches: [Int] = []
-        var speech = 0
 
-        func add(_ words: [SpokenWord]) {
-            let line = (lines.last ?? -1) + 1
-            for (index, word) in words.enumerated() {
-                lines.append(line)
-                speeches.append(speech)
+        func label(_ word: SpokenWord) -> String {
+            let seconds = max(0, word.range.lowerBound.count) / session.sampleRate
+            let time = String(format: "%ld:%02ld:%02ld", seconds / 3600, seconds / 60 % 60, seconds % 60)
+            return "\(names[word.track, default: word.track.rawValue]) · \(time)"
+        }
+        func add(_ line: Line) {
+            let number = (lines.last ?? -1) + 1
+            for (index, word) in line.words.enumerated() {
+                lines.append(number)
+                speeches.append(line.turn)
                 if index > 0 { text.append(" ") }
                 units.append(
                     Unit(
@@ -59,25 +65,21 @@ public struct TranscriptText: Equatable, Sendable {
             }
         }
 
-        for paragraph in Self.paragraphs(of: session.words(), rate: session.sampleRate) {
-            let name = names[paragraph.track, default: paragraph.track.rawValue]
-            for piece in Self.pieces(of: paragraph.units, rate: session.sampleRate) {
-                let seconds = max(0, piece[0].range.lowerBound.count) / session.sampleRate
-                let time = String(format: "%ld:%02ld:%02ld", seconds / 3600, seconds / 60 % 60, seconds % 60)
-                headers.append(Header(range: text.append("\(name) · \(time)")))
+        for line in Self.lines(of: session.words(), rate: session.sampleRate) {
+            switch line.form {
+            case .header:
+                headers.append(Header(range: text.append(label(line.words[0]))))
                 text.append("\n")
-                add(piece)
-                text.append("\n")
-            }
-            speech += 1
-            for run in paragraph.backchannels {
-                let track = run[0].track
-                backchannels.append(Backchannel(name: text.append(names[track, default: track.rawValue])))
+                add(line)
+            case .goesOn:
+                add(line)
+            case .reply:
+                let range = text.append(label(line.words[0]))
                 text.append(": ")
-                add(run)
-                speech += 1
-                text.append("\n")
+                add(line)
+                backchannels.append(Backchannel(label: range, line: range.lowerBound..<text.offset))
             }
+            text.append("\n")
         }
 
         let startOrder = units.indices.sorted { units[$0].frames.lowerBound < units[$1].frames.lowerBound }
@@ -127,95 +129,128 @@ extension TranscriptText {
         }
     }
 
-    /// The units of one track, and the short runs of other tracks that go after them.
-    private struct Paragraph {
-        let track: TrackID
-        var units: [SpokenWord] = []
-        var backchannels: [[SpokenWord]] = []
+    /// The words of one track up to a sentence mark, a pause, or 300 characters.
+    private struct Sentence {
+        /// The speech of one track with no pause of 1.5 s, counted from 0.
+        let turn: Int
+        /// True after a pause, so the sentence does not join the one before it.
+        let startsLine: Bool
+        var words: [SpokenWord]
+        /// The characters of the words and the spaces.
+        var size: Int
     }
 
-    /// A sequence of adjacent units (in start order) of one track.
-    private struct Run {
-        let track: TrackID
-        let units: Range<Int>
-        let start: Frames
-        let span: Frames
+    private struct Line {
+        enum Form { case header, goesOn, reply }
+
+        let form: Form
+        let turn: Int
+        var words: [SpokenWord]
     }
 
-    /// The words of one long speech in pieces with the size of a paragraph of the text file, so a reader has places to
-    /// stop. A piece ends between two words.
-    private static func pieces(of words: [SpokenWord], rate: Int) -> [[SpokenWord]] {
-        var pieces: [[SpokenWord]] = []
-        var (first, size, end) = (0, 0, Frames.zero)
+    /// The sentences of all tracks in the order of their first words, and the end of each turn. A new turn starts after
+    /// a pause of 1.5 s on the track, and after a turn of another track in a shorter pause. A new sentence also starts
+    /// after a pause of 0.7 s in which a word of another track starts.
+    private static func sentences(of words: [SpokenWord], rate: Int) -> (sentences: [Sentence], turnEnds: [Frames]) {
+        var sentences: [Sentence] = []
+        var turnEnds: [Frames] = []
+        /// The place of the last sentence and of the last word of each track.
+        var last: [TrackID: (sentence: Int, word: Int)] = [:]
+        var latestEnd = Frames.zero
         for (index, word) in words.enumerated() {
-            if index > first,
-                TextLimits.paragraph.stops(
-                    after: words[index - 1].text, size: size, gap: word.range.lowerBound - end, sampleRate: rate)
-            {
-                pieces.append(Array(words[first..<index]))
-                (first, size) = (index, 0)
+            let start = word.range.lowerBound
+            var (isNewTurn, startsLine, isNew) = (true, true, true)
+            if let own = last[word.track] {
+                let end = turnEnds[sentences[own.sentence].turn]
+                let between = words[(own.word + 1)..<index]
+                isNewTurn =
+                    TextLimits.isPause(start - end, sampleRate: rate)
+                    || (latestEnd <= start && between.first.map { $0.range.lowerBound >= end } == true
+                        && holdsTurn(between, rate: rate))
+                startsLine =
+                    isNewTurn || (!between.isEmpty && TextLimits.isShortPause(start - end, sampleRate: rate))
+                isNew =
+                    startsLine
+                    || TextLimits.sentence.stops(
+                        after: words[own.word].text, size: sentences[own.sentence].size, gap: start - end,
+                        sampleRate: rate)
             }
-            size += (index > first ? 1 : 0) + word.text.count
-            end = max(end, word.range.upperBound)
+            if isNewTurn { turnEnds.append(word.range.upperBound) }
+            var place = last[word.track]?.sentence ?? 0
+            let turn = isNewTurn ? turnEnds.count - 1 : sentences[place].turn
+            if isNew {
+                place = sentences.count
+                sentences.append(Sentence(turn: turn, startsLine: startsLine, words: [word], size: word.text.count))
+            } else {
+                sentences[place].words.append(word)
+                sentences[place].size += 1 + word.text.count
+            }
+            last[word.track] = (place, index)
+            turnEnds[turn] = max(turnEnds[turn], word.range.upperBound)
+            latestEnd = max(latestEnd, word.range.upperBound)
         }
-        return pieces + [Array(words[first...])]
+        return (sentences, turnEnds)
     }
 
-    /// A pause of 1.5 s on one track starts a paragraph, and so does a change of track. A run of
-    /// another track with a span under 1 s between two units that the pause rule keeps together is
-    /// a backchannel: it does not split the paragraph. When one run between them is longer, the
-    /// track rule applies to all the runs.
-    private static func paragraphs(of words: [SpokenWord], rate: Int) -> [Paragraph] {
-        var runs: [Run] = []
+    /// True when one track speaks for 1 s or more in `words` with no word of another track between.
+    private static func holdsTurn(_ words: ArraySlice<SpokenWord>, rate: Int) -> Bool {
+        var run: (track: TrackID, start: Frames, end: Frames)?
+        for word in words {
+            if let open = run, open.track == word.track {
+                run = (open.track, open.start, max(open.end, word.range.upperBound))
+            } else {
+                run = (word.track, word.range.lowerBound, word.range.upperBound)
+            }
+            if let run, (run.end - run.start).count >= rate { return true }
+        }
+        return false
+    }
+
+    /// The sentences as lines. Neighbour sentences of one turn join. Under 1 s, they are a reply when they start
+    /// inside a turn of another track that has a header. The turn of the last header goes on after a reply with no
+    /// header, until its speech has the size of a paragraph.
+    private static func lines(of words: [SpokenWord], rate: Int) -> [Line] {
+        let (sentences, turnEnds) = Self.sentences(of: words, rate: rate)
+        var lines: [Line] = []
+        /// The end of the last turn with a header, for each track.
+        var heard: [TrackID: Frames] = [:]
+        /// The turn of the last header, its characters since that header, and its last word.
+        var (speaker, size, lastText) = (-1, 0, "")
         var first = 0
-        while first < words.count {
-            var last = first + 1
-            var end = words[first].range.upperBound
-            while last < words.count, words[last].track == words[first].track {
-                end = max(end, words[last].range.upperBound)
-                last += 1
+        while first < sentences.count {
+            let turn = sentences[first].turn
+            let next =
+                sentences[(first + 1)...].firstIndex { $0.turn != turn || $0.startsLine } ?? sentences.count
+            let block = sentences[first..<next]
+            first = next
+            let spoken = block.flatMap(\.words)
+            let (track, start) = (spoken[0].track, spoken[0].range.lowerBound)
+            let end = spoken.reduce(start) { max($0, $1.range.upperBound) }
+            if turn != speaker, (end - start).count < rate,
+                heard.contains(where: { $0.key != track && $0.value > start })
+            {
+                lines.append(Line(form: .reply, turn: turn, words: spoken))
+                continue
             }
-            let start = words[first].range.lowerBound
-            runs.append(Run(track: words[first].track, units: first..<last, start: start, span: end - start))
-            first = last
-        }
-
-        func isPause(_ gap: Frames) -> Bool { gap.count * 2 >= rate * 3 }
-
-        /// The run of `track` that goes on a paragraph that ends at `end`, after the run `index`.
-        /// A run that starts after a pause ends the search: no later run starts sooner.
-        func continuation(of track: TrackID, after index: Int, end: Frames) -> Int? {
-            for next in runs.indices.dropFirst(index + 1) {
-                let run = runs[next]
-                guard !isPause(run.start - end) else { return nil }
-                if run.track == track { return next }
-                guard run.span.count < rate else { return nil }
-            }
-            return nil
-        }
-
-        var paragraphs: [Paragraph] = []
-        var cursor = 0
-        var current = 0
-        while cursor < words.count {
-            var paragraph = Paragraph(track: runs[current].track)
-            var end = Frames.zero
-            fill: while true {
-                while cursor < runs[current].units.upperBound {
-                    let word = words[cursor]
-                    if !paragraph.units.isEmpty, isPause(word.range.lowerBound - end) { break fill }
-                    paragraph.units.append(word)
-                    end = max(end, word.range.upperBound)
-                    cursor += 1
+            var form = turn == speaker ? Line.Form.goesOn : .header
+            speaker = turn
+            heard[track] = max(heard[track, default: .zero], turnEnds[turn])
+            for (index, sentence) in block.enumerated() {
+                if form == .goesOn,
+                    TextLimits.paragraph.stops(after: lastText, size: size, gap: .zero, sampleRate: rate)
+                {
+                    form = .header
                 }
-                guard let next = continuation(of: paragraph.track, after: current, end: end) else { break }
-                paragraph.backchannels += runs[(current + 1)..<next].map { Array(words[$0.units]) }
-                current = next
-                cursor = runs[next].units.lowerBound
+                if form == .header || index == 0 {
+                    lines.append(Line(form: form, turn: turn, words: sentence.words))
+                } else {
+                    lines[lines.count - 1].words += sentence.words
+                }
+                size = form == .header ? sentence.size : size + 1 + sentence.size
+                lastText = sentence.words[sentence.words.count - 1].text
+                form = .goesOn
             }
-            if current < runs.count, cursor == runs[current].units.upperBound { current += 1 }
-            paragraphs.append(paragraph)
         }
-        return paragraphs
+        return lines
     }
 }

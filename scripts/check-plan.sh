@@ -36,7 +36,7 @@
 #   word <round>.<item> for each numbered item under `## Act on` of each review-diff-<n>.md file
 #   (lead-judgment.md, Fix check). A run whose first decisions.tsv row is older than the rule needs none.
 #   From fixline_cutoff, each `- <round>.<item>` line there has the parts that lead-judgment.md, Fix check
-#   names, and each deferred control of the last review-plan-<n>.md has its file in the run folder.
+#   names, and each deferred control of the last review-plan-<n>.md and review-diff-<n>.md has its file in the run folder.
 #   A run with several landings has a table in plan.md with the columns Landing, Branch, Lands, and Slices (the
 #   Slices cell as in the feat/ rule below). The present landing is the row whose Branch is the branch of the last
 #   `- Branch:` line of run.md. A deferred control, a deferred revert, and a grader value (below, also at the land)
@@ -926,7 +926,7 @@ fix_lines() {
                     print lastname ": the Fix check line for " key " names a plan gate item that changes a criterion, and needs control: <logs/ or probes/ file> <exit n, k of n, PASS, or FAIL> with the file in the run folder, or control: <logs/ or probes/ file> after <slice ID of plan.md> (lead-judgment.md, Fix check)"
                 else if (mode == "lines" && ((key in need) || (key in fneed)) && f == "a" && !exists(cpath))
                     print lastname ": the Fix check line for " key " has control: " cpath ", and that file is not in the run folder; run the control and save its log there"
-                else if (mode == "files" && f == "b" && !(cslice in lat) && !exists(cpath))
+                else if (mode == "files" && (f == "b" || c ~ /^[^ ]+ after /) && !(cslice in lat) && !exists(cpath))
                     print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the slice and save the log there, then log this row"
                 else if (mode == "committed" && f == "b" && (cslice in com) && !exists(cpath))
                     print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the control, save its log there, then log the commit row of " cslice
@@ -1353,7 +1353,7 @@ else
         fi
         if [[ -z "$start" || ! "$start" < "$fixline_cutoff" ]]; then
             fix_lines diff parts
-            [[ -z "${CHECK_PLAN_AT_PHASE7:-}" ]] || fix_lines plan files
+            [[ -z "${CHECK_PLAN_AT_PHASE7:-}" ]] || { fix_lines plan files; fix_lines diff files; }
         fi
         first6="$(awk -F'\t' '$2 == "6" { print $1; exit }' "$run/decisions.tsv" 2>/dev/null || true)"
         if [[ -n "${CHECK_PLAN_AT_PHASE7:-}" && -f "$run/run.md" && -f "$run/analysis.md" && -n "$first6" && ! "$start" < "$quote_cutoff" ]]; then

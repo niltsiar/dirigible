@@ -216,7 +216,7 @@ extension BannerTests {
             rows == [
                 "Track \u{201C}Host\u{201D} misses the start of the take.",
                 "Track \u{201C}Host\u{201D} has speech after the range. Play the end, and record again if words are cut.",
-                "Old audio is left after the take, from 0:00.5 to 0:01. Play it, and delete what you don't want.",
+                "Old audio is left after the take, at 0:00.5. Play it, and delete what you don't want.",
                 "Part of take 2 on \u{201C}Guest\u{201D} has no audio in the range. Record the range again.",
                 "The old audio of \u{201C}Guest\u{201D} was not kept. Restore it from a backup in File > Revert To.",
             ])

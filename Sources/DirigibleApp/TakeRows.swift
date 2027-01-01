@@ -32,10 +32,7 @@ extension RangeReport {
         if late != nil { lines.append(row(.takeLateStart, name(track))) }
         if speechAfterEnd != nil { lines.append(row(.takeRangeSpeech, name(track))) }
         if let oldAudio {
-            lines.append(
-                row(
-                    .takeRangeShort, rangeTimeText(oldAudio.lowerBound, rate: rate, .down),
-                    rangeTimeText(oldAudio.upperBound, rate: rate, .up)))
+            lines.append(row(.takeRangeShort, rangeTimeText(oldAudio.lowerBound, rate: rate, .down)))
         }
         if !noClip.isEmpty { lines.append(row(.takeRangeNoClip, take, name(track))) }
         if losesReading { lines.append(row(.takeRangeLost, name(track))) }

@@ -513,7 +513,7 @@
 "take.range.speech" = "La traccia \U201C%@\U201D ha voce dopo l\U2019intervallo. Ascolta la fine e registra di nuovo se mancano parole.";
 "take.range.no.clip" = "Parte del take %1$lld su \U201C%2$@\U201D non ha audio nell\U2019intervallo. Registra di nuovo l\U2019intervallo.";
 "take.range.lost" = "Il vecchio audio di \U201C%@\U201D non è stato conservato. Recuperalo da un backup in File > Ripristina a.";
-"take.range.short" = "Resta vecchio audio dopo il take, da %1$@ a %2$@. Ascoltalo ed elimina ciò che non vuoi.";
+"take.range.short" = "Resta vecchio audio dopo il take, da %@. Ascoltalo ed elimina ciò che non vuoi.";
 "take.recovered" = "Il take %lld è stato recuperato.";
 "take.unplaced" = "Audio che non è su nessuna traccia:";
 "take.unplaced.redo" = "Con Ripristina, questo audio torna al suo posto.";

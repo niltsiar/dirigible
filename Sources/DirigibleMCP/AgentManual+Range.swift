@@ -2,7 +2,7 @@ extension AgentManual {
     /// The pre-roll of a take (decision 0070), and the rule before a take over a range (0090). Outside the core, which
     /// has no room.
     static let preRollLine =
-        "`record` takes `pre_roll`; `until` (over a range) needs headphones. CLI: `--pre-roll`, `--until`."
+        "`record` takes `pre_roll`; `until` (a range) needs headphones. CLI: `--pre-roll`, `--until`."
 
     /// The take over a range (decision 0090). In the skill only: the manual has no room under its 6000
     /// characters.

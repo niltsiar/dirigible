@@ -25,17 +25,20 @@ struct RangeTakeClock: Equatable {
 
     private static func seconds(_ duration: Duration) -> Int { Int((duration / .seconds(1)).rounded(.up)) }
 
-    func state(at now: ContinuousClock.Instant) -> State {
+    func state(at now: ContinuousClock.Instant = .now) -> State {
         if now < start { return .wait(min(preRoll, Self.seconds(start - now))) }
         return now < end ? .read(Self.seconds(end - now)) : .done
     }
 
     /// `date`, which is the time `now`, and then each later change of the state. A tick comes 50 ms after its change,
-    /// because a tick of SwiftUI that comes early would show the old second until the next tick.
-    func ticks(at now: ContinuousClock.Instant = .now, date: Date = .now) -> [Date] {
-        let waits = (0..<preRoll).reversed().map { start.advanced(by: .seconds(-$0)) }
-        let reads = (0..<Self.seconds(length)).reversed().map { end.advanced(by: .seconds(-$0)) }
-        let later = (waits + reads).filter { $0 > now }
+    /// because a tick of SwiftUI that comes early would show the old second until the next tick. A `step` under 1 s adds
+    /// ticks between the changes.
+    func ticks(at now: ContinuousClock.Instant = .now, date: Date = .now, every step: Double = 1) -> [Date] {
+        func times(before last: ContinuousClock.Instant, for length: Duration) -> [ContinuousClock.Instant] {
+            let count = Int((length / .seconds(step)).rounded(.up))
+            return (0..<count).reversed().map { last.advanced(by: .seconds(-step * Double($0))) }
+        }
+        let later = (times(before: start, for: .seconds(preRoll)) + times(before: end, for: length)).filter { $0 > now }
         return [date] + later.map { date.addingTimeInterval((($0 - now) / .seconds(1)) + 0.05) }
     }
 
@@ -72,7 +75,7 @@ struct RangeTakeRow: View {
     let detail: String?
 
     var body: some View {
-        TimelineView(.explicit(clock.ticks())) { _ in
+        TimelineView(.explicit(clock.ticks(every: model.bannerTick))) { _ in
             let _ = model.countBannerRun()
             BannerRow(kind: .recording, text: clock.text(take: take), detail: detail)
         }

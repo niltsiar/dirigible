@@ -528,6 +528,9 @@
 "take.range.wait" = "A tomada %1$lld começa em %2$@.";
 "take.range.read" = "Gravando a tomada %1$lld. Tempo restante: %2$@.";
 "take.range.done" = "A tomada %lld já tem o seu intervalo. O áudio antigo está tocando.";
+"take.pill.wait" = "Aguarde";
+"take.pill.read" = "Leia";
+"take.pill.done" = "Pronto";
 "take.recovered" = "A tomada %lld foi recuperada.";
 "take.unplaced" = "Áudio que não está em nenhuma pista:";
 "take.unplaced.redo" = "Refazer traz este áudio de volta.";

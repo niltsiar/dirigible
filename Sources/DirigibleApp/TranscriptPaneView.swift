@@ -10,12 +10,13 @@ struct TranscriptPane: View {
     let studio: Studio
 
     var body: some View {
+        let _ = model.countInspector()
         if studio.session.transcriptNames.isEmpty {
             empty
         } else {
             VStack(spacing: 0) {
                 TranscriptFindRow(model: model)
-                followToggle
+                followRow
                 // The values are read here, so a new revision, a focus request, a timeline change, or the
                 // start or end of a job runs `updateNSView`.
                 TranscriptPaneText(
@@ -25,6 +26,16 @@ struct TranscriptPane: View {
                 )
                 .accessibilityIdentifier("transcript.pane")
                 TranscriptLostRow(lost: model.transcriptLost)
+            }
+        }
+    }
+
+    /// The pill of a take over a range is at the trailing end, so it covers no word.
+    private var followRow: some View {
+        HStack(spacing: 0) {
+            followToggle
+            if let clock = model.takePillClock(in: .transcript) {
+                TakePill(model: model, clock: clock, place: .transcript).padding(.trailing, 8).frame(height: 36)
             }
         }
     }

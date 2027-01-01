@@ -528,6 +528,9 @@
 "take.range.wait" = "Take %1$lld starts in %2$@.";
 "take.range.read" = "Recording take %1$lld. %2$@ left.";
 "take.range.done" = "Take %lld has its range. The old audio plays.";
+"take.pill.wait" = "Wait";
+"take.pill.read" = "Read";
+"take.pill.done" = "Done";
 "take.recovered" = "Take %lld was recovered.";
 "take.unplaced" = "Audio that is on no track:";
 "take.unplaced.redo" = "Redo brings this audio back.";

@@ -103,7 +103,7 @@ import SwiftUI
     /// True while a field editor is first responder. A pane can still hold a stale focus value
     /// after AppKit gave the focus to another view: SwiftUI reports that move at a later layout.
     var fieldEditorHasFocus: Bool { (window?.firstResponder as? NSTextView)?.isFieldEditor == true }
-    /// The body runs of the inspector, for the tests. A tree check shows only that a hidden pane
+    /// The body runs of the Clip and the Transcript tab, for the tests. A tree check shows only that a hidden pane
     /// is gone; this count also shows one run per Marks change of a shown pane (W7).
     @ObservationIgnored var inspectorRuns = 0
     /// The observer of `NSApplication.didBecomeActiveNotification` (`followActivation()`).
@@ -241,9 +241,11 @@ import SwiftUI
     @ObservationIgnored var headerRuns = (headers: 0, rows: 0)
     /// The body runs of the record-over chip that show the warning, for the tests.
     @ObservationIgnored var overlayShows = 0
-    /// The period of the take banner content in seconds, and its runs. Tests shorten the period.
+    /// The period of the content of the take banner and of the pill in seconds, and their runs. Tests shorten the
+    /// period. The runs of the pill have a key for each place that shows it.
     @ObservationIgnored var bannerTick = 1.0
     @ObservationIgnored var bannerRuns = 0
+    @ObservationIgnored var pillRuns: [TakePill.Place: Int] = [:]
     /// The record time left of the armed tracks before a take; only
     /// `SessionChrome.refreshRecordTime()` writes it (decision 0023).
     var idleRecordTimeLeft: Duration?

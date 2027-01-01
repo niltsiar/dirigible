@@ -14,7 +14,7 @@ public enum RecordScopeRefusal: Error, Hashable, Sendable {
     case noSelection
     /// The user chose no track, two or more tracks have an input, and none of them is armed.
     case noArmedTrack
-    /// None of these tracks of the selection has an input.
+    /// These tracks have no input: each track that the selection names, or each one of a word selection with none.
     case noInput([TrackID])
     /// A clip that is not selected is between the selected clips, on this track.
     case otherClip(TrackID)
@@ -36,12 +36,16 @@ extension Selection {
     }
 
     /// The range of the selection, and the tracks with an input that it names, armed or not. A word
-    /// selection ends in the pause after its last word.
+    /// selection ends in the pause after its last word, and each track of its words needs an input.
     public func recordScope(in session: Session, armed: Set<TrackID>) throws(RecordScopeRefusal) -> RecordScope {
         let records = live(in: session).marks?.records
         let named = records?.tracks ?? []
         guard let range = span(in: session), named.isEmpty || session.tracks.contains(where: { named.contains($0.id) })
         else { throw .noSelection }
+        if case .words(let words) = records {
+            let silent = session.tracks.filter { words.contains($0.id) && $0.route == nil }.map(\.id)
+            guard silent.isEmpty else { throw .noInput(silent) }
+        }
         let inputs = Set(session.tracks.filter { $0.route != nil }.map(\.id))
         let tracks = namedTracks(among: inputs, armed: armed, in: session)
         guard !tracks.isEmpty else {

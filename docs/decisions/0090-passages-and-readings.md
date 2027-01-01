@@ -123,6 +123,17 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - A shuffle is a move that is made of two ripples. So `shuffleClose` and `shuffleDrop` give the passage of the moved clip to `keeping`: its readings, its length in the list, and its positions stay. Each other passage of the two tracks follows the ripples. Between the two ripples, a passage of one clip has no clip, and it stays in the session.
 - A swap gives each passage of the session to `keeping`. The track of the swap moves as one piece, and on the other tracks no clip is cut. So each other passage keeps its length, also one whose silent end is in the range behind a clip.
 
+**A take.** The finalize of a take over a range (0004 **Timing**) keeps the audio that it replaces on each armed track. `Session.storeReading` is the rule. It reads the session before the take and the session with the clips of the take.
+
+- **The range.** It starts as the range that the take replaced: to the end of the take when a take of fixed length stops early. It grows to the visible range of a passage that shares a visible frame with it.
+- **The replaced reading.** It is the audio that played in the range before the take. It also has the unplaced frames that no neighbor covers now, from the list and at their places. Its number is the one that played, or 1 with no passage.
+- **The older readings.** Each one grows to the range with the audio that played before and after the passage. A reading loses the frames that a neighbor covers, because the neighbor is in no reading of the passage. With no other audio, it stays whole.
+- **The new reading.** It is the audio in the range after the take, longer or shorter by the move of a free take. It plays, and its number is one more than the highest one. It has no unplaced frames.
+- **The links.** The clips are cut at the two ends of the range. Each clip between them gets the link, with its place in the range as its position. Each other clip of the passage loses its link, also on another track.
+- **The ID.** A passage that gets a reading keeps its ID. A new one gets "take-<take>-<arm>", or the first free one of "take-<take>-<arm>-2", and so on. So a second finalize of one take gives the same session.
+- The old audio under a hole between two segments, and under the silence of a free take, is in the replaced reading. A take over silence makes no passage.
+- A passage with parts on two armed tracks goes with the first one. The other track gets a passage of its own.
+
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
 
 - The reader, at its end. A file with such a passage opens without it, and the next edit adds no Undo step for it.

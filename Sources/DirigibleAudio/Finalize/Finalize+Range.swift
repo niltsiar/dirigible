@@ -2,14 +2,14 @@ import DirigibleCore
 import Foundation
 
 /// The session of a take of free length: `before` with each clip of `clips` at its recorded time, where the later audio
-/// of all tracks and the later markers moved by the change of the length (decision 0037). `clips` has the whole clip of
-/// each segment, and `fixed` is the session of the same take with a fixed length. Nil for a fixed length, and when the
-/// move would cut another voice or break the sync of a take. Then `fixed` is the result. The markers of `takeMarkers`
-/// stay, because they are at a word of the take.
+/// of all tracks and the later markers moved by `move`, the change of the length (decision 0037). `clips` has the whole
+/// clip of each segment, and `fixed` is the session of the same take with a fixed length. Nil for a fixed length, and
+/// when the move would cut another voice or break the sync of a take. Then `fixed` is the result. The markers of
+/// `takeMarkers` stay, because they are at a word of the take.
 func freeRangeTake(
     _ recording: Recording, clips: [(track: TrackID, clip: Clip)], fixed: Session, before: Session,
     keeping takeMarkers: Set<MarkerID>, in package: URL
-) -> Session? {
+) -> (session: Session, move: Frames)? {
     guard let range = recording.range, range.length == .free, let end = clips.map(\.clip.end).max() else { return nil }
     let replaced = recording.playheadFrame..<range.end
     let tracks = clips.map(\.track)
@@ -34,17 +34,20 @@ func freeRangeTake(
     } catch {
         return nil
     }
-    return free
+    return (free, end - range.end)
 }
 
 /// Joins the new clips of a take over a range on `track` to the audio around them (decision 0004 **Timing**).
-/// `result` has the clips of each segment, and `before` is the session without them. The crossfades come last:
-/// the lane drops one whose join an edit breaks. A step that cannot do its work changes nothing, so the take
-/// never stays pending for it.
+/// `result` has the clips of each segment, and `before` is the session without them. `move` is that of a take that
+/// moved the later audio (`freeRangeTake`), else nil. The stored reading comes after the gain, because it has the gain
+/// too. The crossfades come last: the lane drops one whose join an edit breaks. A step that cannot do its work changes
+/// nothing, so the take never stays pending for it.
 func joinRangeTake(
-    _ recording: Recording, on track: TrackID, of result: Session, before: Session, in package: URL
+    _ recording: Recording, on track: TrackID, of result: Session, before: Session, move: Frames?, in package: URL
 ) -> Session {
-    guard let index = result.tracks.firstIndex(where: { $0.id == track }) else { return result }
+    guard let range = recording.range, let arm = recording.armedTracks.firstIndex(of: track),
+        let index = result.tracks.firstIndex(where: { $0.id == track })
+    else { return result }
     let isNew = { (clip: Clip) in before.files[clip.file] == nil }
     var joined = result
 
@@ -56,6 +59,14 @@ func joinRangeTake(
         }
         // Each clip is in `joined`, so the edit cannot throw.
         try? joined.setGains(gains)
+    }
+
+    if let last = joined.tracks[index].clips.last(where: isNew) {
+        // A take of fixed length that ends early replaces only the audio up to its end.
+        let end = move == nil ? min(range.end, last.end) : range.end
+        try? joined.storeReading(
+            of: before, replaced: recording.playheadFrame..<end, movedBy: move ?? .zero, on: track,
+            id: PassageID("take-\(recording.take)-\(arm + 1)"))
     }
 
     for left in joined.tracks[index].clips.indices.dropLast() {

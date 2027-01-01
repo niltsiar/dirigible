@@ -93,14 +93,15 @@ func finalizeTake(
         }
     }
     if let range = recording.range {
+        var move: Frames?
         if let free = freeRangeTake(
             recording, clips: wholeClips, fixed: result, before: session, keeping: takeMarkers, in: package)
         {
-            result = free
+            (result, move) = (free.session, free.move)
             replaced(recording.playheadFrame..<range.end)
         }
         for track in recording.armedTracks {
-            result = joinRangeTake(recording, on: track, of: result, before: session, in: package)
+            result = joinRangeTake(recording, on: track, of: result, before: session, move: move, in: package)
         }
     }
     let clips = package.appending(path: clipsFolderName)

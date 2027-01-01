@@ -1,11 +1,11 @@
-import DirigibleCore
 import Foundation
 import Testing
 
 @testable import DirigibleAudio
+@testable import DirigibleCore
 
-/// Each way to the end of a take gives the same clips and gains for a take over a range: 3 s of audio from the take
-/// start over 2 s of the timeline.
+/// Each way to the end of a take gives the same clips, gains, and passage for a take over a range: 3 s of audio from the
+/// take start over 2 s of the timeline.
 @MainActor
 struct FinalizeRangePathTests {
     enum Path: String, CaseIterable, CustomTestStringConvertible {
@@ -38,10 +38,21 @@ struct FinalizeRangePathTests {
 
         #expect(try fixture.package.read().recording == nil)
         #expect(
-            clips(studio, "t1") == [
+            RangeTake.lane(studio.session) == [
                 RangeTake.old(0..<96_000, gain: quiet),
                 RangeTake.take(length: 96_000, gain: quiet, crossfades: FinalizeRangeTests.atEnd),
                 RangeTake.old(192_000..<480_000, gain: quiet, crossfades: FinalizeRangeTests.atStart),
+            ])
+        let old = Clip(id: "old-t1", file: "old", start: 0, offset: 96_000, length: 96_000, gain: quiet)
+        let new = RangeTake.take(start: 0, length: 96_000, gain: quiet)
+        #expect(
+            try studio.session.passages == [
+                Passage(
+                    id: "take-1-1", layout: .mono, playing: 2,
+                    readings: [
+                        Reading(number: 1, length: 96_000, clips: [old]),
+                        Reading(number: 2, length: 96_000, clips: [new]),
+                    ], files: studio.session.files)
             ])
     }
 

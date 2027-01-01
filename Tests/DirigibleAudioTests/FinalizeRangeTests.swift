@@ -229,9 +229,10 @@ struct FinalizeRangeTests {
 
         #expect(placed == "take1-1-1")
         #expect(
-            clips(studio, "t1") == [
-                RangeTake.old(0..<96_000), RangeTake.take(offset: 48_000, length: 96_000),
-                RangeTake.old(192_000..<480_000),
+            RangeTake.lane(studio.session) == [
+                RangeTake.old(0..<96_000, crossfades: Self.atEnd),
+                RangeTake.take(offset: 48_000, length: 96_000, crossfades: Self.atBoth),
+                RangeTake.old(192_000..<480_000, crossfades: Self.atStart),
             ])
         #expect(try fixture.package.read() == studio.session)
     }

@@ -50,6 +50,9 @@ extension Studio {
         return lastTake
     }
 
+    /// Derived, not stored: `session.recording` while the transport is idle (decision 0004).
+    public var pendingTake: Recording? { transport == .idle ? session.recording : nil }
+
     /// Runs finalize again for the pending take (decision 0004). With no pending take, it does
     /// nothing. A success records one undo entry. A failure keeps the take pending and throws.
     /// With `leavingUnreadable`, a segment that throws `.segmentUnreadable` stays unplaced and

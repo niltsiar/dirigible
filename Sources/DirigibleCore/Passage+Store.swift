@@ -52,7 +52,8 @@ extension Session {
             readings: readings.sorted { $0.number < $1.number }, files: files)
 
         let released = Set(joined.map(\.passage.id))
-        copy.link(present, of: index, to: passage.id, releasing: released)
+        copy.release(released)
+        copy.link(present, of: index, to: passage.id)
         if let at = copy.passages.firstIndex(where: { $0.id == passage.id }) {
             copy.passages[at] = passage
             copy.passages.removeAll { $0.id != passage.id && released.contains($0.id) }
@@ -94,24 +95,40 @@ extension Session {
             .parts(in: joined.range.visible, movedBy: .zero)
     }
 
-    /// Gives each clip of the track at `index` that is in `range` its place there as its link. Each other clip of a
-    /// passage of `releasing` loses its link, also on another track.
-    private mutating func link(
-        _ range: Range<Frames>, of index: Int, to passage: PassageID, releasing released: Set<PassageID>
-    ) {
+    /// Gives each clip of the track at `index` that is in `range` its place there as its link.
+    private mutating func link(_ range: Range<Frames>, of index: Int, to passage: PassageID) {
+        var edits: [(index: Int, clip: Clip)] = []
+        for (at, clip) in tracks[index].clips.enumerated() where clip.range.overlaps(range) {
+            var linked = clip
+            linked.link = PassageLink(passage: passage, position: clip.start - range.lowerBound)
+            edits.append((at, linked))
+        }
+        tracks[index].clips.replace(edits)
+    }
+
+    /// Takes the link off each clip of `passages`, on each track.
+    private mutating func release(_ passages: Set<PassageID>) {
         for track in tracks.indices {
             var edits: [(index: Int, clip: Clip)] = []
             for (at, clip) in tracks[track].clips.enumerated() {
-                var edited = clip
-                if track == index, clip.range.overlaps(range) {
-                    edited.link = PassageLink(passage: passage, position: clip.start - range.lowerBound)
-                } else if let link = clip.link, released.contains(link.passage) {
-                    edited.link = nil
-                }
-                if edited != clip { edits.append((at, edited)) }
+                guard let link = clip.link, passages.contains(link.passage) else { continue }
+                var free = clip
+                free.link = nil
+                edits.append((at, free))
             }
             tracks[track].clips.replace(edits)
         }
+    }
+
+    /// The session without each passage that is not in `before` as it is here, and the tracks with a clip of one. A
+    /// take that cannot save its readings keeps its clips with no link.
+    package func withoutReadings(since before: Session) -> (session: Session, tracks: Set<TrackID>) {
+        let changed = Set(passages.filter { !before.passages.contains($0) }.map(\.id))
+        let holders = tracks.filter { $0.clips.contains { $0.link.map { changed.contains($0.passage) } ?? false } }
+        var bare = self
+        bare.passages.removeAll { changed.contains($0.id) }
+        bare.release(changed)
+        return (bare, Set(holders.map(\.id)))
     }
 
     /// The clips with a new ID for each one whose ID a clip before it has.

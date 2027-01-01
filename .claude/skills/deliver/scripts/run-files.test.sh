@@ -335,6 +335,7 @@ printf '6\nitem 4 fixed\n%s\nlogs/s1-red.log\ndone\n' "$claim" > "$tmp/claim"
 appended 'a log in parentheses' 6 d "$claim" 'the red run (logs/s1-red.log)' done
 appended 'a log between other files' 6 d "$claim" 'review-diff-2.md, logs/s1-red.log; a.txt' done
 appended 'the absolute path of the log' 6 d "$claim" "$run/logs/s1-red.log" done
+appended 'the log in quotes after a name' 6 d "$claim" 'red="logs/s1-red.log"' done
 refused 'a log that does not exist' 'logs/' 6 d "$claim" logs/s9-missing.log done
 refused 'a log of another run' 'logs/' 6 d "$claim" /x/other-run/logs/s1-red.log done
 refused 'a path out of logs/' 'logs/' 6 d "$claim" logs/../review-diff-2.md done
@@ -350,12 +351,16 @@ missing='has no such file'
 refused 'a missing log' "names logs/s9.log, and the run folder $missing" 6 d w 'logs/s1-red.log, logs/s9.log' done
 refused 'a missing control log in backticks' "$missing" 6 d w 'the run (`controls/m9.log:3`)' done
 refused 'a missing log by its absolute path' "$missing" 6 d w "$run/logs/s9.log" done
+for form in "${run##*/}/logs/s9.log" ".scratchpads/runs/${run##*/}/logs/s9.log" '"logs/s9.log"' "'logs/s9.log'" '[logs/s9.log]' \
+  '<logs/s9.log>.' '{logs/s9.log}' red=logs/s9.log "red=\"$run/controls/s9.log\""; do
+  refused "a missing log in the form $form" "$missing" 6 d w "$form" done
+done
 refused 'a missing log before another sentence' "$missing" 6 d w 'logs/s9.log after the fix' done
 refused 'a log that the other run lacks' "$missing" 6 d w '2026-10-01-other-eq logs/s9.log' done
 mkdir -p "$tmp/2026-10-01-other-eq/logs"
 : > "$tmp/2026-10-01-other-eq/logs/o1.log"
 for free in logs/s1-red.log:3 logs/ "$run/logs" 'logs/s*.log' 'logs/m1..m5' 'logs/m1 to m7' 'logs/m1.log to logs/m7.log' \
-  'no logs/s9.log in the folder' 'logs/s9.log after S2' '2026-10-01-other-eq logs/o1.log' 'other-eq logs/o1.log:7' \
+  'no logs/s9.log in the folder' 'no "logs/s9.log"' 'logs/s9.log after S2' 'logs/m[12].log' 'logs/{a,b}.log' 'logs/<slice>.log' red=logs/s1-red.log '2026-10-01-other-eq logs/o1.log' 'other-eq logs/o1.log:7' \
   /x/other-run/logs/s9.log probe/logs/s9.log ''; do
   appended "the evidence '$free'" 6 d w "$free" done
 done
@@ -452,12 +457,23 @@ for form in 'plan gate round 2 closed: 3 Act on items applied' 'plan gate round 
   'default: plan gate closed; phase 4 starts later' 'plan gate fix check: 10 of 10 pass; gate closed' \
   'fix check of plan gate 1: 14 corrections applied, no added rule, gate closed' \
   'plan gate of the second refresh closed after round 2' 'plan gate 1, two lenses, closed' 'the gate is closed: plan gate 1' \
-  'correction of the 20:36 plan gate closed row: round 2 has 4 items' 'default: the plan gate stays closed after the UI ruling'; do
+  'correction of the 20:36 plan gate closed row: round 2 has 4 items' 'default: the plan gate stays closed after the UI ruling' \
+  'plan gate 1: 0 Act on, closed' 'plan gate 1: all closed' 'plan gate: now closed' 'plan gate closure'; do
   err="$("$log" "$closing" 3 "$form" 'Reverse: x' evidence done 2>&1)"
   [[ $? -eq 2 && "$err" == *'a phase 3 row that closes the plan gate, or comes after its Fix check, needs'* ]] || fail "the close row form was not refused by the close check: $form"
 done
 "$log" "$closing" 3 'plan gate 1 round 1 verdict: 3 Act on' why evidence done || fail "a round verdict row exits $?"
 "$log" "$closing" 3 'do not close the plan gate yet' why evidence done || fail "a row that only names the close exits $?"
+err="$("$log" "$closing" 3 'plan gate 1: 0 Act on; All closed' why evidence done 2>&1)"
+[[ "$err" == *'these words read as a gate close: All closed'* ]] || fail "the close refusal does not print the clause: $err"
+# A row that says what a later fix check does, or that the gate is open, and the other senses of close, closed, and gate.
+free_rows=("plan gate 1: 3 Act on, none is critical, so the fix check closes the gate" 'plan gate 1: 3 Act on; the gate will then be closed'
+  'cannot close the plan gate: 1.2 has no line' "the plan gate isn't closed" 'no close of the plan gate yet' 'no closure of the plan gate yet'
+  'the lead may close the plan gate' 'the level is close to the gate threshold' 'the noise gate is closed below -40 dB'
+  'plan gate 1 item 3: a failed listener add fails closed' 'plan gate 1: the code gate reads the detach closure')
+for form in "${free_rows[@]}"; do
+  "$log" "$closing" 3 "$form" why evidence done || fail "the row '$form' exits $?"
+done
 # A close that stands only in the result, with the gate there or in the decision.
 for result in 'done: plan gate closed' 'closed'; do
   err="$("$log" "$closing" 3 'plan gate round 1: 3 Act on items applied' why evidence "$result" 2>&1)"
@@ -467,7 +483,7 @@ done
 "$log" "$closing" 3 'plan gate fix check ready: the lead can close the gate' why evidence done || fail "a row that says that the gate can close exits $?"
 "$log" "$closing" 3 'plan gate round on s1 not yet closed' why evidence done || fail "a row that says the round is not yet closed exits $?"
 "$log" "$closing" 3 'not plan gate closed' why evidence done || fail "a row that says not plan gate closed exits $?"
-[[ "$(wc -l < "$closing/decisions.tsv")" -eq 7 ]] || fail "the near rows did not append, or a refused row did"
+[[ "$(wc -l < "$closing/decisions.tsv")" -eq $((7 + ${#free_rows[@]})) ]] || fail "the near rows did not append, or a refused row did"
 printf '\n## Fix check\n\n- 1.1 OK; new failure: none: x; control: logs/c8.log exit 1\n' >> "$closing/review-plan-1.md"
 printf 'FAIL: x\n' > "$closing/logs/c8.log"
 printf '# A\n\n## Acceptance criteria\n\n- C8: 6 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$closing/analysis.md"
@@ -857,13 +873,17 @@ for form in 'fix check: the gate fix holds' 'fix check 1.1 to 1.9: all hold' 'Fi
   'G1 fix check: ok' 'L2 fix check: ok' 'code gate closed: the fix check passed' 'code gate round 2 closed' \
   'code gate L1 closed after the fix check' 'close the code gate' 'default: code gate closed' \
   'default close code gate 1 with the 9 fix commits, no round 2' 'code gate of landing 3 closed: round 1' 'code gate round 1 of S1 closed: one test added' \
-  'The code gate of the drag preview is closed with no warning' 'code gate closed in name only: the gate is not closed yet'; do
+  'The code gate of the drag preview is closed with no warning' 'code gate closed in name only: the gate is not closed yet' \
+  'code gate 1: 0 Act on, all closed' 'the fix check holds and the code gate is closed'; do
   fc_refused "the row '$form'" fc-forms "$form" 1.1
 done
+fc_refused 'the clause that reads as a close' fc-forms 'code gate 1: 0 Act on; the Gate is closed' 'these words read as a gate close: the Gate is closed'
+fc_refused 'a fix check row with no close' fc-forms 'fix check: the fix holds' 1.1 'read as a gate close'
 # A row that says the fix check is still to come, or that is no report of one, needs no line.
 for form in 'code gate round 1 verdict: 3 Act on, no critical; the lead runs the fix check' \
   'default: the work waits for the fix check' 'gate fix 1.2 committed before the fix check' \
   'code gate round 1 verdict: 2 Act on; the gate closes after the fixes' \
+  'code gate round 1 verdict: 3 Act on, none is critical, so the fix check closes the gate' "code gate 1: 1.1 is open, so the gate isn't closed" \
   'fix check pending: gate fixes 1.1 committed' 'fix check of 1.1 to come after the build' 'fix check started' \
   'code gate 1 fix check waits for the lock' 'L2 fix check next' 'fix check of 1.1-1.1 is pending' \
   'fix check: pending' 'fix check 1.1 to 1.9 pending' 'fix check 1.3 to come' \

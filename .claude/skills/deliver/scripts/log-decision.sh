@@ -209,16 +209,25 @@ if [[ "$(lower "$2")" == "criterion change"* ]]; then
             exit 2 ;;
     esac
 fi
-# missing_log <run folder> <evidence>: the first logs/<file> or controls/<file> word with no such file, else nothing. The
-# absolute path of a file of the run counts too. Free: a glob, a range (m1..m5, m1 to m7), `no <log>`, a log that is to
+# log_word <run folder> <evidence word>: the word with no bracket around it, no end (a dot, or a colon with a line), and no
+# path before the name of this run. The caller makes a space of each quote, comma, parenthesis, and equals sign.
+log_word() {
+    local word="${2#[[<\{]}" run="${1##*/}"
+    word="${word%%:*}"
+    while [[ "$word" == *[].\>\}] ]]; do word="${word%?}"; done
+    [[ "/$word" != *"/$run/"* ]] || word="${word##*"$run/"}"
+    echo "$word"
+}
+word_ends=$',;()`"\'=\t'
+# missing_log <run folder> <evidence>: the first logs/<file> or controls/<file> word with no such file, else nothing. A path
+# to a file of this run counts too. Free: a glob, a range (m1..m5, m1 to m7), `no <log>`, a log that is to
 # come (`<log> after S1`), and a log of another run that the evidence names, by its full name or the end of it.
 missing_log() {
     local words word other i
-    read -ra words <<<". $(tr ',;()`\t' ' ' <<<"$2") . ."
+    read -ra words <<<". $(tr "$word_ends" ' ' <<<"$2") . ."
     for ((i = 1; i < ${#words[@]} - 2; i++)); do
-        word="${words[i]%.}"
-        word="${word%%:*}"
-        [[ "$word" != /* ]] || word="${word#"$1"/}"
+        [[ "${words[i]}" == *logs/* || "${words[i]}" == *controls/* ]] || continue
+        word="$(log_word "$1" "${words[i]}")"
         [[ "$word" == logs/?* || "$word" == controls/?* ]] && [[ "$word" != *..* && "$word" != *[\*\?\[\{\<]* && ! -e "$1/$word" ]] || continue
         [[ "${words[i - 1]}" != no && "${words[i - 1]}" != to && ! "${words[i + 1]} ${words[i + 2]}" =~ ^(to\ |after\ [A-Z]+[0-9]) ]] || continue
         for other in "${words[@]}"; do
@@ -235,18 +244,12 @@ if [[ -n "$word" ]]; then
 fi
 claim='(^|[^a-z])(red[- ]tree|passed on the red|old[- ]tree)'
 if [[ "$(lower "$2 $3")" =~ $claim ]]; then
-    run_dir="${file%/*}"
-    run_name="$(basename "$run_dir")"
+    run_dir="$(cd "${file%/*}" && pwd)"
     named=0
     while IFS= read -r evidence_word; do
-        evidence_word="${evidence_word%.}"
-        evidence_word="${evidence_word%%:*}"
-        if [[ "$evidence_word" == logs/* ]]; then log_file="${evidence_word#logs/}"
-        elif [[ "$evidence_word" == */"$run_name"/logs/* ]]; then log_file="${evidence_word##*/"$run_name"/logs/}"
-        else continue
-        fi
-        [[ "$log_file" != *..* && -f "$run_dir/logs/$log_file" ]] && named=1
-    done < <(tr ',;() \t' '\n' <<<"$4")
+        evidence_word="$(log_word "$run_dir" "$evidence_word")"
+        [[ "$evidence_word" == logs/* && "$evidence_word" != *..* && -f "$run_dir/$evidence_word" ]] && named=1
+    done < <(tr "$word_ends " '\n' <<<"$4")
     [[ $named -eq 1 ]] || {
         echo "a row that claims a red-tree or old-tree test result names a file of $run_dir/logs/ in its evidence: write the log there, then log the row, or, for no test claim, name the rule INR-030/claim" >&2
         exit 2
@@ -328,21 +331,40 @@ fi
 # A phase 3 row that closes the plan gate, or comes after the Fix check (a ## Fix check heading in
 # the review-plan-<n>.md with the highest number), runs the check of the first phase 4 row, with the
 # row itself counted as the phase 3 row. A criterion change row skips it, as the header says.
-# closes_gate <decision; result>: true when a clause (split at a colon, a semicolon, and a sentence end) has the word
-# gate and a form of close, or starts with closed in a row that names a gate. A close with a negation or a to-come word
-# bound to it (`not yet closed`, `before the gate closes`, `can close`, `closes after`) is none.
+# closes_gate <decision; result>: prints the first clause (split at a colon, a semicolon, and a sentence end) that closes a
+# gate, and is true then. The clause has the word gate and a form of close, or starts with closed in a row that names a
+# gate, or is `all closed` or ends with `, closed` in a row that starts with the plan gate or the code gate (`fails closed`
+# there is product text). A close is none with a negation or a to-come word bound to it (`not yet closed`, `can close`,
+# `closes after`), or with the fix check before close or closes: that says what a later fix check does.
 closes_gate() {
-    lower "$1" | awk '
-        BEGIN { gate = "(^|[^a-z])gates?([^a-z]|$)" }
-        {
-            n = split($0, clause, /[:;]|\. /)
+    ROW="$1" awk '
+        BEGIN {
+            row = ENVIRON["ROW"]
+            gate = "(^|[^a-z])gates?([^a-z]|$)"
+            form = "clos(e|es|ed|ing)"
+            negated = "(not|never|before|until|no|cannot|[a-z]+n\047t) ((the|a|this|lead|plan|code|gate|is|was|be|been|yet) )*(" form "|closure)"
+            to_come = "(can|to|will|may) (then )?(be )?closed?|closes (after|when|once)"
+            all = tolower(row)
+            gsub(/noise gate/, " ", all)
+            starts = all ~ /^ *(plan|code) gate([^a-z]|$)/
+            n = split(row, clause, /[:;]|\. /)
             for (i = 1; i <= n; i++) {
-                c = clause[i]
-                gsub(/(^|[^a-z])((not|never|before|until) ((the|a|this|lead|plan|code|gate|is|was|be|been|yet) )*clos(e|es|ed|ing)|(can|to|will) (be )?closed?|closes (after|when|once))([^a-z]|$)/, " ", c)
-                if (c ~ /(^|[^a-z])clos(e|es|ed|ing)([^a-z]|$)/ && (c ~ gate || (c ~ /^ *closed([^a-z]|$)/ && $0 ~ gate))) found = 1
+                c = tolower(clause[i])
+                gsub(/noise gate|(^|[^a-z])close to([^a-z]|$)/, " ", c)
+                gsub("(^|[^a-z])(" negated "|" to_come ")([^a-z]|$)", " ", c)
+                if (at = index(c, "fix check")) {
+                    later = substr(c, at)
+                    gsub(/(^|[^a-z])closes?([^a-z]|$)/, " ", later)
+                    c = substr(c, 1, at - 1) later
+                }
+                if ((c ~ gate && c ~ "(^|[^a-z])(gate closure|" form ")([^a-z]|$)") || (all ~ gate && c ~ /^ *closed([^a-z]|$)/) || (starts && c ~ /(^|,) *((all|now) )?closed[. ]*$/)) {
+                    sub(/^ +/, "", clause[i])
+                    print clause[i]
+                    exit
+                }
             }
-        }
-        END { exit !found }'
+            exit 1
+        }'
 }
 fix_checked=0
 if [[ "$1" == 3 && -f "${file%/*}/plan.md" ]]; then
@@ -354,9 +376,9 @@ if [[ "$1" == 3 && -f "${file%/*}/plan.md" ]]; then
     if [[ -n "$last_review" ]] && grep -q '^## Fix check' "$last_review"; then fix_checked=1; fi
 fi
 if [[ "$1" == 3 && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2" \
-    && { [[ $fix_checked -eq 1 ]] || closes_gate "$2; $5"; }; then
+    && { gate_clause="$(closes_gate "$2; $5")" || [[ $fix_checked -eq 1 ]]; }; then
     if ! out="$(CHECK_PLAN_AT_PHASE4=1 CHECK_PLAN_GATE_CLOSE=1 "$plan_check" "${file%/*}" 2>&1)"; then
-        printf '%s\na phase 3 row that closes the plan gate, or comes after its Fix check, needs the check of the first phase 4 row: log the criterion change rows or add the Fix check lines, then log this row\n' "$out" >&2
+        printf '%s\na phase 3 row that closes the plan gate, or comes after its Fix check, needs the check of the first phase 4 row: log the criterion change rows or add the Fix check lines, then log this row%s\n' "$out" "${gate_clause:+ (these words read as a gate close: $gate_clause)}" >&2
         exit 2
     fi
 fi
@@ -424,7 +446,7 @@ fix_check_result() {
 fix_check_report() {
     local d
     d="$(lower "$2")"
-    if closes_gate "$2; $3"; then echo close
+    if closes_gate "$2; $3" > /dev/null; then echo close
     elif [[ "$d" =~ $to_come_form ]] && ! fix_check_result "$1" "$d"; then return 0
     elif [[ "$d" == "fix check"* || "$d" == *"fix check of"* || "$d" =~ $gate_fix_form ]]; then echo report
     fi
@@ -502,7 +524,7 @@ fix_check="" fix_items="" fix_hint="" crit_items=""
 if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2"; then
     if [[ "$1" == 6 ]]; then
         case "$(fix_check_report "${file%/*}" "$2" "$5")" in
-            close) fix_check=1 crit_items=all ;;
+            close) fix_check=1 crit_items=all fix_hint=" (these words read as a gate close: $(closes_gate "$2; $5"))" ;;
             report) fix_check=1 fix_items="$(fix_check_items "${file%/*}" "$2")" crit_items="${fix_items:-all}" ;;
         esac
     fi
@@ -513,7 +535,7 @@ if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "
             fix_check=1
         fi
     fi
-    [[ -z "$fix_check" ]] || fix_hint=' (a row that reports a fix check also needs the Fix check line of each item that it checks)'
+    [[ -z "$fix_check" ]] || fix_hint+=' (a row that reports a fix check also needs the Fix check line of each item that it checks)'
     if ! out="$(CHECK_PLAN_FIX_CHECK="$fix_check" CHECK_PLAN_FIX_ITEMS="$fix_items" CHECK_PLAN_CRITERIA_ITEMS="$crit_items" "$plan_check" "${file%/*}" 2>&1)"; then
         [[ -z "$crit_items" || "$out" != *'and no criterion change row for'* ]] ||
             fix_hint+=' (a gate-fix row, a fix check row, and a code gate close row need the criterion change row of each Criteria ID of their items: log it first)'

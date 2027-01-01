@@ -61,6 +61,7 @@ exit $code
 EOF
 cat > "$tmp/bin/swift" <<'EOF'
 #!/bin/bash
+echo "$*" > "$FAKE/swift.log"
 while (($#)); do [[ $1 != --package-path ]] || package=$2; shift; done
 cat "$package/dump.json"
 EOF
@@ -278,6 +279,7 @@ while read -r call; do
   done
   [[ $call != *-index-store-path* ]] || fail "an index store: $call"
 done < "$FAKE/swiftc.log"
+grep -qF -- '--manifest-cache none' "$FAKE/swift.log" || fail "the manifest goes to the cache of the user"
 
 mkdir "$TMPDIR/dirigible-typecheck-99999999-a" "$TMPDIR/dirigible-typecheck-$$-b" "$TMPDIR/other-99999999"
 run Sources/App/App.swift
@@ -322,6 +324,21 @@ for file in Package.swift Package.resolved; do
   has "$donor: $file differs" "another $file"
 done
 
+# A manifest from before the last edit of the package has old flags, also in this tree.
+for file in Package.swift Package.resolved; do
+  fresh
+  built "$tree" "${all[@]}"
+  touch -t 200001010000 "$tree/.build/debug.yaml" "$tree/Package.swift" "$tree/Package.resolved"
+  touch -t 200001010001 "$tree/$file"
+  run Sources/Core/Core.swift
+  is 0 "App Audio Core " "a manifest older than $file, then a good one"
+  has "flags from $donor" "a manifest older than $file, then a good one"
+  echo "$tree" > "$FAKE/worktrees"
+  run Sources/Core/Core.swift
+  is 2 "" "a manifest older than $file"
+  has "$tree: the manifest is older than $file" "a manifest older than $file"
+done
+
 fresh
 rm "$donor/.build/arch/debug/Modules/Atomics.swiftmodule"
 run Sources/Core/Core.swift
@@ -344,6 +361,7 @@ has "$donor: folder Sources/CShim differs" "a changed header"
 cp "$tree/Sources/CShim/include/shim.h" "$donor/Sources/CShim/include/shim.h"
 run Sources/CShim/include/shim.h
 is 0 "App Audio AudioTests " "a changed header that the other tree has"
+has 'not checked, no Swift code: CShim' "a changed header that the other tree has"
 
 ((failures == 0)) || { echo "$failures failures"; exit 1; }
 echo "typecheck.test.sh: all cases pass"

@@ -61,11 +61,12 @@ package struct ReadFault: Sendable {
 /// of the track and the start of each segment after the save removes `recording`; a fault of that
 /// write throws too. An anchor of a newer version keeps its bytes (decision 0024 P4).
 ///
+/// `takeMarkers` are the markers that the user added at the record head: no take moves them.
 /// It calls `replaced` with the range of a take of free length that moved the later audio: the take
 /// replaces all of it, also when it is shorter.
 func finalizeTake(
     of session: Session, in package: URL, leavingUnreadable: Bool = false, readFault: ReadFault? = nil,
-    blockFrames: Int = 65_536, replaced: (Range<Frames>) -> Void = { _ in }
+    blockFrames: Int = 65_536, takeMarkers: Set<MarkerID> = [], replaced: (Range<Frames>) -> Void = { _ in }
 ) throws(FinalizeError) -> Session {
     guard let recording = session.recording else { return session }
     // `mkdir Capture/` comes before the save of <recording>, so a missing folder is a package
@@ -92,7 +93,9 @@ func finalizeTake(
         }
     }
     if let range = recording.range {
-        if let free = freeRangeTake(recording, clips: wholeClips, fixed: result, before: session, in: package) {
+        if let free = freeRangeTake(
+            recording, clips: wholeClips, fixed: result, before: session, keeping: takeMarkers, in: package)
+        {
             result = free
             replaced(recording.playheadFrame..<range.end)
         }

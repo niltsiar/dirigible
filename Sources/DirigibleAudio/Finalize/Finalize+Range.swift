@@ -4,9 +4,11 @@ import Foundation
 /// The session of a take of free length: `before` with each clip of `clips` at its recorded time, where the later audio
 /// of all tracks and the later markers moved by the change of the length (decision 0037). `clips` has the whole clip of
 /// each segment, and `fixed` is the session of the same take with a fixed length. Nil for a fixed length, and when the
-/// move would cut another voice or break the sync of a take. Then `fixed` is the result.
+/// move would cut another voice or break the sync of a take. Then `fixed` is the result. The markers of `takeMarkers`
+/// stay, because they are at a word of the take.
 func freeRangeTake(
-    _ recording: Recording, clips: [(track: TrackID, clip: Clip)], fixed: Session, before: Session, in package: URL
+    _ recording: Recording, clips: [(track: TrackID, clip: Clip)], fixed: Session, before: Session,
+    keeping takeMarkers: Set<MarkerID>, in package: URL
 ) -> Session? {
     guard let range = recording.range, range.length == .free, let end = clips.map(\.clip.end).max() else { return nil }
     let replaced = recording.playheadFrame..<range.end
@@ -21,9 +23,12 @@ func freeRangeTake(
 
         for capture in fixed.captures.values { try free.addCapture(capture) }
         for file in fixed.files.values { try free.addFile(file) }
+        let kept = before.markers.values.filter { takeMarkers.contains($0.id) }
+        for marker in kept { try free.removeMarker(marker.id) }
         try free.changeLength(
             of: replaced, by: end - range.end, on: before.tracks.map(\.id), naming: tracks,
             keeping: Set(before.passages.map(\.id)))
+        for marker in kept { try free.setMarker(marker) }
         try free.clear(recording.playheadFrame..<end, on: tracks)
         for (track, clip) in clips { try free.place(clip, on: track) }
     } catch {

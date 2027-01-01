@@ -27,6 +27,7 @@ extension Studio {
                 session throws(SessionError) in try session.setMarker(marker)
             }
         } catch { throw .session(error) }
+        takeMarkers.insert(marker.id)
         return marker
     }
 }

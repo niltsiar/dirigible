@@ -78,6 +78,7 @@ extension History.Name {
         switch self {
         case .importSession: return text(redo ? .redoImportSession : .undoImportSession)
         case .correctWords: return text(redo ? .redoCorrectWords : .undoCorrectWords)
+        case .correctAllPlaces: command = .undoNameCorrectAll
         case .cut: command = .menuEditCut
         case .cutSelectedTracks: command = .menuEditCutSelectedTracks
         case .delete: command = .menuEditDelete

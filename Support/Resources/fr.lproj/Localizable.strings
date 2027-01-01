@@ -1241,6 +1241,7 @@
 "undo.correct.words" = "Annuler la correction des mots";
 "redo.correct.words" = "Rétablir la correction des mots";
 "undo.name.move" = "Déplacer";
+"undo.name.correct.all" = "Corriger toutes les occurrences";
 "error.import.session.same" = "Vous ne pouvez pas importer une session dans elle-même. Choisissez une autre session.";
 "error.import.session.source" = "La session \U00AB\U00A0%1$@\U00A0\U00BB n’a pas été importée.";
 "error.import.session.target.rate" = "La fréquence d\U2019échantillonnage de cette session, %lld Hz, n\U2019est pas comprise entre 8000 et 384000 Hz. Importez dans une autre session.";

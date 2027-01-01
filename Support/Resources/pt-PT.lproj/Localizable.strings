@@ -1241,6 +1241,7 @@
 "undo.correct.words" = "Desfazer correção de palavras";
 "redo.correct.words" = "Refazer correção de palavras";
 "undo.name.move" = "Mover";
+"undo.name.correct.all" = "Corrigir todas as ocorrências";
 "error.import.session.same" = "Não é possível importar uma sessão para si própria. Escolha outra sessão.";
 "error.import.session.source" = "A sessão \U201C%1$@\U201D não foi importada.";
 "error.import.session.target.rate" = "A taxa de amostragem desta sessão, %lld Hz, não está entre 8000 e 384000 Hz. Importe noutra sessão.";

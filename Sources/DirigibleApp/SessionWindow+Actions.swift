@@ -136,6 +136,7 @@ extension SessionWindow {
         commitDrafts()
         if let refusal = takeRefusal { return refusal }
         guard let studio = idleStudio else { return .closed }
+        rangePreRoll = nil
         // The take form removes the name field, so its focus change cannot end a rename with no
         // typed text (run 2026-10-11-ui-polish-header code gate 1).
         renamingTrack = nil

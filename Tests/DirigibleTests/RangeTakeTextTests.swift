@@ -65,6 +65,34 @@ import Testing
         await model.close()
     }
 
+    /// The start of an agent take waits for its input, and the window does not know the agent yet. The take before it
+    /// is one of the user.
+    @Test func onlyTheStartOfTheUserCounts() async throws {
+        let base = try RecordSelectionTests()
+        let (model, studio, _, _) = try await base.open()
+        model.timeline.selection = RecordSelectionTests.second
+        let agent: @MainActor () async -> Void = {
+            _ = await model.startTake(armed: ["t1"], playhead: 288_000, timed: .fixed(until: 336_000), preRoll: 3)
+        }
+        let starts: [(name: String, end: Frames, counts: Bool, start: @MainActor () async -> Void)] = [
+            ("the user", 384_000, true, { await model.recordSelection() }), ("an agent", 336_000, false, agent),
+        ]
+        for (name, end, counts, start) in starts {
+            let gate = EventGate()
+            defer { gate.open() }
+            studio.environment.afterStart = { await gate.wait() }
+            let begin = Task { await start() }
+            await until("the start of \(name) waits") { gate.waiting }
+            try #require(studio.session.recording?.range?.end == end)
+            #expect((model.rangeTakeClock != nil) == counts, "\(name)")
+            gate.open()
+            await begin.value
+            await model.stop()
+            await until("the take ends") { studio.transport == .idle }
+        }
+        await model.close()
+    }
+
     @Test func aNewPreRollInTheSettingsKeepsTheCountOfTheTake() async throws {
         let base = try RecordSelectionTests()
         let (model, studio, _, _) = try await base.open()

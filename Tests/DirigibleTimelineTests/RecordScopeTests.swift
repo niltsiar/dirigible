@@ -38,6 +38,21 @@ struct RecordScopeTests {
         }
     }
 
+    /// The words of t1 and t3, and t3 has no input. A take would leave out one of the two persons.
+    @Test func wordsOfAPersonWithNoInputRefuse() throws {
+        func tracks(_ records: Marks.RecordTracks) throws -> [TrackID] {
+            try range(["t1", "t2", "t3"], records).recordScope(in: session, armed: ["t1"]).tracks
+        }
+        #expect(throws: RecordScopeRefusal.noInput(["t3"])) { try tracks(.words(["t1", "t3"])) }
+        #expect(throws: RecordScopeRefusal.noInput(["t3"])) { try tracks(.words(["t3"])) }
+        #expect(throws: RecordScopeRefusal.noInput(["t1", "t3"]), "both persons") {
+            try range(["t1", "t3"], .words(["t3", "t1"])).recordScope(in: Fixture.session(), armed: [])
+        }
+        #expect(try tracks(.words(["t1", "t2"])) == ["t1", "t2"])
+        #expect(try tracks(.words(["t1", "gone"])) == ["t1"], "an Undo removed the other track")
+        #expect(try tracks(.named(["t1", "t3"])) == ["t1"], "lanes, for example with a music track")
+    }
+
     // MARK: The end of a word selection
 
     /// t1 and t2 with an input, a clip from 0 on, and the words `t1` and `t2`.

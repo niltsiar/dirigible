@@ -859,6 +859,13 @@
 "error.correct.room" = "As novas palavras não cabem ali. Introduza tantas palavras quantas as selecionadas.";
 "error.correct.text" = "Alguns caracteres não podem ser guardados. Apague-os e tente novamente.";
 "error.correct.busy" = "A sessão está ocupada. Prima Return novamente quando terminar.";
+"transcript.correct.all" = "Corrigir todas as %lld ocorrências\U2026";
+"sheet.correct.all.title" = "Corrigir \U201C%1$@\U201D para \U201C%2$@\U201D";
+"sheet.correct.all.apply" = "Corrigir %lld ocorrências";
+"sheet.correct.all.apply.one" = "Corrigir 1 ocorrência";
+"announce.correct.all" = "%lld ocorrências corrigidas.";
+"announce.correct.all.one" = "1 ocorrência corrigida.";
+"error.correct.together" = "Estas palavras não podem mudar em conjunto. Corrija-as em partes mais pequenas.";
 "panel.transcript.track" = "Faixa:";
 "alert.transcript.badfile" = "%@ não é uma transcrição JSON, WebVTT ou SRT com palavras temporizadas.";
 "alert.transcript.encoding" = "%@ não é texto UTF-8. Guarde o ficheiro como UTF-8 e importe-o novamente.";

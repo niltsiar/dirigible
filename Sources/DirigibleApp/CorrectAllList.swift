@@ -25,6 +25,8 @@ import Observation
     private(set) var on: Set<CorrectionPlace.ID> = []
     /// The session revision of `rows`, or nil before the first load.
     private var revision: Int?
+    /// The body runs of the rows, for the tests.
+    @ObservationIgnored private(set) var rowRuns = 0
 
     init(_ phrase: String, to newText: String) throws(SessionError) {
         text = try CorrectedText(newText)
@@ -45,6 +47,8 @@ import Observation
     func set(_ id: CorrectionPlace.ID, on isOn: Bool) {
         if isOn { on.insert(id) } else { on.remove(id) }
     }
+
+    func countRow() { rowRuns += 1 }
 
     /// True while the rows are those of the session, a box is on, and the session takes an edit.
     func canApply(in studio: Studio) -> Bool {

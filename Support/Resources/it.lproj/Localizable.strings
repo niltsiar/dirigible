@@ -859,6 +859,13 @@
 "error.correct.room" = "Le nuove parole non ci stanno. Digita tante parole quante ne hai selezionate.";
 "error.correct.text" = "Alcuni caratteri non possono essere salvati. Eliminali e riprova.";
 "error.correct.busy" = "La sessione è occupata. Premi di nuovo Invio quando è pronta.";
+"transcript.correct.all" = "Correggi tutte le %lld occorrenze\U2026";
+"sheet.correct.all.title" = "Correggi \U201C%1$@\U201D in \U201C%2$@\U201D";
+"sheet.correct.all.apply" = "Correggi %lld occorrenze";
+"sheet.correct.all.apply.one" = "Correggi 1 occorrenza";
+"announce.correct.all" = "%lld occorrenze corrette.";
+"announce.correct.all.one" = "1 occorrenza corretta.";
+"error.correct.together" = "Queste parole non possono cambiare insieme. Correggile in parti più piccole.";
 "panel.transcript.track" = "Traccia:";
 "alert.transcript.badfile" = "%@ non è una trascrizione JSON, WebVTT o SRT con parole temporizzate.";
 "alert.transcript.encoding" = "%@ non è testo UTF-8. Salva il file in UTF-8, poi importalo di nuovo.";

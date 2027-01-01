@@ -65,9 +65,10 @@ extension TranscriptTextView {
     }
 
     /// Shows the popover of the correction at the part of its words in view, or moves it there. With no such part, it
-    /// shows at the top of the text, so the typed text stays in reach.
+    /// shows at the top of the text, so the typed text stays in reach. It does not show over the list of Correct All.
     func showCorrection() {
-        guard let model, let correction = model.transcriptCorrection, window != nil else { return }
+        guard let model, let correction = model.transcriptCorrection, correction.list == nil, window != nil
+        else { return }
         var rect = CGRect.null
         if let text = shown?.text, let units = units(of: correction.occurrences, in: text) {
             for frame in segmentFrames(of: text.range(of: units)) { rect = rect.union(frame) }
@@ -75,6 +76,7 @@ extension TranscriptTextView {
         rect = rect.intersection(visibleRect)
         if rect.isEmpty { rect = CGRect(x: visibleRect.midX, y: visibleRect.minY, width: 1, height: 1) }
         correction.showPopover(at: rect, of: self, model)
+        model.countPlaces()
     }
 
     /// The menu of the text starts with Correct Words. A click outside the selection selects the word under it.

@@ -859,6 +859,13 @@
 "error.correct.room" = "Las palabras nuevas no caben ahí. Escribe tantas palabras como seleccionaste.";
 "error.correct.text" = "Algunos caracteres no se pueden guardar. Elimínalos e inténtalo de nuevo.";
 "error.correct.busy" = "La sesión está ocupada. Pulsa Retorno de nuevo cuando termine.";
+"transcript.correct.all" = "Corregir las %lld apariciones\U2026";
+"sheet.correct.all.title" = "Corregir \U00AB%1$@\U00BB por \U00AB%2$@\U00BB";
+"sheet.correct.all.apply" = "Corregir %lld apariciones";
+"sheet.correct.all.apply.one" = "Corregir 1 aparición";
+"announce.correct.all" = "Se corrigieron %lld apariciones.";
+"announce.correct.all.one" = "Se corrigió 1 aparición.";
+"error.correct.together" = "Estas palabras no pueden cambiar juntas. Corrígelas en partes más pequeñas.";
 "panel.transcript.track" = "Pista:";
 "alert.transcript.badfile" = "%@ no es una transcripción JSON, WebVTT ni SRT con palabras con tiempo.";
 "alert.transcript.encoding" = "%@ no es texto UTF-8. Guárdalo como UTF-8 e impórtalo de nuevo.";

@@ -8,10 +8,12 @@ import Testing
 
 /// The sheets of the tools as dialogs for an agent (decision 0049).
 extension AgentWiringTests {
-    enum Draft: CaseIterable { case noise, repair, bleed, duck, sync, transcribe, takeTime }
+    enum Draft: CaseIterable { case noise, repair, bleed, duck, sync, transcribe, takeTime, correctAll }
 
     /// Sets the draft of a tool as its command does, or clears it.
-    private func setDraft(_ draft: Draft, _ on: Bool, _ model: SessionWindow, _ session: Session, map: TakeMap) {
+    private func setDraft(
+        _ draft: Draft, _ on: Bool, _ model: SessionWindow, _ session: Session, map: TakeMap
+    ) throws {
         switch draft {
         case .noise:
             model.denoiseDraft = on ? DenoiseDraft(clips: ["c1"], in: session, defaults: nil, region: nil) : nil
@@ -24,6 +26,10 @@ extension AgentWiringTests {
             model.transcribe.draft =
                 on ? TranscribeDraft(tracks: [track], selected: nil, onDisk: [], language: .automatic) : nil
         case .takeTime: model.takeTimeDraft = on ? TakeTimeDraft(takes: [1], take: 1) : nil
+        case .correctAll:
+            let correction = TranscriptCorrection(track: "t1", occurrences: [], texts: ["cloud"])
+            correction.list = try CorrectAllList("cloud", to: "Claude")
+            model.transcriptCorrection = on ? correction : nil
         }
     }
 
@@ -38,11 +44,11 @@ extension AgentWiringTests {
         }
         #expect(try causes() == [nil, nil])
 
-        setDraft(draft, true, model, studio.session, map: studio.takeMap.map)
+        try setDraft(draft, true, model, studio.session, map: studio.takeMap.map)
 
         try #require(model.draftShowing && window.attachedSheet == nil, "the sheet is there already")
         #expect(try causes() == [.dialog, .dialog])
-        setDraft(draft, false, model, studio.session, map: studio.takeMap.map)
+        try setDraft(draft, false, model, studio.session, map: studio.takeMap.map)
         #expect(try causes() == [nil, nil])
         await model.close()
     }

@@ -859,6 +859,13 @@
 "error.correct.room" = "Les nouveaux mots ne tiennent pas. Saisissez autant de mots que vous en avez sélectionné.";
 "error.correct.text" = "Certains caractères ne peuvent pas être enregistrés. Supprimez-les et réessayez.";
 "error.correct.busy" = "La session est occupée. Appuyez de nouveau sur Retour quand elle est prête.";
+"transcript.correct.all" = "Corriger les %lld occurrences\U2026";
+"sheet.correct.all.title" = "Corriger \U00AB\U00A0%1$@\U00A0\U00BB en \U00AB\U00A0%2$@\U00A0\U00BB";
+"sheet.correct.all.apply" = "Corriger %lld occurrences";
+"sheet.correct.all.apply.one" = "Corriger 1 occurrence";
+"announce.correct.all" = "%lld occurrences corrigées.";
+"announce.correct.all.one" = "1 occurrence corrigée.";
+"error.correct.together" = "Ces mots ne peuvent pas changer ensemble. Corrigez-les par petites parties.";
 "panel.transcript.track" = "Piste\U00A0:";
 "alert.transcript.badfile" = "%@ n\U2019est pas une transcription JSON, WebVTT ou SRT avec des mots horodatés.";
 "alert.transcript.encoding" = "%@ n\U2019est pas du texte UTF-8. Enregistrez le fichier en UTF-8, puis importez-le à nouveau.";

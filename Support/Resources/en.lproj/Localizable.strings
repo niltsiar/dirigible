@@ -859,6 +859,13 @@
 "error.correct.room" = "The new words don't fit there. Type as many words as you selected.";
 "error.correct.text" = "Some characters can't be saved. Delete them and try again.";
 "error.correct.busy" = "The session is busy. Press Return again when it's ready.";
+"transcript.correct.all" = "Correct All %lld Places\U2026";
+"sheet.correct.all.title" = "Correct \U201C%1$@\U201D to \U201C%2$@\U201D";
+"sheet.correct.all.apply" = "Correct %lld Places";
+"sheet.correct.all.apply.one" = "Correct 1 Place";
+"announce.correct.all" = "Corrected %lld places.";
+"announce.correct.all.one" = "Corrected 1 place.";
+"error.correct.together" = "These words can't change together. Correct them in smaller parts.";
 "panel.transcript.track" = "Track:";
 "alert.transcript.badfile" = "%@ isn't a JSON, WebVTT, or SRT transcript with timed words.";
 "alert.transcript.encoding" = "%@ isn't UTF-8 text. Save it as UTF-8, then import it again.";

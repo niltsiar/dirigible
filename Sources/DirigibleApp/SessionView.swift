@@ -150,11 +150,13 @@ struct SessionView: View {
                 repairSheet(studio)
                 debleedSheet(studio)
             }
-            // Tools > Transcribe... (decision 0065). Only its buttons close it.
+            // Tools > Transcribe... (decision 0065), and Correct All in the Transcript tab (decision 0023). Only
+            // their buttons close them, and Esc closes the second one too.
             .background {
                 Color.clear.sheet(isPresented: Binding(get: { model.transcribe.draft != nil }, set: { _ in })) {
                     if model.transcribe.draft != nil { TranscribeSheet(model: model) }
                 }
+                CorrectAllPresenter(model: model, studio: studio)
             }
             // Transport > Go to Take Time... (decision 0061). Only its buttons close it.
             .background {

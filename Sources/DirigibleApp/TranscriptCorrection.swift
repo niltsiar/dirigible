@@ -1,18 +1,26 @@
 import AppKit
 import DirigibleAudio
 import DirigibleCore
+import Observation
 
 /// The words that a user corrects in the Transcript tab, and the typed text (decision 0023). The window owns it and
 /// the popover only shows it, so typed text stays when the pane goes while the session is busy.
-@MainActor final class TranscriptCorrection {
+@Observable @MainActor final class TranscriptCorrection {
     let track: TrackID
     let occurrences: [WordOccurrence]
     /// The text of each word when the correction started.
     let texts: [String]
-    private(set) var text: String
+    @ObservationIgnored private(set) var text: String
     /// Why the last Return changed nothing, until the next letter.
-    fileprivate(set) var refusal: String?
-    private(set) var popover: CorrectionPopover?
+    @ObservationIgnored fileprivate(set) var refusal: String?
+    @ObservationIgnored private(set) var popover: CorrectionPopover?
+    /// The list of Correct All while its sheet shows. The popover is hidden then.
+    var list: CorrectAllList?
+    /// The last count of the places that can change, and its task while one runs.
+    @ObservationIgnored var counted: (query: PlaceQuery, places: Int)?
+    @ObservationIgnored var counting: Task<Void, Never>?
+    /// True from an Option-Return before the count of the typed text until the count ends, or the next letter.
+    @ObservationIgnored var opensList = false
 
     init(track: TrackID, occurrences: [WordOccurrence], texts: [String]) {
         (self.track, self.occurrences, self.texts) = (track, occurrences, texts)
@@ -27,7 +35,7 @@ import DirigibleCore
 
     func type(_ typed: String) {
         guard typed != text else { return }
-        (text, refusal) = (typed, nil)
+        (text, refusal, opensList) = (typed, nil, false)
     }
 
     func showPopover(at rect: NSRect, of pane: TranscriptTextView, _ model: SessionWindow) {
@@ -92,9 +100,11 @@ extension SessionWindow {
 
     /// Applies a changed text and closes the popover. An empty text changes no word, so it goes. A refused text stays,
     /// and a busy session takes no edit, so a changed text waits for the next call. `commitDrafts()` and `startTake` do
-    /// not call it: a job or a take of an agent must not apply a half-typed text.
+    /// not call it: a job or a take of an agent must not apply a half-typed text. Only the sheet of Correct All corrects
+    /// its places, so here the list goes.
     func saveCorrection() {
         guard let correction = transcriptCorrection else { return }
+        correction.list = nil
         if correction.isChanged, !correction.isRemoval {
             guard idleStudio != nil, apply(correction) != nil else { return }
         }
@@ -121,7 +131,7 @@ extension SessionWindow {
     }
 
     /// Shows the popover with the focus in its field. A pane that is not there yet does it when it has its text.
-    private func focusCorrection() {
+    func focusCorrection() {
         transcriptFollow.pane?.showCorrection()
         transcriptCorrection?.popover?.focus()
     }
@@ -149,26 +159,27 @@ extension SessionWindow {
         return nil
     }
 
-    private func endCorrection() {
+    func endCorrection() {
         transcriptCorrection?.hidePopover()
         transcriptCorrection = nil
     }
 
-    private func focusTranscript() {
+    func focusTranscript() {
         guard let window, let pane = transcriptFollow.pane, pane.window === window else { return }
         window.makeKey()
         window.makeFirstResponder(pane)
     }
 }
 
-/// The popover of a correction: the field, and one line under it. It stays open until the correction ends, because a
-/// click outside can be refused.
+/// The popover of a correction: the field, one line under it, and the button of Correct All. It stays open until the
+/// correction ends, because a click outside can be refused.
 @MainActor final class CorrectionPopover: NSObject, NSPopoverDelegate, NSTextViewDelegate {
     private weak var model: SessionWindow?
     private let correction: TranscriptCorrection
     private let popover = NSPopover()
     let editor = NSTextView(usingTextLayoutManager: false)
     private let note = NSTextField(wrappingLabelWithString: "")
+    let allButton = NSButton(title: "", target: nil, action: nil)
     private let height: NSLayoutConstraint
     private static let width: CGFloat = 280
     private static let margin: CGFloat = 10
@@ -204,7 +215,12 @@ extension SessionWindow {
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.setAccessibilityIdentifier("transcript.correction.note")
-        let stack = NSStackView(views: [scroll, note])
+        allButton.target = self
+        allButton.action = #selector(openCorrectAll)
+        allButton.controlSize = .small
+        allButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        allButton.setAccessibilityIdentifier("transcript.correction.all")
+        let stack = NSStackView(views: [scroll, note, allButton])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
@@ -256,11 +272,17 @@ extension SessionWindow {
 
     func close() { popover.close() }
 
+    /// Shows the line and the button of the typed text.
     func showNote() {
         note.stringValue = correction.note
         editor.setAccessibilityHelp(correction.note)
+        allButton.title = L10n.transcriptCorrectAll.format(correction.places)
+        allButton.isHidden = correction.places < 2
+        allButton.isEnabled = correction.canCorrectAll && model?.canEdit == true
         fitPopover()
     }
+
+    @objc private func openCorrectAll() { model?.openCorrectAll() }
 
     /// A popover grows with its content, but it does not shrink with it.
     private func fitPopover() {
@@ -283,6 +305,7 @@ extension SessionWindow {
         correction.type(editor.string)
         fitHeight()
         showNote()
+        model?.countPlaces()
     }
 
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -290,6 +313,8 @@ extension SessionWindow {
         case #selector(NSResponder.insertNewline(_:)):
             // The Return that opened the popover can still be down.
             if NSApp.currentEvent?.isRepeatedKey != true { model?.applyCorrection() }
+        case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            if NSApp.currentEvent?.isRepeatedKey != true { model?.openCorrectAll() }
         case #selector(NSResponder.cancelOperation(_:)): model?.cancelCorrection()
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)): break
         default: return false

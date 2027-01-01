@@ -12,6 +12,6 @@ You do one part of a deliver run for the lead. `AGENTS.md` and the **deliver** s
 - A Bash cat, sed, or rg read does not count as a read for Edit: read the file with the Read tool, then send the Edit again; never edit it with python or sed.
 - Batch independent read-only calls as parallel calls in one message, up to about 150 KB per batch.
 - Wait in the foreground for a loop, a lock, a build, or a test: 10 min or less per call. A longer command returns to the lead. Wait on a PID with `kill -0`, or on a log line. Never wait on `pgrep -f` text that another waiter can hold.
-- On exit 75, run the same command once more at once; at a second exit 75 of a rerun that starts within 10 min of the end of the first call, `scripts/with-lock.sh` prints the hand-back route: follow it. For uncompiled code, start the file with `make typecheck`. A timing test that fails while another worktree builds gets the triage of `flake-triage.md` (**tdd** skill) before any rerun.
-- At a bench void (the line `bench: void`, exit 76, or the make line `Error 76`), run the bench once more, and after a second void, return the log path to the lead.
+- On exit 75, run the same command once more at once; when `scripts/with-lock.sh` then prints the hand-back route, follow it. For uncompiled code, start the hand-back file with the line in the header of `scripts/typecheck.py`. A timing test that fails while another worktree builds gets the triage of `flake-triage.md` (**tdd** skill) before any rerun.
+- At a bench void (the line `bench: void`, exit 76, or the make line `Error 76`), the timed run has no verdict: run the bench once more, and after a second void, return the log path to the lead.
 - Do no `git push` and no `gh` write unless the brief allows it.

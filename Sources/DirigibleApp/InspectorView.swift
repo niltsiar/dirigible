@@ -120,9 +120,11 @@ struct InspectorView: View {
     {
         let shown = Self.text(field, inspection, rate: studio.session.sampleRate)
         let mixed = shown.isEmpty
+        let typed = { model.inspectorDraft.flatMap { $0.field == .clip(field) ? $0.text : nil } }
         let text = Binding(
-            get: { model.inspectorDraft?.field == .clip(field) ? model.inspectorDraft?.text ?? shown : shown },
-            set: { model.type($0, in: .clip(field)) })
+            get: { typed() ?? shown },
+            // A focus change sends the shown text again, also when the stored value is a later one.
+            set: { if typed() != nil || $0 != shown { model.type($0, in: .clip(field)) } })
         return GridRow {
             Text(label.key).gridColumnAlignment(.trailing)
             HStack(spacing: 4) {

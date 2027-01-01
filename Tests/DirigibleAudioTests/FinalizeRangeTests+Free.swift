@@ -98,8 +98,9 @@ extension FinalizeRangeTests {
         case otherVoice, silentPassage, silentArm
         /// Segment 2 has no sidecar, a clip of a follow track would cover the next one, or the take ends before T.
         case splitTake, followOverlap, noAudio
-        /// A marker or a music bed starts in the frames that go, or a marker is in the rest of the passage.
-        case marker, followStart, markerInPassage
+        /// A marker or a music bed starts in the frames that go, or a marker is in the rest of the passage. The last
+        /// take is longer than the range.
+        case marker, followStart, markerInPassage, markerInPassageOfALongerTake
         var testDescription: String { rawValue }
     }
 
@@ -135,13 +136,14 @@ extension FinalizeRangeTests {
                     try session.place(Clip(id: "bed", file: "old", start: 168_000, offset: 0, length: 80_000), on: "t2")
                     try session.setFollowTrack(true, tracks: ["t2"])
                 }
-            case .markerInPassage:
+            case .markerInPassage, .markerInPassageOfALongerTake:
                 try fixture.edit { session in
                     try RangeTake.addPassage(0..<480_000, to: &session)
                     try session.setMarker(Marker(id: "m", name: "m", position: 216_000, kind: .marker))
                 }
             }
-            try fixture.segment(at: reason == .noAudio ? -96_000 : 0, seconds: 1)
+            try fixture.segment(
+                at: reason == .noAudio ? -96_000 : 0, seconds: reason == .markerInPassageOfALongerTake ? 3 : 1)
             return try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
         }
 
@@ -175,18 +177,22 @@ extension FinalizeRangeTests {
     ) {
         try fixture.edit { try $0.setMarker(Marker(id: "older", name: "older", position: 216_000, kind: .marker)) }
         let studio = try await Studio.open(fixture.package.url)
+        try await record(studio, from: 96_000, over: Recording.Range(end: 192_000, length: length))
+        let marker = try studio.addMarkerAtRecordHead(.marker, name: "new", atHostNanos: takeStart + 2_500_000_000)
+        try #require(marker.position == 216_000)
+        return (studio, marker)
+    }
+
+    /// Starts a take on `t1` at `playhead` and sends 3 s of audio to it.
+    @MainActor private func record(_ studio: Studio, from playhead: Frames, over range: Recording.Range) async throws {
         let hal = TestHAL([usbMic])
         studio.environment = .test(hal)
         _ = try await studio.startTake(
-            armed: ["t1"], devices: [usbMic], playhead: 96_000, range: Recording.Range(end: 192_000, length: length),
-            hostTimeNanos: takeStart)
+            armed: ["t1"], devices: [usbMic], playhead: playhead, range: range, hostTimeNanos: takeStart)
         let input = SyntheticInput(hal, usbMic.uid)
         input.play(records(tone([(3, -30)], layout: .mono), layout: [1], rate: 48_000, hostStart: takeStart))
         await input.wait()
         await drained(hal, usbMic.uid)
-        let marker = try studio.addMarkerAtRecordHead(.marker, name: "new", atHostNanos: takeStart + 2_500_000_000)
-        try #require(marker.position == 216_000)
-        return (studio, marker)
     }
 
     @Test(arguments: [Recording.Range.Length.fixed, .free])
@@ -207,6 +213,37 @@ extension FinalizeRangeTests {
         #expect(clips(studio, "t1") == [RangeTake.old(0..<480_000)])
         #expect(studio.session.markers["older"]?.position == 216_000)
         #expect(studio.session.markers[marker.id] == marker)
+    }
+
+    /// The second take is before the first one and is longer than its range.
+    @Test @MainActor func aMarkerOfATakeMovesWithItsWordInTheNextTake() async throws {
+        let fixture = try RangeTake(pending: false)
+        let (studio, marker) = try await takeWithAMarker(fixture, length: .free)
+        try await studio.stopRecording()
+
+        try await record(studio, from: 24_000, over: Recording.Range(end: 48_000, length: .free))
+        try await studio.stopRecording()
+
+        let first = try #require(studio.session.clip("take1-1-1")?.clip)
+        #expect(first.start == 216_000)
+        #expect(studio.session.markers[marker.id]?.position == first.start + 120_000)
+    }
+
+    /// The marker is after the range, in the rest of a passage, where an older one gives the take a fixed length.
+    @Test func aMarkerOfAFreeTakeInsideAPassageDoesNotFixItsLength() throws {
+        let fixture = try Self.take()
+        try fixture.edit { session in
+            try RangeTake.addPassage(0..<480_000, to: &session)
+            try session.setMarker(Marker(id: "new", name: "new", position: 216_000, kind: .marker))
+        }
+        try fixture.segment(at: 0, seconds: 3)
+
+        let session = try finalizeTake(
+            of: fixture.package.read(), in: fixture.package.url, takeMarkers: ["new"]
+        ).session
+
+        #expect(RangeTake.lane(session).map(\.range) == [0..<96_000, 96_000..<240_000, 240_000..<528_000])
+        #expect(session.markers["new"]?.position == 216_000)
     }
 
     /// The chapter "older" moves by 48,000 frames to the chapter "new" of the take. The device of the take went away

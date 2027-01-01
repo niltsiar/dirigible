@@ -130,6 +130,18 @@ struct PassagePlacementTests {
         #expect(fixture.backups().contains { $0.tracks == before.tracks && $0.passages == before.passages })
     }
 
+    /// The take replaces no audio on `t2`.
+    @Test func aTrackWithNoOldAudioLosesNoReading() async throws {
+        let fixture = try RangeTake(tracks: ["t1", "t2"])
+        try fixture.edit { try $0.clear(96_000..<192_000, on: ["t2"]) }
+        try fixture.segment(arm: 2, at: 0, seconds: 3)
+
+        let outcome = try await Self.outcome(.take, fixture, fault: .wouldNotReadBack(nil))
+
+        #expect(outcome.session.clip("take1-2-1")?.track == "t2")
+        #expect(outcome.lostReadings == ["t1"])
+    }
+
     /// `Backups` is read-only, so the old audio would be in no session and in no backup.
     @Test(arguments: Save.allCases) func aLostReadingWithNoBackupKeepsTheTakeAsItWas(save: Save) async throws {
         let fixture = try RangeTake()

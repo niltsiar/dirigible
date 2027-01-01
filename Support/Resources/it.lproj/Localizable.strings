@@ -531,6 +531,8 @@
 "take.pill.wait" = "Attendi";
 "take.pill.read" = "Leggi";
 "take.pill.done" = "Fatto";
+"take.plays" = "Il nuovo take si sente su %@.";
+"take.plays.words" = "Trascrivi di nuovo la traccia per vedere le sue parole.";
 "take.recovered" = "Il take %lld è stato recuperato.";
 "take.unplaced" = "Audio che non è su nessuna traccia:";
 "take.unplaced.redo" = "Con Ripristina, questo audio torna al suo posto.";

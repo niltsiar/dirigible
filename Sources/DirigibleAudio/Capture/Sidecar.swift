@@ -25,7 +25,7 @@ public struct SegmentName: Hashable, Comparable, Sendable, CustomStringConvertib
 
     /// A capture, file, or clip ID. The part before the first "@" counts, so a split clip
     /// `take3-1-1@48000` has the name of its segment.
-    init?(id: String) {
+    package init?(id: String) {
         self.init(stem: String(id.prefix { $0 != "@" }))
     }
 

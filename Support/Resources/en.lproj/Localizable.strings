@@ -531,6 +531,8 @@
 "take.pill.wait" = "Wait";
 "take.pill.read" = "Read";
 "take.pill.done" = "Done";
+"take.plays" = "The new take plays on %@.";
+"take.plays.words" = "Transcribe the track again to see its words.";
 "take.recovered" = "Take %lld was recovered.";
 "take.unplaced" = "Audio that is on no track:";
 "take.unplaced.redo" = "Redo brings this audio back.";

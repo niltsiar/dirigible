@@ -201,6 +201,7 @@ import SwiftUI
     /// The last archive or unarchive of the window, for its banners (decision 0072).
     var archiveShown: ArchiveShown?
     @ObservationIgnored var archiveCountsCache: (revision: Int, counts: ArchiveCounts)?
+    @ObservationIgnored var takePlaysCache: (take: Int, revision: Int, row: WindowBanner?)?
     @ObservationIgnored var levelPresses = 0
     /// The number of ducks of this window, for the key of the duck banner.
     @ObservationIgnored var duckPresses = 0

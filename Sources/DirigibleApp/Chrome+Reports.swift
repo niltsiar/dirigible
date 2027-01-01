@@ -2,9 +2,11 @@ import DirigibleAudio
 
 extension ChromeState {
     /// The report banners, in order. Each report shows only while the session is at the revision
-    /// of its stamp, so the next change of the session hides it. A take does not hide the stop banner.
+    /// of its stamp, so the next change of the session hides it. A take does not hide the stop banner. The row of a
+    /// take over a range has its own rule (`takePlaysRow`).
     @MainActor static func reportBanners(_ model: SessionWindow, _ studio: Studio) -> [WindowBanner] {
         var banners: [WindowBanner] = []
+        if let row = model.takePlaysRow(studio) { banners.append(row) }
         if let shown = model.exportReport, shown.revision == studio.sessionRevision {
             banners.append(.exportReport(shown.report, file: shown.file, url: shown.url))
         }

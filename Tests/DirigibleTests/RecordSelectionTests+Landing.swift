@@ -13,7 +13,7 @@ extension RecordSelectionTests {
     private static let landed = Selection.range(Marks(inPoint: 288_000, outPoint: 384_000, tracks: ["t1"]))
 
     /// Runs the command, and returns the number of the take when it is past T.
-    @discardableResult private func startPastT(_ model: SessionWindow, _ studio: Studio) async throws -> Int {
+    @discardableResult func startPastT(_ model: SessionWindow, _ studio: Studio) async throws -> Int {
         words.app.preRollSeconds = 1
         await model.recordSelection()
         let take = try #require(studio.session.recording?.take, "no take started")
@@ -21,13 +21,13 @@ extension RecordSelectionTests {
         return take
     }
 
-    private func feed() async {
+    func feed() async {
         await hal.feed(seconds: 0.2)
         let end = hostNanosNow() + 200_000_000
         await until("the fed audio is not in the past") { hostNanosNow() > end }
     }
 
-    private func stop(_ model: SessionWindow, _ studio: Studio) async {
+    func stop(_ model: SessionWindow, _ studio: Studio) async {
         await model.stop()
         await until("the take ends") { studio.transport == .idle }
     }

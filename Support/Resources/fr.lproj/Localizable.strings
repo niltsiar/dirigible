@@ -531,6 +531,8 @@
 "take.pill.wait" = "Attendez";
 "take.pill.read" = "Lisez";
 "take.pill.done" = "Terminé";
+"take.plays" = "La nouvelle prise est lue sur %@.";
+"take.plays.words" = "Transcrivez de nouveau la piste pour voir ses mots.";
 "take.recovered" = "La prise %lld a été récupérée.";
 "take.unplaced" = "Audio qui n’est sur aucune piste :";
 "take.unplaced.redo" = "Rétablir ramène cet audio.";

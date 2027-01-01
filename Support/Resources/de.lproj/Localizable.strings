@@ -531,6 +531,8 @@
 "take.pill.wait" = "Warte";
 "take.pill.read" = "Lies";
 "take.pill.done" = "Fertig";
+"take.plays" = "Der neue Take läuft auf %@.";
+"take.plays.words" = "Transkribiere die Spur erneut, um seine Wörter zu sehen.";
 "take.recovered" = "Take %lld wurde wiederhergestellt.";
 "take.unplaced" = "Audio, das auf keiner Spur liegt:";
 "take.unplaced.redo" = "„Wiederholen“ bringt dieses Audio zurück.";

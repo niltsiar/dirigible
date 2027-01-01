@@ -137,6 +137,60 @@ extension StudioPreRollTests {
         await studio.settle()
     }
 
+    /// The first cancel is before T and the second one 0.5 s after T, and the start still runs. The timer of the take
+    /// ends at once, so a take that goes on also stops.
+    @Test func aSecondCancelAfterTKeepsTheFirstOne() async throws {
+        let studio = try await studio()
+        let (save, hold) = (EventGate(), EventGate())
+        defer {
+            save.open()
+            hold.open()
+        }
+        studio.environment.beforeTakeSave = { await save.wait() }
+        studio.environment.afterStart = { await hold.wait() }
+        studio.environment.takeStop = { _, _ in }
+        let begin = Task { try await start(studio, range: true) }
+        await until("the start waits") { save.waiting }
+
+        let late = Self.hostNow + 1_600_000_000
+        studio.cancelStart()
+        studio.environment.hostNanos = { late }
+        studio.cancelStart()
+        try #require(studio.isStarting && save.waiting, "the start ended before the cancels")
+        save.open()
+        await until("the take has its T") { hold.waiting }
+        let anchor = try #require(studio.session.recording?.takeStartHostTimeNanos)
+        try #require(Self.hostNow < anchor && anchor < late, "T is not between the cancels")
+        hold.open()
+        try await begin.value
+
+        await until("the take ends") { studio.isIdle }
+        #expect(studio.lastTake?.isCancelled == true, "the second cancel took the first one back")
+        await studio.settle()
+    }
+
+    @Test func aTakeAfterACancelledStartRecords() async throws {
+        let studio = try await studio()
+        let gate = EventGate()
+        defer { gate.open() }
+        studio.environment.beforeTakeSave = { await gate.wait() }
+        let begin = Task { try await start(studio, range: true) }
+        await until("the start waits") { gate.waiting }
+        studio.cancelStart()
+        gate.open()
+        try await begin.value
+        await until("the cancelled take ends") { studio.isIdle }
+        try #require(studio.lastTake?.isCancelled == true && studio.pendingTake == nil)
+
+        try await recordPastT(studio, range: true)
+
+        let next = try #require(studio.lastTake)
+        let ranges = studio.clipIDs(ofTake: next.take).compactMap { studio.session.clip($0)?.clip.range }
+        #expect(ranges == [96_000..<120_000], "the next take lost its audio")
+        #expect(!next.isCancelled)
+        await studio.settle()
+    }
+
     /// The automatic level can add a step of its own. The range take ends before the end of its range, which is a fact
     /// of its report.
     @Test(arguments: [true, false]) func aStopAfterTMakesOneUndoStep(range: Bool) async throws {

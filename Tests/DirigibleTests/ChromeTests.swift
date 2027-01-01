@@ -155,6 +155,13 @@ import Testing
         await model.close()
     }
 
+    /// The head of a take that starts at frame 0 is before it during the pre-roll.
+    @Test func aTimeBeforeTheStartShowsZero() {
+        #expect(timeDisplayText(-120_000, rate: 48_000, playing: true) == "0:00:00.0")
+        #expect(timeDisplayText(-1, rate: 48_000, playing: false) == "0:00:00.000")
+        #expect(timeDisplayText(120_000, rate: 48_000, playing: true) == "0:00:02.5")
+    }
+
     // MARK: A17 part
 
     /// Plan gate 1 item 2: an arm change while stopped shows the record-over warning after one

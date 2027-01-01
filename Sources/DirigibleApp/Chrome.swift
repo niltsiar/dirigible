@@ -320,9 +320,9 @@ struct ChromeState: Equatable {
 }
 
 /// The head of the toolbar: h:mm:ss.t during play or a take, h:mm:ss.mmm when stopped. The digits
-/// are cut, not rounded.
+/// are cut, not rounded. A head before frame 0, in the silence before a take, shows 0.
 func timeDisplayText(_ frames: Frames, rate: Int, playing: Bool) -> String {
-    let milliseconds = frames.count * 1000 / max(1, rate)
+    let milliseconds = max(0, frames.count) * 1000 / max(1, rate)
     let (hours, minutes) = (milliseconds / 3_600_000, milliseconds / 60_000 % 60)
     let (seconds, rest) = (milliseconds / 1000 % 60, milliseconds % 1000)
     return playing

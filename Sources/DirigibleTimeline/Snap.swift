@@ -170,7 +170,8 @@ extension TimelineGesture {
     }
 
     /// A time-area range drag: on the header tracks of the selection at the down, else on all tracks by
-    /// default (decision 0073). It is a new range, so the words of that selection name no track in it.
+    /// default (decision 0073). It is a new range, so the words of that selection name no track in it, and a track
+    /// that is gone is no longer named.
     private func timeDrag(_ press: Press, to end: Frames) -> Marks {
         let selected = press.selection.headerTracks(in: press.base)
         var marks = Marks.drag(
@@ -179,7 +180,13 @@ extension TimelineGesture {
             (marks.tracksByDefault, marks.records) = (true, .armed)
         } else {
             (marks.tracksByDefault, marks.records) = (press.marks.tracksByDefault, press.marks.records)
-            if case .words = marks.records { marks.records = .armed }
+            switch marks.records {
+            case .armed, .armedSelected: break
+            case .named(let named):
+                let kept = named.intersection(press.base.tracks.map(\.id))
+                marks.records = kept.isEmpty ? .armed : .named(kept)
+            case .words: marks.records = .armed
+            }
         }
         return marks
     }

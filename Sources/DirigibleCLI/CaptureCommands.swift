@@ -27,6 +27,12 @@ struct Record: AsyncParsableCommand {
             the timeline, 4 when the take stopped early because the disk is almost full, 5 when an armed track \
             has a gap or no clip of the take. Ctrl-C ends the process; `dirigible take finalize` recovers the take.
 
+            To record a sentence again, give its start as --playhead and its end as --until. The session plays \
+            3 s before the playhead, so use headphones. The new audio replaces the audio of the armed tracks \
+            between the two frames, and no other audio moves. The take stops by itself 2 s after --until; those \
+            2 s stay in the file and not on the timeline. The session keeps the old reading: \
+            `dirigible reading list` shows it, and `dirigible reading use` brings it back.
+
             With --second-copy, each take also goes to the package "<session> take <n>" in that folder. After \
             the lines of the take, the command waits until the copy ends, with no time limit; a stderr line \
             before the wait gives the exit code. Ctrl-C ends the wait and changes nothing in the session take. \
@@ -35,15 +41,24 @@ struct Record: AsyncParsableCommand {
             """)
     @OptionGroup var package: PackageArgument
     @Option(parsing: .unconditional, help: "The length of the take in seconds, 86400 (24 h) or less.")
-    var seconds: Double
+    var seconds: Double?
     @Option(help: "An armed track. Repeat it for each track.") var arm: [String] = []
-    @Option(parsing: .unconditional, help: "The timeline frame of the take start.") var playhead = 0
+    @Option(
+        parsing: .unconditional,
+        help: "The timeline frame of the take start. A take with --until needs it. The default is 0 without --until.")
+    var playhead: Int?
+    @Option(
+        parsing: .unconditional,
+        help: ArgumentHelp(
+            "Record again from the playhead to this timeline frame, and keep the audio after it.", valueName: "frame"))
+    var until: Int?
     @Option(
         parsing: .unconditional,
         help: ArgumentHelp(
             "The seconds of pre-roll, 0 to 10: the session plays from that time before the playhead, and the "
-                + "take starts at the playhead. The take length counts from the playhead."))
-    var preRoll = 0
+                + "take starts at the playhead. The take length counts from the playhead. The default is "
+                + "\(EditRules.rangePreRoll) with --until, and 0 without it."))
+    var preRoll: Int?
     @Option(
         help: ArgumentHelp(
             "A folder that gets a second copy of each take, in its own package. Use a folder on another disk.",
@@ -51,17 +66,28 @@ struct Record: AsyncParsableCommand {
     var secondCopy: String?
 
     func validate() throws {
-        guard EditRules.takeSeconds(seconds) != nil else {
-            throw ValidationError("The seconds must be more than 0 and 86400 (24 h) or less.")
-        }
+        _ = try timedTake()
         guard !arm.isEmpty else { throw ValidationError("Arm one track or more with --arm.") }
-        guard playhead >= 0 else { throw ValidationError("The playhead must be 0 or more.") }
-        guard EditRules.preRollSeconds(preRoll) != nil else { throw ValidationError("The pre-roll must be 0 to 10 s.") }
+        guard playhead ?? 0 >= 0 else { throw ValidationError("The playhead must be 0 or more.") }
+        guard EditRules.preRollSeconds(leadSeconds) != nil else {
+            throw ValidationError("The pre-roll must be 0 to 10 s.")
+        }
         var isFolder: ObjCBool = false
         if let secondCopy,
             !(FileManager.default.fileExists(atPath: secondCopy, isDirectory: &isFolder) && isFolder.boolValue)
         {
             throw ValidationError("The second copy must be an existing folder.")
+        }
+    }
+
+    /// The pre-roll of the take in seconds: `--pre-roll`, or its default.
+    var leadSeconds: Int { preRoll ?? (until == nil ? 0 : EditRules.rangePreRoll) }
+
+    private func timedTake() throws(ValidationError) -> TimedTake {
+        do throws(ToolError) {
+            return try EditRules.timedTake(seconds: seconds, until: until, playhead: playhead)
+        } catch {
+            throw ValidationError(error.message)
         }
     }
 
@@ -71,8 +97,8 @@ struct Record: AsyncParsableCommand {
             .cli, folder: DiagnosticLog.folder(), version: Dirigible.appVersion, commit: Dirigible.appCommit)
         defer { log.quit() }
         try await recordTake(
-            package, armed: arm.map { TrackID($0) }, playhead: Frames(playhead), duration: .seconds(seconds),
-            preRoll: preRoll > 0 ? preRoll : nil,
+            package, armed: arm.map { TrackID($0) }, playhead: Frames(playhead ?? 0), timed: timedTake(),
+            preRoll: leadSeconds > 0 ? leadSeconds : nil,
             secondCopy: secondCopy.map { URL(filePath: $0, directoryHint: .isDirectory) },
             log: log)
     }
@@ -153,10 +179,14 @@ private func placeSegment(
 /// (decision 0013).
 @MainActor
 private func recordTake(
-    _ package: PackageArgument, armed: [TrackID], playhead: Frames, duration: Duration, preRoll: Int?,
+    _ package: PackageArgument, armed: [TrackID], playhead: Frames, timed: TimedTake, preRoll: Int?,
     secondCopy: URL?, log: DiagnosticLog
 ) async throws(ExitCode) {
     let studio = try await openStudio(package, log: log)
+    guard timed.length(from: playhead, sampleRate: studio.session.sampleRate) <= .seconds(RecordRequest.takeLimit)
+    else {
+        throw fail("The range is too long: a take is 24 h or less.", code: ExitCode.validationFailure.rawValue)
+    }
     studio.secondCopyFolder = secondCopy
     let played = playedPreRoll(preRoll, playhead: playhead, rate: studio.session.sampleRate)
     // A shell command records with no sheet: name each app it records (decision 0050, C18).
@@ -174,11 +204,11 @@ private func recordTake(
     let result: TakeResult
     do throws(StudioError) {
         do throws(StudioError) {
-            result = try await studio.record(armed: armed, playhead: playhead, for: duration, preRoll: played)
+            result = try await studio.record(armed: armed, playhead: playhead, for: timed, preRoll: played)
         } catch {
             guard error == .microphoneAccess(.notDetermined) else { throw error }
             guard await AVCaptureDevice.requestAccess(for: .audio) else { throw .microphoneAccess(.denied) }
-            result = try await studio.record(armed: armed, playhead: playhead, for: duration, preRoll: played)
+            result = try await studio.record(armed: armed, playhead: playhead, for: timed, preRoll: played)
         }
     } catch {
         guard let take = studio.lastTake else {

@@ -260,9 +260,9 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
 /// runs, so the start makes no main-actor turn between its checks and its save. It also returns
 /// the free bytes of the disk check.
 @concurrent nonisolated func prepareTake(
-    of session: Session, lock: PackageLock, armed: [TrackID], playhead: Frames, environment: CaptureEnvironment,
-    recordings: ActiveRecordings?, endExport: (@MainActor @Sendable () async -> Void)?,
-    anchor: TakeAnchorStep? = nil
+    of session: Session, lock: PackageLock, armed: [TrackID], playhead: Frames, range: Recording.Range? = nil,
+    environment: CaptureEnvironment, recordings: ActiveRecordings?,
+    endExport: (@MainActor @Sendable () async -> Void)?, anchor: TakeAnchorStep? = nil
 ) async throws(StudioError) -> (started: StartedTake, free: Int64) {
     dispatchPrecondition(condition: .notOnQueue(.main))
     await environment.beforeLookUp(#isolation)
@@ -279,7 +279,7 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
     await environment.beforeTakeSave()
     let started = try saveTakeStart(
         session, take: take, lock: lock, routes: routes, playhead: playhead,
-        hostTimeNanos: heard ?? hostNanosNow(), preRoll: heard != nil)
+        hostTimeNanos: heard ?? hostNanosNow(), preRoll: heard != nil, range: range)
     save.end("save", ["take": .number(Int64(started.take))])
     recordings?.set(started.package, active: true)
     return (started, free)

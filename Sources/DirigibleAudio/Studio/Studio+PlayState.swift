@@ -34,9 +34,9 @@ struct PlayState {
     var revision = 0
     /// The change of a drag: each session that the Player gets has it, until `endPreview`.
     var preview: (track: TrackID, change: TrackSoundChange)?
-    /// The armed tracks and T of a pre-roll take from its take play start to its end: each
-    /// session that the Player gets is the take mix (decision 0070).
-    var takeMix: (armed: [TrackID], from: Frames)?
+    /// The armed tracks, T, and the end of the range of a pre-roll take, from its take play start to
+    /// its end: each session that the Player gets is the take mix (decision 0070).
+    var takeMix: (armed: [TrackID], from: Frames, until: Frames?)?
     /// The vari-speed of a 1x play (decision 0052): window state, 1x at open.
     var speed = Speed.one
     /// The compressor reductions of the last Player reading (decision 0084 D8).

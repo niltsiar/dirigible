@@ -11,7 +11,7 @@ extension Studio {
     /// `session` as the Player plays it: the take mix of `session` during a pre-roll take.
     func playerSession(of session: Session) -> Session {
         guard let mix = play.takeMix else { return session }
-        return takeMix(session, armed: mix.armed, from: mix.from)
+        return takeMix(session, armed: mix.armed, from: mix.from, until: mix.until)
     }
 
     /// T while a pre-roll take plays before T: the take records, and the host clock is before H_T.
@@ -35,13 +35,15 @@ extension Studio {
     /// the take mix, the take play from S = `seconds` (0 to 10) before `playhead`, then H_T. With no
     /// output term, it stops the Player, keeps the playhead at T, and throws `.outputTermUnavailable`;
     /// a take play that stopped at its start throws `.preRollStopped` with that stop the same way.
-    func startPreRoll(at playhead: Frames, seconds: Int, armed: [TrackID]) async throws(StudioError) -> UInt64 {
+    func startPreRoll(at playhead: Frames, until end: Frames?, seconds: Int, armed: [TrackID])
+        async throws(StudioError) -> UInt64
+    {
         let rate = session.sampleRate
         let start = preRollStart(playhead: playhead, seconds: min(max(seconds, 0), 10), rate: rate)
         let player = play.player ?? makePlayer()
         play.player = player
         // Awaited with a new revision, so no late plain session replaces the take mix.
-        play.takeMix = (armed, playhead)
+        play.takeMix = (armed, playhead, end)
         play.revision += 1
         await player.update(playerSession, revision: play.revision)
         play.feed += 1
@@ -69,10 +71,11 @@ extension Studio {
     }
 
     /// The anchor step of `prepareTake` for a pre-roll take: `startPreRoll`.
-    func preRollStep(seconds: Int, at playhead: Frames, armed: [TrackID]) -> TakeAnchorStep {
+    func preRollStep(seconds: Int, at playhead: Frames, until end: Frames?, armed: [TrackID]) -> TakeAnchorStep {
         {
             do throws(StudioError) {
-                return .success(try await self.startPreRoll(at: playhead, seconds: seconds, armed: armed))
+                return .success(
+                    try await self.startPreRoll(at: playhead, until: end, seconds: seconds, armed: armed))
             } catch {
                 return .failure(error)
             }

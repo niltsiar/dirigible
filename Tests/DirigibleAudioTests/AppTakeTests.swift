@@ -276,7 +276,7 @@ struct AppTakeTests {
     @Test(.tags(.goodTest)) func aTakeWithALengthEndsTheAppClipToo() async throws {
         let hal = hal()
         let studio = try await studio(hal)
-        _ = try await studio.beginRecording(armed: ["t1", "t2"], playhead: 0, length: 300_000_000)
+        _ = try await studio.beginRecording(armed: ["t1", "t2"], playhead: 0, timed: .open(.milliseconds(300)))
         try await recordBothAndStop(studio, hal)
 
         let host = try #require(clips(studio, "t1").first?.length.count)

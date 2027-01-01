@@ -63,7 +63,12 @@ private func freeRangeTake(_ join: RangeJoin, losing lost: Set<TrackID>) -> (ses
         for track in tracks where free.pointToLose(inTakeOver: replaced, movedBy: move, on: track) != nil { return nil }
         try free.changeLength(
             of: replaced, by: move, on: before.tracks.map(\.id), naming: tracks, keeping: keeping)
-        for marker in kept { try free.setMarker(marker) }
+        for var marker in kept {
+            // The user can add one after the device of the take went away.
+            marker.position = min(marker.position, end)
+            try free.setMarker(marker)
+        }
+        try free.joinChapters(from: before)
         try free.clear(playhead..<end, on: tracks)
         for (track, clip) in join.wholeClips { try free.place(clip, on: track) }
     } catch {

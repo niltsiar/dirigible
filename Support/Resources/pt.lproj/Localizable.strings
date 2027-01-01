@@ -197,6 +197,16 @@
 "error.segment.newer.anchor" = "O áudio %@ foi criado por uma versão mais recente do Dirigible. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
 "error.segment.bad.audio" = "O áudio %@ está danificado.";
 "alert.place.no.clip" = "O áudio %@ está fora do intervalo de tempo da tomada. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
+"alert.record.selection.none.title" = "Selecione a parte que você quer gravar novamente.";
+"alert.record.selection.none.body" = "Arraste sobre uma pista ou selecione palavras na transcrição. Depois pressione Shift-P.";
+"alert.record.selection.arm.title" = "Nenhuma pista está ativada para gravação.";
+"alert.record.selection.arm.body" = "Ative uma pista ou clique no cabeçalho dela. Depois pressione Shift-P.";
+"alert.record.selection.input.title" = "Nenhuma entrada foi escolhida para %@.";
+"alert.record.selection.input.body" = "Escolha uma entrada no cabeçalho da pista. Depois pressione Shift-P.";
+"alert.record.selection.clip.title" = "A seleção pula um clipe em %@.";
+"alert.record.selection.clip.body" = "Adicione o clipe à seleção ou arraste sobre uma pista. Depois pressione Shift-P.";
+"alert.record.selection.changed.title" = "A sessão mudou antes do início da tomada.";
+"alert.record.selection.changed.body" = "Pressione Shift-P novamente.";
 "error.segment.no.alignment" = "O horário de gravação do áudio %@ é desconhecido. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
 "error.segment.wav.in.use" = "Outro arquivo da sessão usa o nome de clipe do áudio %@.";
 "error.export.exists" = "Já existe um item com este nome. Escolha outro nome.";

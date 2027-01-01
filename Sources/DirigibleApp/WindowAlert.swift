@@ -1,5 +1,6 @@
 import DirigibleAudio
 import DirigibleCore
+import DirigibleTimeline
 import Foundation
 
 /// The clip of a follow track that a refused ripple would have moved over another clip: its track and
@@ -79,6 +80,10 @@ enum WindowAlert: Hashable {
     case binFileFault(String, MediaFault)
     /// Delete on a favorite or a store group, named here (C26). No session Undo covers the store.
     case confirmRemoveFavorite(FavoritePart, name: String)
+    /// Record over Selection found no range or no track to record (F07).
+    case recordSelection(RecordScopeRefusal)
+    /// The session or the selection changed between the press of Record over Selection and the take.
+    case recordSelectionChanged
 
     /// The alert of the errors of one transcription job; nil with no error. `request` has the tracks that
     /// are not done, and `kept` is that of `transcribeTracks`.

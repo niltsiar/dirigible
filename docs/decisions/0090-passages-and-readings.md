@@ -127,6 +127,10 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - The refusals for another voice and for a point name `--keep-time` and `keep_time`. A normal swap does not change to the other form on its own, because the two leave another session.
 - A removal leaves the file of the reading in the package. Remove Unused Files (0047) lists it when no clip, reading, or backup uses it, and the save of the removal can make a backup that uses it.
 
+**Record over Selection.** `SessionWindow.recordSelection()` starts a fixed take over the selection, with the pre-roll of the app preference. `Selection.recordScope(in:armed:)` gives the range and the tracks. The tracks that the user named record, armed or not, and the arm state does not change. When the user named no track, the armed tracks record, or the only track with an input.
+
+The command saves the typed texts first, then reads the selection and the revision of the session. It compares both again after the microphone prompt. After a change, no take starts, and an alert asks for a second press: a take on another range would replace audio that the user did not select.
+
 **A ripple.** A ripple edit (0037) changes the length of a passage, and a neighbor only covers it. So the frames of the ripple leave the reading that plays, or come into it, in the list and on the timeline. The other readings stay whole, and a swap moves the later audio by the difference. `Session.settlePassages` is the rule. It runs one time for each track that a ripple cuts: in the ripple delete, in the ripple insert, and on the own track of a ripple trim.
 
 - A removed frame counts when it is in the visible range. Under a neighbor it counts only when the last swap placed it, because the user never heard an unplaced frame there. The part that only the list has loses each frame that counts, and the counts of the unplaced frames get smaller. The unplaced frames under a neighbor stay in the list next to their clip, and the audio that comes to their place covers them.

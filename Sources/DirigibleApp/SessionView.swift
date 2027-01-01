@@ -49,7 +49,8 @@ struct SessionView: View {
                     Button(L10n.alertMicrophoneSettings.key) { model.openPrivacySettings() }
                     Button(L10n.alertCancel.key, role: .cancel) {}
                 case .error, .importChain, .exported, .exportedSet, .noUnusedFiles, .transcriptExport,
-                    .transcriptImport, .placedWithNoClip, .templateTrash, .templateOpen, .binFileFault:
+                    .transcriptImport, .placedWithNoClip, .templateTrash, .templateOpen, .binFileFault,
+                    .recordSelection, .recordSelectionChanged:
                     // The default button: Return closes the alert (HIG: Cancel is never the default).
                     Button(L10n.alertOK.key) {}
                     if alert == .error(.archived) { Button(L10n.bannerArchiveUnarchive.key) { model.unarchive() } }

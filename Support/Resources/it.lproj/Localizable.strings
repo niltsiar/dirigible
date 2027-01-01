@@ -197,6 +197,16 @@
 "error.segment.newer.anchor" = "L\U2019audio %@ è stato creato da una versione più recente di Dirigible. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
 "error.segment.bad.audio" = "L\U2019audio %@ è danneggiato.";
 "alert.place.no.clip" = "L\U2019audio %@ è fuori dall\U2019intervallo di tempo del take. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
+"alert.record.selection.none.title" = "Seleziona la parte da registrare di nuovo.";
+"alert.record.selection.none.body" = "Trascina su una traccia o seleziona le parole nella trascrizione. Poi premi Maiusc-P.";
+"alert.record.selection.arm.title" = "Nessuna traccia è abilitata alla registrazione.";
+"alert.record.selection.arm.body" = "Abilita una traccia o fai clic sulla sua intestazione. Poi premi Maiusc-P.";
+"alert.record.selection.input.title" = "Nessun ingresso è impostato per %@.";
+"alert.record.selection.input.body" = "Scegli un ingresso nell\U2019intestazione della traccia. Poi premi Maiusc-P.";
+"alert.record.selection.clip.title" = "La selezione salta un clip su %@.";
+"alert.record.selection.clip.body" = "Aggiungi il clip alla selezione o trascina su una traccia. Poi premi Maiusc-P.";
+"alert.record.selection.changed.title" = "La sessione è cambiata prima dell\U2019inizio del take.";
+"alert.record.selection.changed.body" = "Premi di nuovo Maiusc-P.";
 "error.segment.no.alignment" = "L\U2019ora di registrazione dell\U2019audio %@ non è nota. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
 "error.segment.wav.in.use" = "Un altro file della sessione usa il nome di clip dell’audio %@.";
 "error.export.exists" = "Esiste già un elemento con questo nome. Scegli un altro nome.";

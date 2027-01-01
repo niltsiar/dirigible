@@ -1,14 +1,17 @@
 import DirigibleAudio
 import DirigibleCore
+import DirigibleTimeline
 import Foundation
 
 extension WindowAlert {
-    /// The body under the title: only the follow alert and the question before a favorite removal have one.
+    /// The body under the title, for the alerts that have one.
     var message: String? {
         switch self {
         case .followOverlap(let overlap): overlap.body()
         case .confirmRemoveFavorite: L10n.alertFavoritesRemoveBody.text
         case .error(.sessionImport(let error, _)): L10n.detail(for: error)
+        case .recordSelection(let refusal): refusal.repair.text
+        case .recordSelectionChanged: L10n.alertRecordSelectionChangedBody.text
         default: nil
         }
     }
@@ -53,6 +56,8 @@ extension WindowAlert {
         case .binFileFault(let path, .short): L10n.errorBinShort.format(path)
         case .binFileFault(let path, .unreadable): L10n.errorBinUnreadable.format(path)
         case .confirmRemoveFavorite(_, let name): L10n.alertFavoritesRemove.format(name)
+        case .recordSelection(let refusal): refusal.title(in: session)
+        case .recordSelectionChanged: L10n.alertRecordSelectionChangedTitle.text
         }
     }
 
@@ -63,5 +68,31 @@ extension WindowAlert {
         if errors.count > 1 { lines.insert(L10n.alertTranscribeTracks.text, at: 0) }
         if let kept { lines.append(request.stopLine(kept: kept)) }
         return lines.joined(separator: "\n")
+    }
+}
+
+extension RecordScopeRefusal {
+    /// The title of the alert, with the names of the tracks. `table` gives the format of a key: the tests read the
+    /// tables, which `Bundle.main` lacks.
+    func title(in session: Session?, table: (L10n) -> String = { $0.text }) -> String {
+        func names(_ tracks: [TrackID]) -> String {
+            ListFormatter.localizedString(byJoining: tracks.map { session?.track($0)?.name ?? $0.rawValue })
+        }
+        return switch self {
+        case .noSelection: table(.alertRecordSelectionNoneTitle)
+        case .noArmedTrack: table(.alertRecordSelectionArmTitle)
+        case .noInput(let tracks): String(format: table(.alertRecordSelectionInputTitle), names(tracks))
+        case .otherClip(let track): String(format: table(.alertRecordSelectionClipTitle), names([track]))
+        }
+    }
+
+    /// The next step of the user.
+    var repair: L10n {
+        switch self {
+        case .noSelection: .alertRecordSelectionNoneBody
+        case .noArmedTrack: .alertRecordSelectionArmBody
+        case .noInput: .alertRecordSelectionInputBody
+        case .otherClip: .alertRecordSelectionClipBody
+        }
     }
 }

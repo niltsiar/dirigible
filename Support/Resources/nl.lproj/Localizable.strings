@@ -197,6 +197,16 @@
 "error.segment.newer.anchor" = "De audio %@ is gemaakt met een nieuwere versie van Dirigible. Gebruik 'Plaats bij afspeelkop op geselecteerd spoor'.";
 "error.segment.bad.audio" = "De audio %@ is beschadigd.";
 "alert.place.no.clip" = "De audio %@ valt buiten het tijdbereik van de opname. Gebruik 'Plaats bij afspeelkop op geselecteerd spoor'.";
+"alert.record.selection.none.title" = "Selecteer het deel dat je opnieuw wilt opnemen.";
+"alert.record.selection.none.body" = "Sleep over een spoor of selecteer woorden in het transcript. Druk daarna op Shift-P.";
+"alert.record.selection.arm.title" = "Geen enkel spoor is geactiveerd voor opname.";
+"alert.record.selection.arm.body" = "Activeer opname voor een spoor of klik op het spoorlabel. Druk daarna op Shift-P.";
+"alert.record.selection.input.title" = "Voor %@ is geen invoer gekozen.";
+"alert.record.selection.input.body" = "Kies een invoer in het spoorlabel. Druk daarna op Shift-P.";
+"alert.record.selection.clip.title" = "De selectie slaat een clip op %@ over.";
+"alert.record.selection.clip.body" = "Voeg de clip toe aan de selectie of sleep over een spoor. Druk daarna op Shift-P.";
+"alert.record.selection.changed.title" = "De sessie is gewijzigd voordat de opname begon.";
+"alert.record.selection.changed.body" = "Druk opnieuw op Shift-P.";
 "error.segment.no.alignment" = "Het opnametijdstip van de audio %@ is niet bekend. Gebruik 'Plaats bij afspeelkop op geselecteerd spoor'.";
 "error.segment.wav.in.use" = "Een ander bestand van de sessie gebruikt de clipnaam van de audio %@.";
 "error.export.exists" = "Er bestaat al een onderdeel met deze naam. Kies een andere naam.";

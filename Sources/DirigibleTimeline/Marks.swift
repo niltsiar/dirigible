@@ -63,7 +63,8 @@ public struct Marks: Hashable, Sendable {
         case byDefault
         /// A word selection, with the tracks of its words. `tracks` has each track that its Cut ripples.
         case words(Set<TrackID>)
-        /// The tracks that a paste, a duplicate, or an import of a session wrote.
+        /// Tracks that the user did not pick, which a ripple names: those that a paste, a duplicate, or an import of a
+        /// session wrote, or all tracks after a Shift-drag on the ruler from a clip set.
         case pasted
     }
 
@@ -139,7 +140,8 @@ public struct Marks: Hashable, Sendable {
 
     /// A Shift-drag on the ruler, or a Shift-Command drag on the lanes (mouse-edits criterion 10): the
     /// hull of the set points of both Marks, on the union of the tracks. A drag on the ruler has the
-    /// source of these Marks, so the source stays. A drag on the lanes is a choice of the user.
+    /// source of these Marks, so the source stays. From a clip set it adds all tracks, which is no choice
+    /// of the user. A drag on the lanes is one.
     public func extended(by other: Marks) -> Marks {
         let points = [inPoint, outPoint, other.inPoint, other.outPoint].compactMap { $0 }
         var marks = Marks(inPoint: points.min(), outPoint: points.max())
@@ -147,6 +149,7 @@ public struct Marks: Hashable, Sendable {
             (marks.tracks, marks.trackSource) = (tracks.union(other.tracks), other.trackSource)
         } else {
             marks.tracks = pickedTracks.union(other.tracks)
+            if other.tracksByDefault { marks.trackSource = .pasted }
         }
         return marks
     }

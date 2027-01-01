@@ -57,7 +57,7 @@ extension RecordSelectionTests {
         await model.close()
     }
 
-    /// The writer misses the stop limit, so the take is pending until the retry.
+    /// The writer misses the stop limit, so the take is pending until the retry. Until then the command beeps.
     @Test func aRetrySelectsTheRange() async throws {
         let (model, studio, _, _) = try await open()
         defer { hal.releaseDetach() }
@@ -69,6 +69,10 @@ extension RecordSelectionTests {
         await stop(model, studio)
         try #require(studio.pendingTake != nil)
         #expect(model.timeline.selection == Self.second && model.timeline.rangeTake == nil)
+        var beeps = 0
+        model.beep = { beeps += 1 }
+        await model.recordSelection()
+        #expect(beeps == 1 && studio.transport == .idle && studio.pendingTake != nil, "a press with a pending take")
 
         // The default limit: a slow finish after the release does not miss it.
         studio.environment.stopLimit = .seconds(10)

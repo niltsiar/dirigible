@@ -89,6 +89,57 @@ import Testing
         try await Self.timeApply(full, trimmed, "of one speech")
     }
 
+    /// Two people at once: `count` words on each of two tracks with no pause, a period after each 8 words, and track 2
+    /// half a word late. Each sentence is a line. The second session ends the clip of track 2 after 8 of 9 words.
+    static func twoAtOnce(count: Int) throws -> (full: Session, trimmed: Session) {
+        let words = (0..<count).map { word in
+            let start = Double(word) * 0.45
+            let mark = word % 8 == 7 ? "." : ""
+            return #"{"word":"word\#(word % 97)\#(mark)","start":\#(start),"end":\#(start + 0.4)}"#
+        }
+        let transcript = try TranscriptFile(data: Data(#"{"words":[\#(words.joined(separator: ","))]}"#.utf8))
+        var session = Session(sampleRate: 48_000)
+        for n in 1...2 {
+            let (file, track) = (FileID("h\(n)"), TrackID("t\(n)"))
+            try session.addFile(AudioFile(id: file, path: "h\(n).wav", layout: .mono, length: frames))
+            try session.addTrack(track, name: "Speaker \(n)", layout: .mono)
+            try session.place(Clip(id: ClipID("A\(n)"), file: file, start: 0, offset: 0, length: frames), on: track)
+            try session.importTranscript(transcript, name: "Speaker \(n)", track: track, at: n == 1 ? 0 : 10_800)
+        }
+        var trimmed = session
+        try trimmed.trim("A2", to: 0..<Frames(count * 19_200))
+        return (session, trimmed)
+    }
+
+    /// The same budget for two people at once, which give the most lines.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func aBuildAndApplyOfTwoPeopleAtOnceFitsFiftyMilliseconds() async throws {
+        let (full, trimmed) = try Self.twoAtOnce(count: 13_500)
+        #expect(full.words().count == 27_000, "\(full.words().count) words")
+        try await Self.timeApply(full, trimmed, "of two people at once")
+    }
+
+    /// Four times the words take at most 6 times the time, so the build does not read all words for each word.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func aBuildGrowsWithTheCountOfWords() throws {
+        let p90s = try [3_375, 13_500].map { count in
+            let session = try Self.twoAtOnce(count: count).full
+            let times = (0..<10).map { _ in
+                let start = ContinuousClock.now
+                let text = TranscriptText(session: session)
+                let time = ContinuousClock.now - start
+                #expect(text.units.count == 2 * count)
+                return Self.milliseconds(time)
+            }
+            return Self.p90(times)
+        }
+        let growth = p90s[1] / p90s[0]
+        print(
+            "bench report: TranscriptTextBenchmark build of 6 750 words p90 \(p90s[0]) ms, "
+                + "build of 27 000 words p90 \(p90s[1]) ms, growth \(growth)")
+        #expect(growth <= 6, "27 000 words take \(growth) times the time of 6 750")
+    }
+
     /// Times the apply of the text of `full` and of `trimmed` by turns in a 320 pt pane.
     private static func timeApply(_ full: Session, _ trimmed: Session, _ fixture: String) async throws {
         let window = NSWindow(

@@ -1,0 +1,48 @@
+import DirigibleCore
+import Foundation
+
+/// Joins the new clips of a take over a range on `track` to the audio around them (decision 0004 **Timing**).
+/// `result` has the clips of each segment, and `before` is the session without them. The crossfades come last:
+/// the lane drops one whose join an edit breaks. A step that cannot do its work changes nothing, so the take
+/// never stays pending for it.
+func joinRangeTake(
+    _ recording: Recording, on track: TrackID, of result: Session, before: Session, in package: URL
+) -> Session {
+    guard let index = result.tracks.firstIndex(where: { $0.id == track }) else { return result }
+    let isNew = { (clip: Clip) in before.files[clip.file] == nil }
+    var joined = result
+
+    if let left = before.tracks[index].clips.last(where: { $0.start < recording.playheadFrame }) {
+        let copied = gainWithoutCorrections(of: left, in: before, package: package)
+        var gains: [ClipID: Gain] = [:]
+        for clip in joined.tracks[index].clips where isNew(clip) {
+            gains[clip.id] = Gain(dB: min(max(copied + clip.gain.dB, -Gain.levelLimit), Gain.levelLimit))
+        }
+        // Each clip is in `joined`, so the edit cannot throw.
+        try? joined.setGains(gains)
+    }
+
+    for left in joined.tracks[index].clips.indices.dropLast() {
+        let lane = joined.tracks[index].clips
+        guard isNew(lane[left]) != isNew(lane[left + 1]) else { continue }
+        let length = joined.edgeCrossfade(after: left, in: lane)
+        // `edgeCrossfade` gives a length that the join holds.
+        if length != .zero { try? joined.setCrossfades(lanes: [index: [(index: left, length: length)]]) }
+    }
+    return joined
+}
+
+/// The gain of `clip` in dB without the gains that only give back the level of a file that a conversion or a
+/// render scaled down from over full scale. The sidecar of a take file has its correction (decision 0071). A file
+/// with no record of one has none.
+private func gainWithoutCorrections(of clip: Clip, in session: Session, package: URL) -> Double {
+    let root = session.files[session.root(of: clip.file).file]
+    let renders = session.origins(ofFile: clip.file).reduce(0) { $0 + $1.addedGain.dB }
+    var conversion = 0.0
+    if let root, root.isTakeFile, let name = SegmentName(stem: root.id.rawValue),
+        let data = try? readPackageFile("\(captureFolderName)/\(name.sidecarName)", in: package)
+    {
+        conversion = (try? Sidecar.decode(data))?.finalized?.conversionGain.dB ?? 0
+    }
+    return clip.gain.dB - renders - (root?.drift?.addedGain.dB ?? 0) - conversion
+}

@@ -84,6 +84,11 @@ func finalizeTake(
             continue  // The user chose to end the take without it; it stays unplaced (decision 0021).
         }
     }
+    if recording.range != nil {
+        for track in recording.armedTracks {
+            result = joinRangeTake(recording, on: track, of: result, before: session, in: package)
+        }
+    }
     let clips = package.appending(path: clipsFolderName)
     if result.files.count > session.files.count, let code = fullFlush(path: clips.path) {
         throw .writeFailed(file: clipsFolderName, status: code)

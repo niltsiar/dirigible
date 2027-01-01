@@ -46,7 +46,7 @@ extension Session {
     /// The join of Rule M (decision 0037), after an edit of every track: of the chapters of `before`
     /// that are now at one frame, the one that was last stays a chapter, and each other one becomes a
     /// plain marker. At one frame in `before`, the first by ID stays, as in `chapterList(in:)`.
-    mutating func joinChapters(from before: Session) throws(SessionError) {
+    package mutating func joinChapters(from before: Session) throws(SessionError) {
         let lastFirst = before.markers.values.sorted { ($1.position, $0.id) < ($0.position, $1.id) }
         var frames = Set<Frames>()
         for id in lastFirst.map(\.id) {

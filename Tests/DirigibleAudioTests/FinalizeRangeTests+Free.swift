@@ -209,6 +209,27 @@ extension FinalizeRangeTests {
         #expect(studio.session.markers[marker.id] == marker)
     }
 
+    /// The chapter "older" moves by 48,000 frames to the chapter "new" of the take. The device of the take went away
+    /// before the user added "late".
+    @Test func aFreeTakeLeavesOneChapterAtItsEndAndNoMarkerOfTheTakeAfterIt() throws {
+        let fixture = try Self.take()
+        try fixture.edit { session in
+            for (id, position, kind) in [
+                ("older", 192_000, .chapter), ("new", 240_000, .chapter), ("late", 300_000, .marker),
+            ] as [(MarkerID, Frames, Marker.Kind)] {
+                try session.setMarker(Marker(id: id, name: id.rawValue, position: position, kind: kind))
+            }
+        }
+        try fixture.segment(at: 0, seconds: 3)
+
+        let session = try finalizeTake(
+            of: fixture.package.read(), in: fixture.package.url, takeMarkers: ["new", "late"]
+        ).session
+
+        #expect(session.markers.mapValues(\.position) == ["older": 240_000, "new": 240_000, "late": 240_000])
+        #expect(session.markers.mapValues(\.kind) == ["older": .marker, "new": .chapter, "late": .marker])
+    }
+
     /// The file does not say which marker is new.
     @Test @MainActor func aRecoveredFreeTakeMovesEachLaterMarker() async throws {
         let fixture = try RangeTake(pending: false)

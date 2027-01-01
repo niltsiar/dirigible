@@ -107,6 +107,10 @@ struct BannerValueTests {
             take: 3, end: .diskLow, gaps: ["t1": .deviceLost, "t2": .writeFailed], droppedFrames: ["t1": 512],
             silent: ["t1": "Zoom"], noSignal: ["t2"], lateStarts: ["t2"], secondCopy: nil)
         rows += take.bannerLines { $0.rawValue }.map { ("takeResult", $0) }
+        let range = RangeReport(
+            take: 3, track: "t1", end: 48_000, late: 1, oldAudio: 24_000..<48_000,
+            noClip: [SegmentName(take: 3, arm: 1, segment: 1)], losesReading: true)
+        rows += takeRows(nil, [range], in: Session(sampleRate: 48_000)).map { ("rangeReport", $0) }
         let copyCauses: [SecondCopyCause] = [.notAvailable, .full, .writeFailed(5), .tooSlow, .unfinished]
         for cause in copyCauses {
             rows.append(("secondCopy live \(cause)", SecondCopyState.stopped(cause).bannerLine() ?? ""))

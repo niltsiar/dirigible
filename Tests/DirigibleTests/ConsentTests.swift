@@ -49,7 +49,8 @@ import os
         _ model: SessionWindow, _ armed: [TrackID] = ["t1"], seconds: Double = 30, playhead: Frames? = nil,
         preRoll: Int? = nil, connection: AgentConnection? = nil
     ) -> Task<RecordAnswer, Never> {
-        let request = RecordRequest(armed: armed, seconds: seconds, playhead: playhead, preRoll: preRoll)
+        let request = RecordRequest(
+            armed: armed, timed: .open(.seconds(seconds)), playhead: playhead, preRoll: preRoll)
         return Task { await model.askRecord(request, agent: agent, connection: connection) }
     }
 

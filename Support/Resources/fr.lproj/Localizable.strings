@@ -509,6 +509,11 @@
 "take.silent" = "Piste \U00AB\U00A0%1$@\U00A0\U00BB\U00A0: aucun son de %2$@. Vérifiez l\U2019audio système dans Confidentialité et sécurité.";
 "take.no.signal" = "La piste \U00AB\U00A0%@\U00A0\U00BB n\U2019a reçu aucun signal. Vérifiez le micro avant la prochaine prise.";
 "take.late.start" = "Il manque le début de la prise à la piste \U00AB\U00A0%@\U00A0\U00BB.";
+"take.replaces.range" = "L\U2019enregistrement remplace l\U2019audio sur %1$@ de %2$@ à %3$@.";
+"take.range.speech" = "La piste \U00AB\U00A0%@\U00A0\U00BB a de la voix après la plage. Écoutez la fin et réenregistrez s\U2019il manque des mots.";
+"take.range.no.clip" = "Une partie de la prise %1$lld sur \U00AB\U00A0%2$@\U00A0\U00BB est hors de la plage. Enregistrez de nouveau la plage.";
+"take.range.lost" = "L\U2019ancien audio de \U00AB\U00A0%@\U00A0\U00BB n\U2019a pas été gardé. Reprenez-le dans une copie via Fichier > Revenir à.";
+"take.range.short" = "Il reste de l\U2019ancien audio après la nouvelle prise. Écoutez cet endroit et supprimez le superflu.";
 "take.recovered" = "La prise %lld a été récupérée.";
 "take.unplaced" = "Audio qui n’est sur aucune piste :";
 "take.unplaced.redo" = "Rétablir ramène cet audio.";
@@ -690,7 +695,9 @@
 "consent.agent.line" = "Il dit être « %@ ».";
 "consent.app.tracks" = "Les personnes de l\U2019appel ne sont pas averties que cette prise enregistre %@.";
 "consent.message" = "La prise enregistre %1$@ sur %2$@ à partir de %3$@. Répondez dans les %4$@.";
+"consent.message.range" = "La prise enregistre sur %1$@ de %2$@ à %3$@, plus %4$@ qu\U2019elle n\U2019utilise pas. Répondez dans les %5$@.";
 "consent.record.over" = "L’enregistrement remplace l’audio sur %1$@ après %2$@.";
+"consent.replaces.range" = "Elle remplace l\U2019audio à cet endroit. L\U2019ancien audio reste comme prise précédente.";
 "consent.pre.roll.line" = "L’enregistrement commence à %1$@, après un pré-roll de %2$@.";
 "consent.dont.record" = "Refuser";
 "consent.grant" = "Ne plus demander avant la fermeture de cette fenêtre";

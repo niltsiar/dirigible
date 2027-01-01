@@ -55,7 +55,10 @@ extension SessionWindow {
 
     /// Appends the end of each agent request to the agent log of the package (C16). The URL comes
     /// from the studio at each end, so a rename moves the log. A closed window writes no line.
-    func logAgentEnd(_ request: RecordRequest, agent: AgentName, connection: AgentConnection?, _ answer: RecordAnswer) {
+    func logAgentEnd(
+        _ request: RecordRequest, from start: Frames, agent: AgentName, connection: AgentConnection?,
+        _ answer: RecordAnswer
+    ) {
         guard let studio else { return }
         var (event, take, reason): (AgentLog.Event, Int?, String?) = (.refused, nil, nil)
         switch answer {
@@ -69,14 +72,15 @@ extension SessionWindow {
         case .minimized: reason = "minimized"
         case .busy(let busy): reason = "busy \(busy)"
         case .refused(let error): reason = "error \(error)"
+        case .badRange: reason = "range"
         case .grantChanged: reason = "tracks or grant changed"
         case .noRoom(let minutes): reason = "no room \(minutes) min"
         case .tooMany: reason = "too many"
         }
         let entry = AgentLog.Entry(
             time: .now, event: event, take: take, agent: agent.name, connection: connection?.serial,
-            tracks: request.armed.map { studio.session.track($0)?.name ?? $0.rawValue }, seconds: request.seconds,
-            reason: reason)
+            tracks: request.armed.map { studio.session.track($0)?.name ?? $0.rawValue },
+            seconds: request.timed.seconds(from: start, sampleRate: studio.session.sampleRate), reason: reason)
         AgentLogWriter.append(entry, to: studio.url, holding: studio) { result in
             if result != .written {
                 agentLog.error("No agent log line: \(String(describing: result), privacy: .public)")

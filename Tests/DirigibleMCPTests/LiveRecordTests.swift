@@ -31,7 +31,7 @@ struct LiveRecordTests {
         let text = "Take 3 records on Host for 1.5 s. The user can stop it earlier. Read session_info: the take ended "
         #expect(outcome == .reply(.result(text: text + "when recording is gone.", isError: false)), "\(outcome)")
         #expect(asked.count == 1)
-        #expect(asked.first?.0 == RecordRequest(armed: ["t1"], seconds: 1.5, playhead: 480))
+        #expect(asked.first?.0 == RecordRequest(armed: ["t1"], timed: .open(.seconds(1.5)), playhead: 480))
         #expect(asked.first?.1 == AgentName(title: "Test Agent", clientName: nil))
         await studio.settle()
     }

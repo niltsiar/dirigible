@@ -509,6 +509,11 @@
 "take.silent" = "Track \U201C%1$@\U201D got no sound from %2$@. Check System Audio Recording in Privacy & Security.";
 "take.no.signal" = "Track \U201C%@\U201D got no signal. Check the microphone before the next take.";
 "take.late.start" = "Track \U201C%@\U201D misses the start of the take.";
+"take.replaces.range" = "Recording replaces audio on %1$@ from %2$@ to %3$@.";
+"take.range.speech" = "Track \U201C%@\U201D has speech after the range. Play the end, and record again if words are cut.";
+"take.range.no.clip" = "Part of take %1$lld on \U201C%2$@\U201D has no audio in the range. Record the range again.";
+"take.range.lost" = "The old audio of \U201C%@\U201D was not kept. Restore it from a backup in File > Revert To.";
+"take.range.short" = "Old audio is left after the new take. Play that place, and delete what you don't want.";
 "take.recovered" = "Take %lld was recovered.";
 "take.unplaced" = "Audio that is on no track:";
 "take.unplaced.redo" = "Redo brings this audio back.";
@@ -690,7 +695,9 @@
 "consent.agent.line" = "It says it's \U201C%@\U201D.";
 "consent.app.tracks" = "People in the call aren't notified that this take records %@.";
 "consent.message" = "The take records %1$@ on %2$@ from %3$@. Answer within %4$@.";
+"consent.message.range" = "The take records on %1$@ from %2$@ to %3$@, plus %4$@ that it doesn't use. Answer within %5$@.";
 "consent.record.over" = "Recording replaces audio on %1$@ after %2$@.";
+"consent.replaces.range" = "It replaces the audio there. The old audio stays as an earlier take.";
 "consent.pre.roll.line" = "Starts recording at %1$@, after a %2$@ pre-roll.";
 "consent.dont.record" = "Don't Record";
 "consent.grant" = "Don't ask again until I close this window";

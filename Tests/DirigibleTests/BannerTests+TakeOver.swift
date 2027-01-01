@@ -10,8 +10,10 @@ import Testing
 /// C1 and C2). Each track of `open(tracks:)` has a clip from 0 to 480,000.
 extension BannerTests {
     /// Starts a take of `armed` from `start`, and waits until it records.
-    private func startTake(_ model: SessionWindow, armed: [TrackID], from start: Frames) async {
-        _ = await model.startTake(armed: armed, playhead: start)
+    private func startTake(
+        _ model: SessionWindow, armed: [TrackID], from start: Frames, timed: TimedTake? = nil
+    ) async {
+        _ = await model.startTake(armed: armed, playhead: start, timed: timed)
         await until("no take of \(armed) from \(start.count)") { model.canStop }
     }
 
@@ -39,6 +41,56 @@ extension BannerTests {
         await startTake(model, armed: ["t2"], from: 0)
         #expect(model.takeReplaces.isEmpty, "only t1 has audio, and it is not armed")
         await stopTake(model)
+        await model.close()
+    }
+
+    /// Control: a track with audio only after the range.
+    @Test func aTakeOverARangeNamesItsTwoEnds() async throws {
+        let (model, studio, _, _) = try await open(tracks: 2, seconds: 20)
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.clear(0..<480_000, on: ["t2"]) }
+
+        await startTake(model, armed: ["t1"], from: 0, timed: .fixed(until: 480_000))
+        #expect(model.takeReplaces == ["T1"] && model.takeReplacesText == "take.replaces.range")
+        await stopTake(model)
+
+        await startTake(model, armed: ["t2"], from: 0, timed: .fixed(until: 480_000))
+        #expect(model.takeReplaces.isEmpty && model.takeReplacesText == nil)
+        await stopTake(model)
+        await model.close()
+    }
+
+    /// Hours and tenths show only when they are not zero. The start rounds down and the end up, so the text names each
+    /// frame of the range.
+    @Test(
+        arguments: [
+            (48_000, 96_000, "0:01 to 0:02"), (48_000, 120_000, "0:01 to 0:02.5"),
+            (48_000, 172_800_000, "0:01 to 1:00:00"),
+            (52_799, 96_001, "0:01 to 0:02.1"),
+        ])
+    func aRangeHasShortTimes(start: Int, end: Int, times: String) throws {
+        let table = try stringsTable("en")
+
+        let text = recordOverText(["Host"], from: Frames(start), to: Frames(end), rate: 48_000) {
+            table[$0.rawValue] ?? $0.rawValue
+        }
+
+        #expect(text == "Recording replaces audio on Host from \(times).")
+    }
+
+    /// The report of a range comes with the finalize, after the result of the take. Its row is announced once.
+    @Test func aLateStartInARangeIsAnnouncedOnce() async throws {
+        let (model, studio, _, chrome) = try await open()
+        var heard: [String] = []
+        chrome.announce = { text, _ in heard.append(text) }
+
+        await startTake(model, armed: ["t1"], from: 0, timed: .fixed(until: 480_000))
+        // The first sound comes after the take start.
+        await hal.feed(seconds: 0.5)
+        await stopTake(model)
+
+        try #require(studio.rangeReports.first?.late != nil, "the input was not late")
+        await until("the end of the take is not announced") { heard.contains("take.ended") }
+        #expect(heard.filter { $0.contains("take.late.start") }.count == 1, "\(heard)")
         await model.close()
     }
 

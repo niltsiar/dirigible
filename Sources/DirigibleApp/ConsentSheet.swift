@@ -1,4 +1,5 @@
 import AppKit
+import DirigibleAudio
 import DirigibleCore
 import DirigibleMCP
 import SwiftUI
@@ -18,26 +19,16 @@ struct ConsentSheet: View {
             if let name = consent.agent.name {
                 Text(verbatim: L10n.consentAgentLine.format(name)).fixedSize(horizontal: false, vertical: true)
             }
-            Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: message()).fixedSize(horizontal: false, vertical: true)
+            // Right after the message, because the text refers to it.
+            if consent.keepsOldAudio { warning(L10n.consentReplacesRange.text) }
             if let preRoll = consent.preRoll {
-                Text(verbatim: consentPreRollText(start: startText, seconds: preRoll))
+                Text(verbatim: consentPreRollText(start: time(consent.start), seconds: preRoll))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !consent.appTracks.isEmpty {
-                Label {
-                    Text(verbatim: L10n.consentAppTracks.format(list(consent.appTracks)))
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-            }
-            if !consent.over.isEmpty {
-                Label {
-                    Text(verbatim: L10n.consentRecordOver.format(list(consent.over.map(\.name)), startText))
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
+            if !consent.appTracks.isEmpty { warning(L10n.consentAppTracks.format(list(consent.appTracks))) }
+            if !consent.over.isEmpty && !consent.keepsOldAudio {
+                warning(L10n.consentRecordOver.format(list(consent.over.map(\.name)), time(consent.start)))
             }
             if consent.offersGrant {
                 VStack(alignment: .leading, spacing: 4) {
@@ -65,21 +56,38 @@ struct ConsentSheet: View {
         .background { PassingSheetMark(kind: .consent) }
     }
 
-    private var message: String {
-        consentMessageText(
-            seconds: consent.seconds, names: list(consent.names), start: startText, limit: RecordRequest.answerLimit)
+    private func warning(_ text: String) -> some View {
+        Label {
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
     }
 
-    private var startText: String { timeDisplayText(consent.start, rate: sampleRate, playing: false) }
+    /// The body of the sheet. `text` gives the value of a key.
+    func message(locale: Locale = .current, text: (L10n) -> String = { $0.text }) -> String {
+        consentMessageText(
+            seconds: consent.seconds, names: list(consent.names), start: time(consent.start),
+            end: consent.timed.range.map { time($0.end, .up) },
+            limit: RecordRequest.answerLimit, locale: locale, text: text)
+    }
+
+    /// All times of one sheet have one form.
+    private func time(_ frame: Frames, _ rounding: FloatingPointRoundingRule = .down) -> String {
+        consent.timed.range == nil
+            ? timeDisplayText(frame, rate: sampleRate, playing: false)
+            : rangeTimeText(frame, rate: sampleRate, rounding)
+    }
 
     private func list(_ names: [String]) -> String { ListFormatter.localizedString(byJoining: names) }
 }
 
 /// The body of the consent sheet. The length of the take and the time to answer have one unit form, in
-/// words, in the number format of `locale`.
+/// words, in the number format of `locale`. `end` is the end of the range, or nil for a take with no range. With
+/// a range, the message names the time that the microphone records after it in place of the length.
 func consentMessageText(
-    seconds: Double, names: String, start: String, limit: Duration, locale: Locale = .current,
-    format: String = L10n.consentMessage.text
+    seconds: Double, names: String, start: String, end: String?, limit: Duration, locale: Locale,
+    text: (L10n) -> String
 ) -> String {
     func wide(_ seconds: Double) -> String {
         let fraction: Duration.UnitsFormatStyle.FractionalPartDisplayStrategy =
@@ -87,8 +95,13 @@ func consentMessageText(
         return Duration.seconds(seconds).formatted(
             .units(allowed: [.hours, .minutes, .seconds], width: .wide, fractionalPart: fraction).locale(locale))
     }
+    let answer = wide(Double(limit.components.seconds))
+    guard let end else {
+        return String(format: text(.consentMessage), locale: locale, wide(seconds), names, start, answer)
+    }
     return String(
-        format: format, locale: locale, wide(seconds), names, start, wide(Double(limit.components.seconds)))
+        format: text(.consentMessageRange), locale: locale, names, start, end, wide(TimedTake.tail / .seconds(1)),
+        answer)
 }
 
 /// Record of the consent sheet: an AppKit button that refuses the key focus, so Tab and Space

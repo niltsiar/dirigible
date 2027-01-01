@@ -28,6 +28,8 @@ struct ChromeAnnouncer {
     private var take: Int?
     /// The result of the last take at the last turn. Its rows were announced.
     private var result: TakeResult?
+    /// The reports of the takes over a range at the last turn. They come with the finalize, after the result.
+    private var range: [RangeReport] = []
 
     /// Announces what `state` changes against the shown state of `model`. The caller then writes
     /// `state.shown` to the model.
@@ -44,7 +46,9 @@ struct ChromeAnnouncer {
             preRoll = state.preRolling
             if state.preRolling { post(L10n.subtitlePreRoll.text, .medium) }
         }
-        if let studio = model.studio, studio.lastTake != result { announceResult(studio, post: post) }
+        if let studio = model.studio, studio.lastTake != result || studio.rangeReports != range {
+            announceResult(studio, post: post)
+        }
         if let finished = state.finishedTake, finished != take {
             take = finished
             post(L10n.takeEnded.format(finished), .medium)
@@ -68,17 +72,14 @@ struct ChromeAnnouncer {
 
     /// Announces the rows that the result of the last take did not have before. It does not wait for
     /// the finalize, which can take minutes or fail: the person would talk on after a full disk.
-    /// The second copy and a late writer add their rows later.
+    /// The second copy, a late writer, and the report of a range add their rows later.
     @MainActor private mutating func announceResult(
         _ studio: Studio, post: @MainActor (String, NSAccessibilityPriorityLevel) -> Void
     ) {
-        let rows = { (take: TakeResult?) in
-            // The names of now on the two sides, so a renamed track announces nothing.
-            take?.bannerLines { studio.session.track($0)?.name ?? $0.rawValue } ?? []
-        }
-        let announced = result?.take == studio.lastTake?.take ? rows(result) : []
-        result = studio.lastTake
-        let new = rows(result).filter { !announced.contains($0) }
+        // The names of now on the two sides, so a renamed track announces nothing.
+        let announced = result?.take == studio.lastTake?.take ? takeRows(result, range, in: studio.session) : []
+        (result, range) = (studio.lastTake, studio.rangeReports)
+        let new = takeRows(result, range, in: studio.session).filter { !announced.contains($0) }
         if !new.isEmpty { post(new.joined(separator: " "), .high) }
     }
 

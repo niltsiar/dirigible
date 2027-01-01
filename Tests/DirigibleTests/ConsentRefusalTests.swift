@@ -144,7 +144,8 @@ extension ConsentTests {
             gate.open()
         } else {
             await model.answerConsent(record: false)
-            let next = await model.askRecord(RecordRequest(armed: ["t1"], seconds: 30, playhead: nil), agent: agent)
+            let next = await model.askRecord(
+                RecordRequest(armed: ["t1"], timed: .open(.seconds(30)), playhead: nil), agent: agent)
             #expect(next == .busy(.asking), "\(next)")
         }
 

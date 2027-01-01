@@ -194,6 +194,34 @@ extension BannerTests {
         await model.close()
     }
 
+    /// Each warning of a take over a range has one row, with the name of its track, and the old audio of two tracks has
+    /// one row. The result also names a track that is not late for its report, and a recovered take has no result.
+    @Test(arguments: [true, false]) func aRangeTakeHasARowForEachWarning(recovered: Bool) throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        try session.addTrack("t2", name: "Guest", layout: .mono)
+        let reports = [
+            RangeReport(
+                take: 2, track: "t1", end: 48_000, late: 960, speechAfterEnd: "c", oldAudio: 24_000..<48_000),
+            RangeReport(
+                take: 2, track: "t2", end: 48_000, oldAudio: 24_000..<48_000,
+                noClip: [SegmentName(take: 2, arm: 2, segment: 1)], losesReading: true),
+        ]
+        let result = TakeResult(take: 2, end: .requested, gaps: [:], lateStarts: ["t1", "t2"], secondCopy: nil)
+        let table = try stringsTable("en")
+
+        let rows = takeRows(recovered ? nil : result, reports, in: session) { table[$0.rawValue] ?? $0.rawValue }
+
+        #expect(
+            rows == [
+                "Track \u{201C}Host\u{201D} misses the start of the take.",
+                "Track \u{201C}Host\u{201D} has speech after the range. Play the end, and record again if words are cut.",
+                "Old audio is left after the new take. Play that place, and delete what you don't want.",
+                "Part of take 2 on \u{201C}Guest\u{201D} has no audio in the range. Record the range again.",
+                "The old audio of \u{201C}Guest\u{201D} was not kept. Restore it from a backup in File > Revert To.",
+            ])
+    }
+
     /// The rows of a take result, with the English values of the table, as the take banner shows them.
     private func rows(_ take: TakeResult, names: [TrackID: String] = [:]) throws -> [String] {
         let table = try stringsTable("en")

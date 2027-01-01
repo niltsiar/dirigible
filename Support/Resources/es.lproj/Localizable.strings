@@ -196,7 +196,7 @@
 "error.segment.newer" = "El audio %@ se creó con una versión más nueva de Dirigible. Actualiza Dirigible para colocarlo.";
 "error.segment.newer.anchor" = "El audio %@ se creó con una versión más nueva de Dirigible. Usa Colocar en el cursor en la pista seleccionada.";
 "error.segment.bad.audio" = "El audio %@ está dañado.";
-"alert.place.no.clip" = "El audio %@ está fuera del intervalo de tiempo de la toma. Usa Colocar en el cursor en la pista seleccionada.";
+"alert.place.no.clip" = "El audio %@ está fuera del rango de tiempo de la toma. Usa Colocar en el cursor en la pista seleccionada.";
 "error.segment.no.alignment" = "No se conoce el momento en que se grabó el audio %@. Usa Colocar en el cursor en la pista seleccionada.";
 "error.segment.wav.in.use" = "Otro archivo de la sesión usa el nombre de clip del audio %@.";
 "error.export.exists" = "Ya existe un elemento con este nombre. Elige otro nombre.";
@@ -509,6 +509,11 @@
 "take.silent" = "La pista \U00AB%1$@\U00BB no recibió sonido de %2$@. Revisa el audio del sistema en Privacidad y seguridad.";
 "take.no.signal" = "La pista \U00AB%@\U00BB no recibió señal. Comprueba el micrófono antes de la próxima toma.";
 "take.late.start" = "A la pista \U00AB%@\U00BB le falta el inicio de la toma.";
+"take.replaces.range" = "La grabación sustituye audio en %1$@ de %2$@ a %3$@.";
+"take.range.speech" = "La pista \U00AB%@\U00BB tiene voz después del rango. Escucha el final y graba de nuevo si faltan palabras.";
+"take.range.no.clip" = "Parte de la toma %1$lld en \U00AB%2$@\U00BB no tiene audio en el rango. Graba el rango de nuevo.";
+"take.range.lost" = "El audio antiguo de \U00AB%@\U00BB no se conservó. Recupéralo de una copia en Archivo > Volver a.";
+"take.range.short" = "Queda audio antiguo después de la nueva toma. Escucha ese punto y borra lo que no quieras.";
 "take.recovered" = "Se recuperó la toma %lld.";
 "take.unplaced" = "Audio que no está en ninguna pista:";
 "take.unplaced.redo" = "Rehacer recupera este audio.";
@@ -690,7 +695,9 @@
 "consent.agent.line" = "Dice que es «%@».";
 "consent.app.tracks" = "Las personas de la llamada no reciben aviso de que esta toma graba %@.";
 "consent.message" = "La toma graba %1$@ en %2$@ desde %3$@. Responde en %4$@.";
+"consent.message.range" = "La toma graba en %1$@ de %2$@ a %3$@, más %4$@ que no usa. Responde en %5$@.";
 "consent.record.over" = "La grabación sustituye audio en %1$@ después de %2$@.";
+"consent.replaces.range" = "Sustituye el audio que hay ahí. El audio antiguo se queda como una toma anterior.";
 "consent.pre.roll.line" = "Empieza a grabar en %1$@, después de un pre-roll de %2$@.";
 "consent.dont.record" = "No grabar";
 "consent.grant" = "No volver a preguntar hasta que cierre esta ventana";

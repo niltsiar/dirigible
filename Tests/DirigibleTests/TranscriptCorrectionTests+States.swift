@@ -201,7 +201,7 @@ extension TranscriptCorrectionTests {
             }
             let answer = Task {
                 await model.askRecord(
-                    RecordRequest(armed: ["t1"], seconds: 30, playhead: 960_000, preRoll: nil),
+                    RecordRequest(armed: ["t1"], timed: .open(.seconds(30)), playhead: 960_000),
                     agent: AgentName(title: "Test Agent", clientName: nil), connection: connection)
             }
             if start == .consentClick {

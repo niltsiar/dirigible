@@ -35,8 +35,8 @@ package struct RecordRequest: Sendable, Equatable {
 
     /// The tracks of the take, in the order of the request. One or more.
     package let armed: [TrackID]
-    /// More than 0 and 86400 (24 h) or less (`EditRules.takeSeconds`).
-    package let seconds: Double
+    /// The length of the take, or the range that it replaces (`EditRules.timedTake`).
+    package let timed: TimedTake
     /// The start frame, or nil for the playhead of the window.
     package let playhead: Frames?
     /// The pre-roll in seconds, or nil for no pre-roll. The `record` tool gives 1 to 10
@@ -44,8 +44,8 @@ package struct RecordRequest: Sendable, Equatable {
     /// the start (`playedPreRoll`).
     package let preRoll: Int?
 
-    package init(armed: [TrackID], seconds: Double, playhead: Frames?, preRoll: Int? = nil) {
-        (self.armed, self.seconds, self.playhead, self.preRoll) = (armed, seconds, playhead, preRoll)
+    package init(armed: [TrackID], timed: TimedTake, playhead: Frames?, preRoll: Int? = nil) {
+        (self.armed, self.timed, self.playhead, self.preRoll) = (armed, timed, playhead, preRoll)
     }
 }
 
@@ -87,6 +87,12 @@ extension EditRules {
             }
             return .fixed(until: Frames(until))
         }
+    }
+
+    /// Why no take can have the range of `timed`, or nil. Its length needs the sample rate, so `timedTake` cannot know it.
+    package static func rangeFault(_ timed: TimedTake, from playhead: Frames, sampleRate: Int) -> String? {
+        let isTooLong = timed.length(from: playhead, sampleRate: sampleRate) > .seconds(RecordRequest.takeLimit)
+        return isTooLong ? "The range is too long: a take is 24 h or less." : nil
     }
 }
 
@@ -135,6 +141,8 @@ package enum RecordAnswer: Equatable, Sendable {
     case busy(AgentBusy)
     /// The request or the start was refused with this error, as `dirigible record` refuses it.
     case refused(StudioError)
+    /// No take can have the range of the request (`EditRules.rangeFault`).
+    case badRange(String)
     /// After the ask, a request track got another route or a clip after the start, or the grant ended.
     case grantChanged
     /// The disk of the package has room for `minutes` of a take on the request tracks, less than
@@ -179,6 +187,7 @@ package enum RecordAnswer: Equatable, Sendable {
                 "Dirigible has no microphone access. Ask the user to allow Dirigible in System Settings > "
                 + "Privacy & Security > Microphone, then ask again."
         case .refused(let error): text = error.message(package: package)
+        case .badRange(let fault): text = fault
         case .grantChanged:
             text =
                 "A track route changed, a track got audio after the start, or the window grant ended, before the take "
@@ -251,7 +260,7 @@ let recordTools = [
         }
         return .record(
             RecordRequest(
-                armed: try a[arm].map { TrackID($0) }, seconds: length, playhead: try a[playhead].map { Frames($0) },
-                preRoll: lead > 0 ? lead : nil))
+                armed: try a[arm].map { TrackID($0) }, timed: .open(.seconds(length)),
+                playhead: try a[playhead].map { Frames($0) }, preRoll: lead > 0 ? lead : nil))
     }.hinted(.records)
 ]

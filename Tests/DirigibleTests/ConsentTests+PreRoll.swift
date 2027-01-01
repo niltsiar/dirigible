@@ -27,7 +27,7 @@ extension ConsentTests {
     @Test func grantTakeHasThePreRoll() async throws {
         let (model, studio) = try await window()
         try await giveGrant(model, studio)
-        let request = RecordRequest(armed: ["t1"], seconds: 0.3, playhead: 48_000, preRoll: 1)
+        let request = RecordRequest(armed: ["t1"], timed: .open(.seconds(0.3)), playhead: 48_000, preRoll: 1)
 
         let answer = await model.askRecord(request, agent: agent, connection: Self.seven)
 

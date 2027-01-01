@@ -1,6 +1,37 @@
 import DirigibleCore
 import Foundation
 
+/// The session of a take of free length: `before` with each clip of `clips` at its recorded time, where the later audio
+/// of all tracks and the later markers moved by the change of the length (decision 0037). `clips` has the whole clip of
+/// each segment, and `fixed` is the session of the same take with a fixed length. Nil for a fixed length, and when the
+/// move would cut another voice or break the sync of a take. Then `fixed` is the result.
+func freeRangeTake(
+    _ recording: Recording, clips: [(track: TrackID, clip: Clip)], fixed: Session, before: Session, in package: URL
+) -> Session? {
+    guard let range = recording.range, range.length == .free, let end = clips.map(\.clip.end).max() else { return nil }
+    let replaced = recording.playheadFrame..<range.end
+    let tracks = clips.map(\.track)
+    guard before.otherVoice(in: replaced, besides: Set(tracks)) == nil else { return nil }
+    var free = before
+    do {
+        // A session with a recording blocks each ripple.
+        var ended = fixed
+        try ended.setRecording(nil)
+        guard !rippleBlocked(in: package)(ended) else { return nil }
+
+        for capture in fixed.captures.values { try free.addCapture(capture) }
+        for file in fixed.files.values { try free.addFile(file) }
+        try free.changeLength(
+            of: replaced, by: end - range.end, on: before.tracks.map(\.id), naming: tracks,
+            keeping: Set(before.passages.map(\.id)))
+        try free.clear(recording.playheadFrame..<end, on: tracks)
+        for (track, clip) in clips { try free.place(clip, on: track) }
+    } catch {
+        return nil
+    }
+    return free
+}
+
 /// Joins the new clips of a take over a range on `track` to the audio around them (decision 0004 **Timing**).
 /// `result` has the clips of each segment, and `before` is the session without them. The crossfades come last:
 /// the lane drops one whose join an edit breaks. A step that cannot do its work changes nothing, so the take

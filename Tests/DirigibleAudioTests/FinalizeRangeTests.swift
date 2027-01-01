@@ -11,10 +11,11 @@ struct RangeTake {
     let package: TakePackage
     let rate: Int
 
-    /// `old` gives the parts of the old file, which fill 480,000 frames: nil is one tone. `pending: false` gives
-    /// the session of before the take.
+    /// `old` gives the parts of the old file, which fill 480,000 frames: nil is one tone. `armed: nil` arms each
+    /// track. `pending: false` gives the session of before the take.
     init(
-        tracks: [TrackID] = ["t1"], range: Recording.Range = RangeTake.range, rate: Int = 48_000,
+        tracks: [TrackID] = ["t1"], armed: [TrackID]? = nil, range: Recording.Range = RangeTake.range,
+        rate: Int = 48_000,
         old: [(seconds: Double, dBFS: Double)]? = nil, pending: Bool = true
     ) throws {
         self.rate = rate
@@ -32,8 +33,8 @@ struct RangeTake {
         if pending {
             try session.setRecording(
                 Recording(
-                    take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: tracks,
-                    range: range))
+                    take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart,
+                    armedTracks: armed ?? tracks, range: range))
         }
         try session.write(to: package.url)
     }

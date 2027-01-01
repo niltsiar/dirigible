@@ -159,9 +159,11 @@ nonisolated func completeTake(
             backups: Backup.all(in: package), takeAnchors: TakeAnchors.result(package))
     }
     let finalized: Session
+    var replaced: Range<Frames>?
     do {
-        finalized = try finalizeTake(of: session, in: package, leavingUnreadable: leavingUnreadable)
-            .withoutEmptyPassages
+        finalized = try finalizeTake(
+            of: session, in: package, leavingUnreadable: leavingUnreadable, replaced: { replaced = $0 }
+        ).withoutEmptyPassages
     } catch {
         unlink(marker(in: package).path)
         return outcome(session, .finalize(error))
@@ -178,7 +180,7 @@ nonisolated func completeTake(
     guard level else { return outcome(finalized, nil, noClip: noClip) }
     let leveled: Session
     if session.recording?.range != nil {
-        leveled = levelRangeTake(of: finalized, before: session, in: package)
+        leveled = levelRangeTake(of: finalized, before: session, in: package, replaced: replaced)
     } else {
         let take = takeClips(of: finalized, before: session).map(\.id)
         leveled = autoLevel(Set(take), .equallyPerTrack, of: finalized, in: package).session

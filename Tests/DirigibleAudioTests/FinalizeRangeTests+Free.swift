@@ -1,0 +1,170 @@
+import Foundation
+import Testing
+
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// A take of free length over a range (decision 0004 **Timing**).
+extension FinalizeRangeTests {
+    static let free = Recording.Range(end: 192_000, length: .free)
+
+    /// A pending take on `t1`. `t2` is not armed and has no audio in the range.
+    private static func take(length: Recording.Range.Length = .free) throws -> RangeTake {
+        let fixture = try RangeTake(
+            tracks: ["t1", "t2"], armed: ["t1"], range: Recording.Range(end: 192_000, length: length))
+        try fixture.edit { try $0.clear(96_000..<192_000, on: ["t2"]) }
+        return fixture
+    }
+
+    /// The old audio of `track` from the end of the range on, moved by `move`.
+    private static func later(movedBy move: Int, on track: TrackID = "t1") -> Clip {
+        var clip = RangeTake.old(192_000..<480_000, on: track)
+        clip.start = clip.start + Frames(move)
+        return clip
+    }
+
+    @Test(arguments: [3, 1]) func aFreeTakeMovesTheLaterAudioOfEveryTrack(seconds: Int) throws {
+        let fixture = try Self.take()
+        try fixture.edit { session in
+            try session.setMarker(Marker(id: "inside", name: "inside", position: 120_000, kind: .marker))
+            try session.setMarker(Marker(id: "after", name: "after", position: 200_000, kind: .marker))
+        }
+        try fixture.segment(at: 0, seconds: Double(seconds))
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        let move = seconds * 48_000 - 96_000
+        #expect(
+            RangeTake.lane(session) == [
+                RangeTake.old(0..<96_000), RangeTake.take(length: Frames(seconds * 48_000)),
+                Self.later(movedBy: move),
+            ])
+        #expect(
+            RangeTake.lane(session, "t2") == [
+                RangeTake.old(0..<96_000, on: "t2"), Self.later(movedBy: move, on: "t2"),
+            ])
+        #expect(session.markers["inside"]?.position == 120_000)
+        #expect(session.markers["after"]?.position == Frames(200_000 + move))
+    }
+
+    /// The cases are take frames: 1 frame before the end of the range, at it, and 1 s after it.
+    @Test(arguments: [95_999, 96_000, 144_000]) func aFreeTakeThatStartsLateIsOnTheTimeline(frame: Int) throws {
+        let fixture = try Self.take()
+        try fixture.segment(at: frame, seconds: 1)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        #expect(
+            RangeTake.lane(session) == [
+                RangeTake.old(0..<96_000), RangeTake.take(start: Frames(96_000 + frame), length: 48_000),
+                Self.later(movedBy: frame + 48_000 - 96_000),
+            ])
+    }
+
+    @Test func theLastArmGivesTheLengthOfAFreeTake() throws {
+        let fixture = try RangeTake(tracks: ["t1", "t2"], range: Self.free)
+        try fixture.segment(arm: 1, at: 0, seconds: 3)
+        try fixture.segment(arm: 2, at: 48_000, seconds: 2.5)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        for (track, take) in [
+            ("t1", RangeTake.take(length: 144_000)), ("t2", RangeTake.take(arm: 2, start: 144_000, length: 120_000)),
+        ] as [(TrackID, Clip)] {
+            #expect(
+                RangeTake.lane(session, track) == [
+                    RangeTake.old(0..<96_000, on: track), take, Self.later(movedBy: 72_000, on: track),
+                ])
+        }
+    }
+
+    /// `t1` is armed and follows, and `t2` is a music bed under the range.
+    @Test func aFreeTakeCutsAFollowTrackOnlyWhenItIsArmed() throws {
+        let fixture = try RangeTake(tracks: ["t1", "t2"], armed: ["t1"], range: Self.free)
+        try fixture.edit { try $0.setFollowTrack(true, tracks: ["t1", "t2"]) }
+        try fixture.segment(at: 0, seconds: 3)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        #expect(
+            RangeTake.lane(session) == [
+                RangeTake.old(0..<96_000), RangeTake.take(length: 144_000), Self.later(movedBy: 48_000),
+            ])
+        #expect(RangeTake.lane(session, "t2") == [RangeTake.old(0..<480_000, on: "t2")])
+    }
+
+    enum NoMove: String, CaseIterable, CustomTestStringConvertible {
+        /// `t2` has a clip in the range, only the silent end of a passage, or no audio from its own arm.
+        case otherVoice, silentPassage, silentArm
+        /// Segment 2 has no sidecar, a clip of a follow track would cover the next one, or the take ends before T.
+        case splitTake, followOverlap, noAudio
+        var testDescription: String { rawValue }
+    }
+
+    @Test(arguments: NoMove.allCases) func aFreeTakeThatCannotMoveTheLaterAudioIsAFixedTake(reason: NoMove) throws {
+        func finalized(_ length: Recording.Range.Length) throws -> Session {
+            let range = Recording.Range(end: 192_000, length: length)
+            let fixture =
+                switch reason {
+                case .otherVoice: try RangeTake(tracks: ["t1", "t2"], armed: ["t1"], range: range)
+                case .silentArm: try RangeTake(tracks: ["t1", "t2"], range: range)
+                default: try Self.take(length: length)
+                }
+            switch reason {
+            case .otherVoice, .silentArm, .noAudio: break
+            case .silentPassage:
+                try fixture.edit { try Self.link(Self.clip("old-t2", in: $0), length: 120_000, in: &$0) }
+            case .splitTake:
+                try fixture.segment(2, at: 72_000, seconds: 1)
+                try FileManager.default.removeItem(
+                    at: fixture.package.capture.appending(path: SegmentName(take: 1, arm: 1, segment: 2).sidecarName))
+            case .followOverlap:
+                try fixture.edit { session in
+                    try session.place(Clip(id: "bed", file: "old", start: 100_000, offset: 0, length: 80_000), on: "t2")
+                    try session.setFollowTrack(true, tracks: ["t2"])
+                }
+            }
+            try fixture.segment(at: reason == .noAudio ? -96_000 : 0, seconds: 1)
+            return try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        }
+
+        #expect(try finalized(.free) == finalized(.fixed))
+    }
+
+    /// The neighbor of the passage covers it from 60,000 on, and the take removes frames that the passage has there.
+    @Test func aShorterFreeTakeKeepsAPassageUnderItsNeighbor() throws {
+        let fixture = try RangeTake(range: Self.free)
+        try fixture.edit { session in
+            try session.split("old-t1", at: 60_000)
+            try Self.link(Self.clip("old-t1", in: session), length: 170_000, in: &session)
+        }
+        let before = try fixture.package.read()
+        try fixture.segment(at: 0, seconds: 1)
+
+        let session = try finalizeTake(of: before, in: fixture.package.url)
+
+        #expect(
+            RangeTake.lane(session).map(\.range) == [
+                0..<60_000, 60_000..<96_000, 96_000..<144_000, 144_000..<432_000,
+            ])
+        #expect(session.passages == before.passages)
+        #expect(RangeTake.lane(session).first == RangeTake.lane(before).first)
+    }
+
+    private static func clip(_ id: ClipID, in session: Session) throws -> Clip { try #require(session.clip(id)).clip }
+
+    /// Makes `clip` the one clip of a passage of `length` frames with two readings.
+    private static func link(_ clip: Clip, length: Frames, in session: inout Session) throws {
+        let readings = [1, 2].map { number in
+            let stored = Clip(id: clip.id, file: clip.file, start: 0, offset: clip.offset, length: clip.length)
+            return Reading(number: number, length: length, clips: [stored])
+        }
+        session.passages = [
+            try Passage(id: "take-9-1", layout: .mono, playing: 2, readings: readings, files: session.files)
+        ]
+        var linked = clip
+        linked.link = PassageLink(passage: "take-9-1", position: 0)
+        let (lane, index) = try session.position(of: clip.id)
+        session.tracks[lane].clips.replace(at: index, with: linked)
+    }
+}

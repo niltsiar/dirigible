@@ -15,7 +15,8 @@
 # red", "old tree", or "old-tree" at a word start (any case) claims a test result on that tree:
 # its evidence then names a file of the logs/ folder of the run (logs/<file>, or a path that ends
 # in /<run name>/logs/<file>) that exists. Name the rule by its key (INR-030/claim), not by those
-# words. Each phase 4 row of a run folder with a plan.md needs a
+# words. Each logs/<file> and controls/<file> that the evidence names exists (missing_log below).
+# Each phase 4 row of a run folder with a plan.md needs a
 # passing scripts/check-plan.sh (CHECK_PLAN_AT_PHASE4=1): a Criteria: field for each plan gate
 # change, and a criterion change row for each of its IDs, while such a row can still come before
 # Phase 4. The plan gate must be closed: a review-plan-<n>.md file, and a phase 3 row after the
@@ -207,6 +208,30 @@ if [[ "$(lower "$2")" == "criterion change"* ]]; then
             echo "a criterion change row needs a criterion whose text in ${run_dir}/analysis.md differs from its text at the last row for that ID (the first row reads analysis-gate.md; a run with no baseline needs an analysis.md newer than decisions.tsv): change the criterion there, and name its ID in the row" >&2
             exit 2 ;;
     esac
+fi
+# missing_log <run folder> <evidence>: the first logs/<file> or controls/<file> word with no such file, else nothing. The
+# absolute path of a file of the run counts too. Free: a glob, a range (m1..m5, m1 to m7), `no <log>`, a log that is to
+# come (`<log> after S1`), and a log of another run that the evidence names, by its full name or the end of it.
+missing_log() {
+    local words word other i
+    read -ra words <<<". $(tr ',;()`\t' ' ' <<<"$2") . ."
+    for ((i = 1; i < ${#words[@]} - 2; i++)); do
+        word="${words[i]%.}"
+        word="${word%%:*}"
+        [[ "$word" != /* ]] || word="${word#"$1"/}"
+        [[ "$word" == logs/?* || "$word" == controls/?* ]] && [[ "$word" != *..* && "$word" != *[\*\?\[\{\<]* && ! -e "$1/$word" ]] || continue
+        [[ "${words[i - 1]}" != no && "${words[i - 1]}" != to && ! "${words[i + 1]} ${words[i + 2]}" =~ ^(to\ |after\ [A-Z]+[0-9]) ]] || continue
+        for other in "${words[@]}"; do
+            [[ "$other" == *-* && "$other" != *[!A-Za-z0-9.-]* ]] && compgen -G "${1%/*}/*$other/$word" > /dev/null && continue 2
+        done
+        echo "$word"
+        return
+    done
+}
+word="$(missing_log "$(cd "${file%/*}" && pwd)" "$4")"
+if [[ -n "$word" ]]; then
+    echo "the evidence names $word, and the run folder has no such file: save the log there, or correct its name. For a log of another run, name that run in the evidence. For a log that is to come, write it in the why, or as $word after <slice ID>" >&2
+    exit 2
 fi
 claim='(^|[^a-z])(red[- ]tree|passed on the red|old[- ]tree)'
 if [[ "$(lower "$2 $3")" =~ $claim ]]; then

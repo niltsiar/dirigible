@@ -195,6 +195,55 @@ struct HistoryTests {
         #expect(history.session.files["z"] == nil && history.session.files["h"] != nil)
     }
 
+    /// The history of an import and a rename that were made, with the rename undone, and the session after a take that
+    /// adds only `file` to the pool.
+    private mutating func takeWithNoClip(_ file: AudioFile) throws -> Session {
+        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
+        try history.edit(name: .importAudio) {
+            try $0.addFile(AudioFile(id: "song", path: "song.wav", layout: .mono, length: 48_000))
+        }
+        try history.edit(name: .renameTrack) { try $0.renameTrack("t1", to: "Anna") }
+        try history.undo()
+        var finalized = history.session
+        try finalized.addFile(file)
+        try history.edit {
+            try $0.setRecording(
+                Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: ["t1"]))
+        }
+        return finalized
+    }
+
+    /// C6 of run record-selection: an undo and a redo keep the file of the take, and the undo of the import still takes
+    /// its file away.
+    @Test mutating func aCancelledTakeStaysInThePoolAfterAnUndo() throws {
+        let file = AudioFile(id: "take1-1-1", path: "take1-1-1.wav", layout: .mono, length: 48_000)
+        let finalized = try takeWithNoClip(file)
+        let revision = history.revision
+
+        history.finish(finalized, name: .record)
+
+        #expect(history.session == finalized && history.revision == revision + 1)
+        #expect(history.undoName == .importAudio && history.redoName == .renameTrack)
+        #expect(history.entries.count == 3 && history.entries.allSatisfy { $0.files["take1-1-1"] == file })
+        try history.undo()
+        #expect(history.session.files == ["take1-1-1": file])
+        try history.redo()
+        try history.redo()
+        #expect(history.session.track("t1")?.name == "Anna" && history.session.files.count == 2)
+    }
+
+    /// Its undo makes the segment unplaced again.
+    @Test mutating func aPlacementWithNoClipIsAnUndoStep() throws {
+        let file = AudioFile(id: "take1-1-1", path: "take1-1-1.wav", layout: .mono, length: 48_000)
+        let finalized = try takeWithNoClip(file)
+
+        history.finish(finalized, name: .place)
+
+        #expect(history.undoName == .place && !history.canRedo)
+        try history.undo()
+        #expect(history.session.files["take1-1-1"] == nil)
+    }
+
     /// Render-link C13 (decision 0057): the prune removes a rendered file and its source from the
     /// session and from each entry in any order of the set (20 chains with new IDs). A source that
     /// a file outside the set names throws and changes nothing.

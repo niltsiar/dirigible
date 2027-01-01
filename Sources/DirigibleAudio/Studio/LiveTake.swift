@@ -83,12 +83,14 @@ public struct TakeResult: Hashable, Sendable {
     /// The second copy of the take (decision 0082). Nil with no copy folder, and until the copy
     /// wait of the stop ends.
     public var secondCopy: SecondCopyOutcome?
+    /// The user stopped a pre-roll take before T. The take changed nothing, so no front end shows its faults.
+    public let isCancelled: Bool
 
     /// `secondCopy` has no default, so each result names it.
     init(
         take: Int, end: TakeEnd, gaps: [TrackID: Gap], droppedFrames: [TrackID: Int] = [:],
         silent: [TrackID: String] = [:], noSignal: Set<TrackID> = [], lateStarts: Set<TrackID> = [],
-        secondCopy: SecondCopyOutcome?
+        secondCopy: SecondCopyOutcome?, isCancelled: Bool = false
     ) {
         self.take = take
         self.end = end
@@ -98,6 +100,7 @@ public struct TakeResult: Hashable, Sendable {
         self.noSignal = noSignal
         self.lateStarts = lateStarts
         self.secondCopy = secondCopy
+        self.isCancelled = isCancelled
     }
 }
 

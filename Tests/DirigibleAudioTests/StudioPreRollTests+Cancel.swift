@@ -1,0 +1,86 @@
+import DirigibleCore
+import Foundation
+import Testing
+
+@testable import DirigibleAudio
+
+/// C6 and C11 of run record-selection: a stop before T changes nothing but the pool, and a take over a range puts the
+/// playhead at T. Each take starts at T = 2 s, over the range to 3 s or with no range (Record with Pre-roll).
+extension StudioPreRollTests {
+    private func start(_ studio: Studio, range: Bool) async throws {
+        if range {
+            _ = try await studio.startRecording(
+                armed: ["t1"], playhead: 96_000, for: .fixed(until: 144_000), preRoll: 1)
+        } else {
+            try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
+        }
+    }
+
+    /// Records from T - 0.5 s to T + 0.5 s, and stops with the host clock after T.
+    private func recordPastT(_ studio: Studio, range: Bool) async throws {
+        try await start(studio, range: range)
+        await input(from: -500_000_000, seconds: 1)
+        let anchor = try #require(studio.session.recording?.takeStartHostTimeNanos)
+        studio.environment.hostNanos = { anchor + 500_000_000 }
+        try await studio.stopRecording()
+    }
+
+    private func rename(_ studio: Studio, to name: String) throws {
+        try studio.edit(ripple: false, name: .renameTrack) { s throws(SessionError) in
+            try s.renameTrack("t1", to: name)
+        }
+    }
+
+    @Test(arguments: [true, false]) func aStopBeforeTMakesNoUndoStep(range: Bool) async throws {
+        let studio = try await studio()
+        try rename(studio, to: "First")
+        try rename(studio, to: "Second")
+        try studio.undo()
+        let before = studio.session
+        try await start(studio, range: range)
+        await input(from: -900_000_000, seconds: 0.5)
+
+        try await studio.stopRecording()
+
+        #expect(studio.undoName == .renameTrack && studio.redoName == .renameTrack)
+        #expect(studio.session.tracks == before.tracks && studio.session.passages == before.passages)
+        #expect(studio.rangeReports == [] && studio.playhead == 96_000)
+        #expect(studio.pendingTake == nil && studio.session.recording == nil)
+        let saved = try Session(contentsOf: package.url)
+        #expect(saved.recording == nil && saved.files["take1-1-1"] != nil)
+
+        try studio.undo()
+        #expect(!studio.canUndo && studio.session.files["take1-1-1"] != nil)
+        try studio.redo()
+        try studio.redo()
+        #expect(studio.session.track("t1")?.name == "Second" && studio.session.files["take1-1-1"] != nil)
+        await studio.settle()
+    }
+
+    /// The automatic level can add a step of its own. The range take ends before the end of its range, which is a fact
+    /// of its report.
+    @Test(arguments: [true, false]) func aStopAfterTMakesOneUndoStep(range: Bool) async throws {
+        let studio = try await studio()
+        try rename(studio, to: "First")
+
+        try await recordPastT(studio, range: range)
+
+        #expect(studio.rangeReports.map(\.take) == (range ? [1] : []))
+        var steps: [History.Name?] = []
+        while studio.canUndo {
+            steps.append(studio.undoName)
+            try studio.undo()
+        }
+        #expect(steps.filter { $0 != .autoLevel } == [.record, .renameTrack])
+        await studio.settle()
+    }
+
+    @Test(arguments: [true, false]) func aRangeTakePutsThePlayheadAtT(range: Bool) async throws {
+        let studio = try await studio()
+
+        try await recordPastT(studio, range: range)
+
+        #expect(takeClip(studio)?.end == 120_000)
+        #expect(studio.playhead == (range ? 96_000 : 120_000))
+    }
+}

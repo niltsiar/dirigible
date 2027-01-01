@@ -47,24 +47,26 @@ extension Studio {
         environment.log.note(.take, "writer-did-not-stop", level: .error, ["writer": .text(first.writer.name)])
     }
 
-    /// `complete` with `take finalized` (the ms, the gap and the dropped frames of each arm, and
-    /// from a stop the WAV bytes and the take seconds), or `take finalize-failed`.
+    /// `complete` with `take finalized` (the ms, the gap, the dropped frames, and the no-signal fact of each
+    /// arm, and from a stop the WAV bytes and the take seconds), or `take finalize-failed`.
     func completeLogged(
-        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false, wav: Int64? = nil, seconds: Double? = nil
+        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false, isCancelled: Bool = false,
+        wav: Int64? = nil, seconds: Double? = nil
     ) async throws(StudioError) {
         let arms = session.recording?.armedTracks ?? []
         let start = ContinuousClock.now
         do throws(StudioError) {
-            try await complete(take, leavingUnreadable: leavingUnreadable, level: level)
+            try await complete(take, leavingUnreadable: leavingUnreadable, level: level, isCancelled: isCancelled)
         } catch {
             environment.log.note(.take, "finalize-failed", level: .error, ["error": .text(error.journalName)])
             throw error
         }
         let gaps = arms.enumerated().map { "\($0 + 1):\(lastTake?.gaps[$1].map { "\($0)" } ?? "none")" }
         let dropped = arms.enumerated().map { "\($0 + 1):\(lastTake?.droppedFrames[$1] ?? 0)" }
+        let noSignal = arms.enumerated().map { "\($0 + 1):\(lastTake?.noSignal.contains($1) ?? false)" }
         var fields: [(key: String, value: DiagnosticValue)] = [
             ("take", .number(Int64(take))), ("ms", .since(start)), ("gaps", .text(gaps.joined(separator: ","))),
-            ("dropped", .text(dropped.joined(separator: ","))),
+            ("dropped", .text(dropped.joined(separator: ","))), ("no_signal", .text(noSignal.joined(separator: ","))),
         ]
         if let wav { fields.append(("wav", .number(wav))) }
         if let seconds { fields.append(("seconds", .text(String(format: "%.1f", seconds)))) }

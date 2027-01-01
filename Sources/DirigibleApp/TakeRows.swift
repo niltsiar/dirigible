@@ -2,14 +2,15 @@ import DirigibleAudio
 import DirigibleCore
 import Foundation
 
-/// The rows of the take banner after a take: those of `result`, then those of `reports`. A recovered take has only
-/// reports. The track names come from `session`, and `text` gives the value of a key.
+/// The rows of the take banner after a take: those of `result`, then those of `reports`. A cancelled take has no row
+/// of its result, and a recovered take has only reports. The track names come from `session`, and `text` gives the
+/// value of a key.
 func takeRows(
     _ result: TakeResult?, _ reports: [RangeReport], in session: Session, text: (L10n) -> String = { $0.text }
 ) -> [String] {
     let name = { (track: TrackID) in session.track(track)?.name ?? track.rawValue }
     var rows: [String] = []
-    if var result {
+    if var result, !result.isCancelled {
         result.lateStarts = result.lateStarts(besides: reports)
         rows = result.bannerLines(name: name, text: text)
     }

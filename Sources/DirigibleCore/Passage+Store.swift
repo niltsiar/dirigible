@@ -71,6 +71,20 @@ extension Session {
         return Set(joinedPassages(of: passages, over: range, on: track).joined.map(\.passage.id))
     }
 
+    /// The first marker or clip start of a follow track that a take over `range` of `track` moves by `move` with the
+    /// later audio, and that a swap back to the replaced reading leaves at another frame. The take moves the points from
+    /// the end of `range` on, and the swap those from the end of the joined range on.
+    package func pointToLose(
+        inTakeOver range: Range<Frames>, movedBy move: Frames, on track: TrackID
+    ) -> Frames? {
+        guard move != .zero, let own = self.track(track) else { return nil }
+        let span = joinedPassages(of: passages, over: range, on: own).span
+        let changed = span.upperBound - (range.upperBound + min(move, .zero))
+        return pointToLose(
+            after: PassageRange(full: span, visible: span, unplacedAtStart: .zero, unplacedAtEnd: changed),
+            movedBy: move, on: track)
+    }
+
     /// The passages that a take over `range` of `track` joins, the earliest first, and the range of them all. A passage
     /// joins when its visible range shares a frame with the joined range, which then grows to it.
     ///

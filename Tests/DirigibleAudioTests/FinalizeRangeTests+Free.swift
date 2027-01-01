@@ -98,6 +98,8 @@ extension FinalizeRangeTests {
         case otherVoice, silentPassage, silentArm
         /// Segment 2 has no sidecar, a clip of a follow track would cover the next one, or the take ends before T.
         case splitTake, followOverlap, noAudio
+        /// A marker or a music bed starts in the frames that go, or a marker is in the rest of the passage.
+        case marker, followStart, markerInPassage
         var testDescription: String { rawValue }
     }
 
@@ -122,6 +124,21 @@ extension FinalizeRangeTests {
                 try fixture.edit { session in
                     try session.place(Clip(id: "bed", file: "old", start: 100_000, offset: 0, length: 80_000), on: "t2")
                     try session.setFollowTrack(true, tracks: ["t2"])
+                }
+            case .marker:
+                try fixture.edit { session in
+                    try session.setMarker(Marker(id: "m", name: "m", position: 168_000, kind: .marker))
+                }
+            case .followStart:
+                try fixture.edit { session in
+                    try session.clear(96_000..<480_000, on: ["t2"])
+                    try session.place(Clip(id: "bed", file: "old", start: 168_000, offset: 0, length: 80_000), on: "t2")
+                    try session.setFollowTrack(true, tracks: ["t2"])
+                }
+            case .markerInPassage:
+                try fixture.edit { session in
+                    try RangeTake.addPassage(0..<480_000, to: &session)
+                    try session.setMarker(Marker(id: "m", name: "m", position: 216_000, kind: .marker))
                 }
             }
             try fixture.segment(at: reason == .noAudio ? -96_000 : 0, seconds: 1)

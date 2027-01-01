@@ -133,6 +133,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - **The new reading.** It is the audio in the range after the take, longer or shorter by the move of a free take. It plays, and its number is one more than the sum of the highest number of each joined passage, or 2 with none. It has no unplaced frames.
 - **The links.** The clips are cut at the two ends of the range. Each clip between them gets the link, with its place in the range as its position. Each other clip of a joined passage loses its link, also on another track.
 - **The ID.** A new passage gets "take-<take>-<arm>", or the first free one of "take-<take>-<arm>-2", and so on. So a second finalize of one take gives the same session.
+- **Points.** A free take moves the points from the end of its range on, and puts each point of the frames that go on one frame. A swap back moves only the points from the end of the joined range on. So a take has a fixed length when a point is between the two, or in the frames that go. This is the refusal of a swap for a point (`Session.pointToLose(inTakeOver:movedBy:on:)`).
 - The old audio under a hole between two segments, and under the silence of a free take, is in the replaced reading. A take over silence makes no passage.
 - A passage with parts on two armed tracks goes with the first one. The other track gets a passage of its own.
 - A placement at the recorded time of a take over a range (0021) is a take too. So a segment that the finalize left out joins the passage of its take.

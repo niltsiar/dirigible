@@ -159,6 +159,7 @@ The same call again changes nothing, with one exception. An old phrase that the 
 | Undo, Redo, Revert to a backup | The words of that state come back. Each state names its own transcript file |
 | Split, trim, crop, move, cut of a clip | The text stays with the audio. The middle of the word picks the clip, as before |
 | Copy to another session, a favorite, a session import | The corrected text goes with the words |
+| A use of another reading of a passage (0090) | Its words show with the text that they had. A correction, also of all places, changes only words that show on the timeline |
 | Split stereo, a render, a drift fix | The new file gets the corrected text, or reads it from its root file |
 | A transcription or an import that replaces the words there | The new words replace the corrected ones, as they replace all old words. Undo brings them back |
 | A job over all tracks with Replace off | The job does not remove corrected words, because their transcript is no longer one of the job (`JobTranscripts`) |

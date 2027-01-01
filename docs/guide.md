@@ -1522,6 +1522,7 @@ A passage is a part of a track that was recorded more than once. A reading is a 
 - **The later audio moves.** When the two readings have different lengths, the later audio of all tracks moves by the difference, so there is no gap and no overlap. Dirigible refuses this when another track has a clip at the time of the passage, or when a marker there would move.
 - **Keep the time.** With `--keep-time`, no other audio and no marker moves. A shorter reading leaves silence after it. A longer reading plays up to the next clip of its track. Use it when two persons speak at the same time, or when the later audio must stay at its time. To go back after such a use, give `--keep-time` again.
 - **Under a clip.** When you move or remove a clip that covers a part of the reading, run `reading use` with the number of the reading that plays. The part comes back.
+- **The words.** A correction in the transcript changes only the reading that plays. After you go back to an old reading, correct its words too.
 - `dirigible reading remove Demo.dirigible <passage> <number>` removes a reading that does not play. Its audio file stays in the session package. [Remove Unused Files](#remove-the-audio-files-that-no-clip-uses) lists the file when no clip, reading, or backup uses it.
 
 **Edit > Cut** and **Edit > Paste** of a whole passage drop its other readings, because the pasted clips are new. To move a passage and keep them, drag its clips. **Edit > Heal Clips** does not join a clip of a passage with the audio beside it.

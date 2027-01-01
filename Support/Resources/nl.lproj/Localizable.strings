@@ -1241,6 +1241,7 @@
 "undo.correct.words" = "Herstel woordcorrectie";
 "redo.correct.words" = "Woordcorrectie opnieuw";
 "undo.name.move" = "Verplaats";
+"undo.name.correct.all" = "Corrigeer alle plaatsen";
 "error.import.session.same" = "Je kunt een sessie niet in zichzelf importeren. Kies een andere sessie.";
 "error.import.session.source" = "De sessie '%1$@' is niet geïmporteerd.";
 "error.import.session.target.rate" = "De samplefrequentie van deze sessie, %lld Hz, ligt niet tussen 8000 en 384000 Hz. Importeer in een andere sessie.";

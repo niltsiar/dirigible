@@ -1241,6 +1241,7 @@
 "undo.correct.words" = "Undo Correct Words";
 "redo.correct.words" = "Redo Correct Words";
 "undo.name.move" = "Move";
+"undo.name.correct.all" = "Correct All Places";
 "error.import.session.same" = "You can't import a session into itself. Choose a different session.";
 "error.import.session.source" = "The session \U201C%1$@\U201D wasn't imported.";
 "error.import.session.target.rate" = "This session's sample rate of %lld Hz is outside 8000 to 384000 Hz. Import into another session.";

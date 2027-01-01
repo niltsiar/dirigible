@@ -1241,6 +1241,7 @@
 "undo.correct.words" = "Wortkorrektur widerrufen";
 "redo.correct.words" = "Wortkorrektur wiederholen";
 "undo.name.move" = "Bewegen";
+"undo.name.correct.all" = "Alle Stellen korrigieren";
 "error.import.session.same" = "Du kannst eine Session nicht in sich selbst importieren. Wähle eine andere Session.";
 "error.import.session.source" = "Die Session \U201E%1$@\U201C wurde nicht importiert.";
 "error.import.session.target.rate" = "Die Abtastrate dieser Session, %lld Hz, liegt nicht zwischen 8000 und 384000 Hz. Importiere in eine andere Session.";

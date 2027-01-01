@@ -13,6 +13,8 @@ public struct History: Hashable, Sendable {
         case importSession
         /// Edit > Correct Words of the window (decision 0023).
         case correctWords
+        /// The list of Correct All of the window (decision 0023).
+        case correctAllPlaces
         case cut, cutSelectedTracks, delete, deleteCloseGap, deleteCloseGapSelectedTracks, duplicate
         case split, nudgeLeft, nudgeRight, fade, heal, duckSelection, closeGaps, roll, slipLeft, slipRight
         case addGainPoint

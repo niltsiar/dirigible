@@ -81,12 +81,12 @@ struct PassagePlacementTests {
 
     enum Save: CaseIterable { case take, placement }
 
-    /// Only the session with the new reading does not save, with `fault`.
+    /// Only the session where the clip of the take has a reading does not save, with `fault`.
     private static func outcome(
         _ save: Save, _ fixture: RangeTake, fault: SessionFileError
     ) async throws -> TakeOutcome {
         @Sendable func write(_ session: Session, _ lock: PackageLock) throws(SessionFileError) {
-            guard session.passages.isEmpty else { throw fault }
+            guard session.clip("take1-1-1")?.clip.link == nil else { throw fault }
             try session.write(under: lock)
         }
         try fixture.segment(at: 0, seconds: 3)
@@ -107,18 +107,44 @@ struct PassagePlacementTests {
         }
     }
 
+    /// The take is inside a passage, which keeps its clips at the two sides of the take.
     @Test(arguments: Save.allCases) func aReadingThatDoesNotReadBackIsLeftOut(save: Save) async throws {
         let fixture = try RangeTake()
+        try fixture.edit { try RangeTake.addPassage(48_000..<240_000, to: &$0) }
+        try fixture.addRecentBackup()
+        let before = try fixture.package.read()
 
         let outcome = try await Self.outcome(save, fixture, fault: .wouldNotReadBack(nil))
 
         #expect(outcome.error == nil)
         #expect(outcome.lostReadings == ["t1"])
         let lane = try #require(outcome.session.track("t1")).clips
-        #expect(lane.map(\.range) == [0..<96_000, 96_000..<192_000, 192_000..<480_000])
-        #expect(lane.allSatisfy { $0.link == nil })
+        #expect(
+            lane.map(\.range) == [
+                0..<48_000, 48_000..<96_000, 96_000..<192_000, 192_000..<240_000, 240_000..<480_000,
+            ])
+        #expect(lane.map(\.link?.position) == [nil, 0, nil, 144_000, nil])
+        #expect(outcome.session.passages == before.passages)
         let isSaved = try fixture.package.read() == outcome.session
         #expect(isSaved)
+        #expect(fixture.backups().contains { $0.tracks == before.tracks && $0.passages == before.passages })
+    }
+
+    /// `Backups` is read-only, so the old audio would be in no session and in no backup.
+    @Test(arguments: Save.allCases) func aLostReadingWithNoBackupKeepsTheTakeAsItWas(save: Save) async throws {
+        let fixture = try RangeTake()
+        try fixture.addRecentBackup()
+        let backups = fixture.package.url.appending(path: "Backups").path
+        try #require(chmod(backups, 0o500) == 0)
+        defer { chmod(backups, 0o755) }
+
+        let outcome = try await Self.outcome(save, fixture, fault: .wouldNotReadBack(nil))
+
+        #expect(outcome.error != nil)
+        #expect(outcome.lostReadings.isEmpty)
+        #expect(outcome.session.clip("take1-1-1") == nil)
+        let isUnchanged = try fixture.package.read() == outcome.session
+        #expect(isUnchanged)
     }
 
     /// A full disk is no fault of the reading.

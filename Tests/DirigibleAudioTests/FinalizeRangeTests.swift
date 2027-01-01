@@ -46,6 +46,36 @@ struct RangeTake {
         try session.write(to: package.url)
     }
 
+    /// Makes the audio of `t1` in `range` the clip "p" of the passage "p". Its readings are 1 and `playing`, which plays.
+    static func addPassage(_ range: Range<Int>, playing: Int = 2, to session: inout Session) throws {
+        var clip = Clip(
+            id: "p", file: "old", start: Frames(range.lowerBound), offset: Frames(range.lowerBound),
+            length: Frames(range.count))
+        clip.link = PassageLink(passage: "p", position: 0)
+        try session.place(clip, on: "t1")
+        (clip.start, clip.link) = (0, nil)
+        let readings = [1, playing].map { Reading(number: $0, length: clip.length, clips: [clip]) }
+        session.passages = [
+            try Passage(id: "p", layout: .mono, playing: playing, readings: readings, files: session.files)
+        ]
+    }
+
+    private var backupFolder: URL { package.url.appending(path: "Backups") }
+
+    /// Adds a backup of 1 minute ago, so no save of the test is due for one (decision 0043).
+    func addRecentBackup() throws {
+        try FileManager.default.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+        let name = Backup(saved: Date(timeIntervalSinceNow: -60)).fileName
+        try Data("recent".utf8).write(to: backupFolder.appending(path: name))
+    }
+
+    /// The session of each backup that reads.
+    func backups() -> [Session] {
+        Backup.all(in: package.url).compactMap { backup in
+            try? Session(xml: Data(contentsOf: backupFolder.appending(path: backup.fileName)))
+        }
+    }
+
     /// Saves the finalized session with a pending take on `t1` from `start` to the end of `range`.
     func next(
         _ take: Int, after session: Session, from start: Frames = 96_000, over range: Recording.Range = RangeTake.range

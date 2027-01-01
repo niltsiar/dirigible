@@ -90,11 +90,18 @@ func finalizeTake(
             continue  // The user chose to end the take without it; it stays unplaced (decision 0021).
         }
     }
-    let free = freeRangeTake(
-        recording, clips: wholeClips, fixed: result, before: session, keeping: takeMarkers, in: package)
-    var take = joinRangeTake(
-        recording, arms: recording.armedTracks.enumerated().map { (arm: $0 + 1, track: $1) },
-        of: free?.session ?? result, before: session, move: free?.move, in: package)
+    // Removing the recording never throws.
+    try? result.setRecording(nil)
+    var take = FinalizedTake(session: result)
+    if let range = recording.range {
+        var before = session
+        try? before.setRecording(nil)
+        take = joinRangeTake(
+            RangeJoin(
+                recording: recording, range: range,
+                arms: recording.armedTracks.enumerated().map { (arm: $0 + 1, track: $1) }, before: before,
+                fixed: result, package: package, wholeClips: wholeClips, takeMarkers: takeMarkers))
+    }
     let clips = package.appending(path: clipsFolderName)
     if take.session.files.count > session.files.count, let code = fullFlush(path: clips.path) {
         throw .writeFailed(file: clipsFolderName, status: code)
@@ -104,7 +111,6 @@ func finalizeTake(
     case .failure?: break  // A newer build wrote it (decision 0024 P4).
     case .success?, nil: try TakeAnchor.write(recording, in: package)
     }
-    try? take.session.setRecording(nil)  // Removing the recording never throws.
     return take
 }
 
@@ -122,12 +128,13 @@ func placeSegment(
         throw .writeFailed(file: clipsFolderName, status: code)
     }
     return result.map { placed in
-        guard case .aligned(let recording, let track) = target else {
+        guard case .aligned(let recording, let track) = target, let range = recording.range else {
             return FinalizedTake(session: placed.session)
         }
         return joinRangeTake(
-            recording, arms: [(arm: name.arm, track: track)], of: placed.session, before: session, move: nil,
-            in: package)
+            RangeJoin(
+                recording: recording, range: range, arms: [(arm: name.arm, track: track)], before: session,
+                fixed: placed.session, package: package))
     }
 }
 

@@ -62,7 +62,8 @@ private struct CorrectAllRow: View {
         let label = row.label(list.strings)
         let isOn = Binding(get: { list.on.contains(row.id) }, set: { list.set(row.id, on: $0) })
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Group {
+            // A stack keeps its width with no box. A `Group` with no view has no frame.
+            ZStack {
                 if row.reason == nil {
                     Toggle(isOn: isOn) { Text(verbatim: label) }.toggleStyle(.checkbox).labelsHidden()
                 }
@@ -75,6 +76,7 @@ private struct CorrectAllRow: View {
                 .onTapGesture { if row.reason == nil { isOn.wrappedValue.toggle() } }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: label))
+                .accessibilityAddTraits(.isStaticText)
                 .accessibilityHidden(row.reason == nil)
         }
     }

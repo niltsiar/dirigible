@@ -66,6 +66,32 @@ struct UnplacedFramesTests {
         #expect(Self.placed(session) == Self.frames(at: 100..<110, from: 20))
     }
 
+    /// The passage stays with one reading when a neighbor covers a part of it, and after the neighbor goes. Control: the
+    /// passage goes with the last other reading.
+    @Test(arguments: [100..<103, 107..<110] as [Range<Frames>], [true, false])
+    func aRemovalKeepsTheFramesThatOnlyTheListHas(cover: Range<Frames>, isCovered: Bool) throws {
+        var session = try isCovered ? Self.session() : Self.uncovered(cover)
+        if isCovered { try Self.cover(cover, in: &session) }
+        let before = session
+        let reading = try PassageRippleTests.listed(session)
+        for number in 1...3 where number != reading.number { try session.removeReading(number, of: "p") }
+
+        #expect(session.passages.map(\.readings) == [[reading]])
+        #expect(Self.counts(session) == Self.counts(before))
+        #expect(session.tracks == before.tracks)
+        _ = try session.checkedData()
+    }
+
+    /// The clip plays each frame of the list after the trim. Control: the count of the unplaced frames decides.
+    @Test func aRemovalRemovesThePassageWhenTheListHasNoFrame() throws {
+        var session = try Self.uncovered(100..<103)
+        let clip = try #require(ReadingUseTests.clips(session, linked: true).first)
+        try session.rippleTrim(clip.id, edge: .start, by: -3, on: ["t", "u"], naming: [])
+        for number in 2...3 { try session.removeReading(number, of: "p") }
+        #expect(session.passages.isEmpty)
+        #expect(ReadingUseTests.clips(session, linked: true).isEmpty)
+    }
+
     enum Edit: CaseIterable {
         case coverLess, trimStartOut, trimStartIn, lastPartFirst, trimEndOut, trimEndIn, firstPartLast
 

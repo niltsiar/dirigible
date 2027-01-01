@@ -96,13 +96,19 @@ extension Session {
     }
 
     /// Removes the reading `number` from the passage. Its files stay in the pool. When only the reading that
-    /// plays is left, the passage goes, and its clips stay with no link. It refuses the reading that plays. A
-    /// throw changes nothing.
+    /// plays is left and each frame of it is on the timeline, the passage goes, and its clips stay with no link. It
+    /// refuses the reading that plays. A throw changes nothing.
     package mutating func removeReading(_ number: Int, of id: PassageID) throws(SessionError) {
         let passage = passages[try findReading(number, of: id).passage]
         guard number != passage.playing else { throw .readingRefused(id, .plays(number)) }
         let readings = passage.readings.filter { $0.number != number }
-        if readings.count > 1 {
+        var taken = takenClipIDs
+        let hasListedFrames = tracks.contains { track in
+            guard let range = passageRange(id, on: track.id) else { return false }
+            let linked = track.clips.filter { $0.link?.passage == id }
+            return !listedClips(of: passage, on: track, in: range, played: linked, taken: &taken).isEmpty
+        }
+        if readings.count > 1 || hasListedFrames {
             let smaller = try Passage(
                 id: id, layout: passage.layout, playing: passage.playing, readings: readings,
                 unplacedAtStart: passage.unplacedAtStart, unplacedAtEnd: passage.unplacedAtEnd, files: files)

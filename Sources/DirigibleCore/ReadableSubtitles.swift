@@ -117,7 +117,7 @@ private struct Joiner {
         let (last, next) = (units[index - 1], units[index])
         if staysAlone[index - 1] || staysAlone[index] { return true }
         guard startsLater(index) else { return false }
-        return next.start - end >= frames(700, at: sampleRate)
+        return TextLimits.isShortPause(next.start - end, sampleRate: sampleRate)
             || (last.text.ends(withOneOf: sentenceMarks)
                 && next.start - units[first].start >= frames(1000, at: sampleRate))
     }
@@ -320,8 +320,7 @@ struct SpeakerSubtitles: Hashable, Sendable {
         var last: [Voice: Int] = [:]
         for subtitle in subtitles {
             if let index = last[subtitle.voice],
-                !sentences[index].whole.stops(
-                    before: subtitle.cue, at: TextLimits(sentence: 0, longest: 300), sampleRate: sampleRate)
+                !sentences[index].whole.stops(before: subtitle.cue, at: .sentence, sampleRate: sampleRate)
             {
                 sentences[index].whole = sentences[index].whole.adding(subtitle.cue)
                 sentences[index].subtitles.append(subtitle)
@@ -353,11 +352,19 @@ package struct TextLimits: Sendable {
     let longest: Int
     /// The paragraphs of the text file and of the transcript pane.
     package static let paragraph = TextLimits(sentence: 600, longest: 1200)
+    /// The sentences of the text file and of the transcript pane.
+    package static let sentence = TextLimits(sentence: 0, longest: 300)
+
+    /// A pause that ends a subtitle.
+    package static func isShortPause(_ gap: Frames, sampleRate: Int) -> Bool { gap >= frames(700, at: sampleRate) }
+
+    /// A pause that ends the speech of a voice.
+    package static func isPause(_ gap: Frames, sampleRate: Int) -> Bool { gap >= frames(1500, at: sampleRate) }
 
     /// True when a joined text of `size` characters that ends with `last` stops before a next part that comes `gap`
     /// after it: at a pause of 1.5 s, or at one of the sizes.
     package func stops(after last: String, size: Int, gap: Frames, sampleRate: Int) -> Bool {
-        gap >= frames(1500, at: sampleRate) || size >= longest
+        Self.isPause(gap, sampleRate: sampleRate) || size >= longest
             || (size >= sentence && last.ends(withOneOf: sentenceMarks))
     }
 }

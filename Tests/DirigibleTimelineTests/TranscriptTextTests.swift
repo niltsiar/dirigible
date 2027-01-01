@@ -72,24 +72,25 @@ struct TranscriptTextTests {
     }
 
     /// One speech with no pause shows in paragraphs: each one ends after a sentence at 600 characters or more, and at
-    /// 1,200 with no sentence end. A short reply of another track comes after the last one.
+    /// 1,200 with no sentence end. A short reply of another track comes after the sentence in which it starts, and the
+    /// paragraph goes on after it.
     @Test func aLongSpeechHasPieces() throws {
         let sentences = Self.speech(200, sentence: 10)
         let text = TranscriptText(session: try Self.session([Voice("host", "Host", sentences)]))
         #expect(Self.lineSizes(text) == [70, 70, 60])
-        #expect(
-            text.headers.map { Self.slice(text, $0.range) }
-                == ["Host · 0:00:00", "Host · 0:00:35", "Host · 0:01:10"])
+        let headers = ["Host · 0:00:00", "Host · 0:00:35", "Host · 0:01:10"]
+        #expect(text.headers.map { Self.slice(text, $0.range) } == headers)
 
         let endless = TranscriptText(session: try Self.session([Voice("host", "Host", Self.speech(300))]))
-        #expect(Self.lineSizes(endless) == [121, 121, 58])
+        #expect(Self.lineSizes(endless) == [124, 124, 52])
 
         let replied = TranscriptText(
             session: try Self.session([
                 Voice("host", "Host", sentences), Voice("guest", "Guest", [(724_800, 739_200, "yes")]),
             ]))
-        #expect(Self.lineSizes(replied) == [70, 70, 60, 1])
-        #expect(replied.string.hasSuffix("\nGuest: yes\n"))
+        #expect(Self.lineSizes(replied) == [40, 1, 30, 70, 60])
+        #expect(replied.headers.map { Self.slice(replied, $0.range) } == headers)
+        #expect(replied.string.contains("abcdefgh.\nGuest · 0:00:15: yes\nabcdefghi"))
     }
 
     /// P3. After a ripple delete the cut units go and the later headers move.

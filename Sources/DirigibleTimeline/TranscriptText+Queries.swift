@@ -30,12 +30,16 @@ extension TranscriptText {
         return units[low - 1]
     }
 
-    /// The first unit of the paragraph whose header holds `location`, the end of the header
-    /// included, or nil elsewhere (P21).
+    /// The range of the header or of the reply label that holds `location`, its end included, or nil elsewhere.
+    public func label(atTextLocation location: Int) -> Range<Int>? {
+        func holds(_ range: Range<Int>) -> Bool { range.lowerBound <= location && location <= range.upperBound }
+        return headers.first { holds($0.range) }?.range ?? backchannels.first { holds($0.label) }?.label
+    }
+
+    /// The first unit after the header or the reply label that holds `location`, or nil elsewhere (P21).
     public func headerUnit(atTextLocation location: Int) -> Unit? {
-        guard let header = headers.first(where: { $0.range.lowerBound <= location && location <= $0.range.upperBound })
-        else { return nil }
-        return units.first { $0.text.lowerBound > header.range.upperBound }
+        guard let label = label(atTextLocation: location) else { return nil }
+        return units.first { $0.text.lowerBound > label.upperBound }
     }
 
     // MARK: Selection (P8, P9, P16)

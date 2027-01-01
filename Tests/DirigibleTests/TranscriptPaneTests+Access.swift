@@ -15,7 +15,7 @@ extension TranscriptPaneTests {
         var found: [NSRange] = []
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byLines) {
             line, range, _, _ in
-            if line?.contains(" · ") == true { found.append(range) }
+            if line?.range(of: #" · \d+:\d\d:\d\d$"#, options: .regularExpression) != nil { found.append(range) }
         }
         return found
     }
@@ -40,7 +40,7 @@ extension TranscriptPaneTests {
         return found
     }
 
-    /// Track t2 says "yeah" inside the first paragraph of t1: a backchannel line, not a header.
+    /// Track t2 says "yeah" inside the first paragraph of t1: a reply line, not a header.
     func addBackchannel(_ studio: Studio) throws {
         let json = #"{"words":[{"word":" yeah","start":1.2,"end":1.4}]}"#
         let file = try TranscriptFile(data: Data(json.utf8))
@@ -53,7 +53,7 @@ extension TranscriptPaneTests {
     }
 
     /// P7: the Headings rotor has one item for each paragraph header, in text order, with the range
-    /// of the header, going forward and going back. A backchannel line is not an item.
+    /// of the header, going forward and going back. A reply line is not an item.
     @Test func headersAreRotorHeadings() async throws {
         let (model, studio, window, _) = try await open(try await package(name: "rotor"))
         model.showTranscript()
@@ -64,11 +64,35 @@ extension TranscriptPaneTests {
         #expect(try rotorRanges(pane, direction: .previous) == headers.reversed())
 
         try addBackchannel(studio)
-        await until("the pane shows the backchannel line") { self.pane(window)?.string.contains("Guest") == true }
+        await until("the pane shows the reply line") { self.pane(window)?.string.contains("Guest") == true }
         pane = try await waitForPane(window)
-        #expect(pane.shown?.text.backchannels.count == 1, "the text has one backchannel line")
+        #expect(pane.shown?.text.backchannels.count == 1, "the text has one reply line")
         #expect(headerRanges(pane).count == 3, "the line is no header")
         #expect(try rotorRanges(pane, direction: .next) == headerRanges(pane), "the line is no rotor item")
+        await model.close()
+    }
+
+    /// A click on the label of a reply and the action Go to Word in it put the playhead at the start of the reply.
+    @Test func aReplyIsAnIndentedLineThatSeeks() async throws {
+        let (model, studio, window, _) = try await open(try await package(name: "reply"))
+        model.showTranscript()
+        _ = try await waitForPane(window)
+        try addBackchannel(studio)
+        await until("the pane shows the reply") {
+            self.pane(window)?.string.contains("Hello there\nGuest · 0:00:01: yeah\nHost") == true
+        }
+        let pane = try await waitForPane(window)
+        let reply = try #require(pane.shown?.text.backchannels.first)
+        let style = pane.textStorage?.attribute(.paragraphStyle, at: reply.line.lowerBound, effectiveRange: nil)
+        #expect((style as? NSParagraphStyle)?.firstLineHeadIndent ?? 0 > 0, "the reply has no indent")
+
+        pane.click(at: try point(at: reply.label, in: pane))
+        await until("the click puts the playhead at the reply") { studio.playhead == 57_600 }
+
+        await seek(studio, to: 0)
+        pane.setSelectedRange(NSRange(location: reply.label.lowerBound + 1, length: 0))
+        #expect(pane.goToWord(), "the label of a reply is no place for Go to Word")
+        await until("the action puts the playhead at the reply") { studio.playhead == 57_600 }
         await model.close()
     }
 

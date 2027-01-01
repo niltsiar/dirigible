@@ -101,8 +101,8 @@ extension TranscriptPaneTests {
             try changed { try $0.rippleDelete(288_000..<336_000, on: ["t1"], naming: []) },
             try changed { try $0.rippleDelete(0..<96_000, on: ["t1"], naming: []) },
             try changed { try $0.renameTrack("t1", to: "Hello") },
-            // The last line is "Guest: yes" in two of them: words of the host, and a short line of the guest.
-            try changed { _ = try $0.correctWords([words[4]], to: CorrectedText("Guest: yes")) },
+            // The last line is "Guest · 0:00:06: yes" in two of them: words of the host, and a reply of the guest.
+            try changed { _ = try $0.correctWords([words[4]], to: CorrectedText("Guest \u{00B7} 0:00:06: yes")) },
             try changed(addGuest),
             try changed {
                 try addGuest(&$0)

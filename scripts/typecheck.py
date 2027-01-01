@@ -4,7 +4,9 @@
 Use: WITH_LOCK_NO_CAP=1 scripts/with-lock.sh make typecheck   (it takes no lock itself)
 Changed files: the working tree against the merge base of HEAD and BASE (default origin/main),
 untracked and deleted files too, or with --paths those on stdin. It checks each changed module, each
-product module that depends on one, and with ALL=1 each module. The compile flags come from the build
+product module that depends on one, and with ALL=1 each module. With --patch <file>..., it checks each
+patch by itself on a copy of its files, and prints one line for each: only the modules that the patch
+changes, against the other modules with no patch. The compile flags come from the build
 manifest of this tree, else of another worktree. Exit 0: no error. 1: an error. 2: it cannot check.
 A hand-back file must stop at 1 and go on to the build at 2, and make gives 2 for both. Its line, after
 the cd to the worktree (bash 3.2 needs the exit, also with set -e):
@@ -25,6 +27,8 @@ import time
 TREE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 PREFIX = "dirigible-typecheck-"
 WITH_VALUE = {"-emit-module-path", "-output-file-map", "-index-store-path", "-emit-objc-header-path", "-module-cache-path"}
+# -emit-sil also finds the data races, which -typecheck does not. Its output goes nowhere.
+SIL = ["-emit-sil", "-enable-batch-mode"]
 ALONE = {"-emit-dependencies", "-emit-module", "-incremental", "-c", "-serialize-diagnostics", "-parseable-output",
          "-emit-objc-header", "-O", "-g", "-enable-batch-mode"}
 # An error line of swiftc starts with its place. A source line of a snippet starts with a digit or a space.
@@ -214,6 +218,25 @@ def errors(lines):
     return found
 
 
+def patched(patch, folder, targets):
+    """Applies a patch to copies of its files in `folder`. Returns the source list of each module that it changes."""
+    names = set(re.findall(r"^(?:---|\+\+\+) [ab]/(.+)$", (read(patch) or b"").decode(errors="replace"), re.MULTILINE))
+    for name in names:
+        os.makedirs(os.path.dirname(f"{folder}/{name}"), exist_ok=True)
+        if os.path.exists(f"{TREE}/{name}"):
+            shutil.copy(f"{TREE}/{name}", f"{folder}/{name}")
+    command("patch", "-p1", "-s", "-f", "-d", folder, "-i", os.path.abspath(patch))
+    sources = {}
+    for target, place in targets.items():
+        own = {name for name in names if name.endswith(".swift") and has(place, name)}
+        if own:
+            kept = [path for path in place["sources"] if os.path.relpath(path, TREE) not in own]
+            sources[target] = kept + sorted(f"{folder}/{name}" for name in own if os.path.exists(f"{folder}/{name}"))
+    if not sources:
+        raise Cannot(f"{patch} changes no Swift file of a module")
+    return sources
+
+
 def compile_module(out, name, kind, call, sources):
     """Runs one compiler call. Returns the lines of its log, or None for exit 0."""
     folder = f"{out}/{name}-{kind}"
@@ -228,9 +251,12 @@ def compile_module(out, name, kind, call, sources):
     return read(f"{folder}/log").decode(errors="replace").splitlines() if code else None
 
 
-def check(out, paths, check_all):
+def check(out, paths, check_all, patches):
     targets = package_targets(out)
     checked, left, no_swift = select(targets, paths, check_all)
+    changes = {patch: patched(patch, f"{out}/patch-{at}", targets) for at, patch in enumerate(patches)}
+    if patches:
+        checked, left, no_swift = set().union(*changes.values()), [], []
     if no_swift:
         print(f"typecheck: not checked, no Swift code: {', '.join(no_swift)}")
     if not checked:
@@ -248,6 +274,23 @@ def check(out, paths, check_all):
     # Each module file of a local dependency comes from this tree.
     emit = set().union(*(targets[name]["reach"] for name in checked))
     broken, skipped, printed, unclear = set(), [], set(), False
+
+    def report(name, kind, call, sources, at=None):
+        """Compiles and prints the errors. Returns False for a failed call."""
+        nonlocal unclear
+        log = compile_module(out, name, kind, call, sources)
+        if log is None:
+            return True
+        found = errors([line.replace(f"{out}/patch-{at}", TREE) for line in log])
+        if not found:
+            unclear = True
+            print("\n".join(log[-20:]), flush=True)
+        for line in found:
+            if line not in printed or at is not None:
+                printed.add(line)
+                print(line, flush=True)
+        return False
+
     for name, target in targets.items():
         if not target["sources"] or name not in checked | emit:
             continue
@@ -257,23 +300,16 @@ def check(out, paths, check_all):
         call = [calls[name][0], *flags(calls[name], donor_modules, out), "-Onone"]
         module = ["-emit-module", "-emit-module-path", f"{out}/modules/{name}.swiftmodule",
                   "-Xfrontend", "-experimental-skip-all-function-bodies"]
-        # -emit-sil also finds the data races, which -typecheck does not. Its output goes nowhere.
-        for kind, wanted, extra in (("module", emit, module), ("check", checked, ["-emit-sil", "-enable-batch-mode"])):
+        for kind, wanted, extra in (("module", emit, module), ("check", set() if patches else checked, SIL)):
             if name not in wanted:
                 continue
-            log = compile_module(out, name, kind, call + extra, target["sources"])
-            if log is None:
-                continue
-            if kind == "module":
+            if not report(name, kind, call + extra, target["sources"]) and kind == "module":
                 broken.add(name)
-            found = errors(log)
-            if not found:
-                unclear = True
-                print("\n".join(log[-20:]), flush=True)
-            for line in found:
-                if line not in printed:
-                    printed.add(line)
-                    print(line, flush=True)
+    for at, (patch, sources) in enumerate(changes.items()):
+        good = not skipped and all([
+            report(name, f"patch-{at}-check", [calls[name][0], *flags(calls[name], donor_modules, out), "-Onone", *SIL],
+                   files, at) for name, files in sources.items()])
+        print(f"{patch}: {'ok' if good else 'FAULT'}", flush=True)
     if skipped:
         print(f"typecheck: not checked, a module that they need failed: {', '.join(skipped)}")
     if left:
@@ -305,14 +341,17 @@ def main():
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda number, _: sys.exit(128 + number))
     sweep()
-    paths = changed_paths()
+    patches = sys.argv[2:] if sys.argv[1:2] == ["--patch"] else []
+    paths = [] if patches else changed_paths()
     check_all = os.environ.get("ALL") == "1"
-    if not paths and not check_all:
+    if "--patch" in sys.argv and not patches:
+        raise Cannot("--patch needs a patch file")
+    if not paths and not check_all and not patches:
         print("typecheck: no changed file")
         return 0
     out = tempfile.mkdtemp(prefix=f"{PREFIX}{os.getpid()}-")
     try:
-        return check(out, paths, check_all)
+        return check(out, paths, check_all, patches)
     finally:
         shutil.rmtree(out, ignore_errors=True)
 

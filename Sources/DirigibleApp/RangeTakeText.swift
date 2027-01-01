@@ -54,15 +54,15 @@ struct RangeTakeClock: Equatable {
 }
 
 extension SessionWindow {
-    /// Nil with no take, and for a take whose range has no fixed end.
+    /// Nil for each take that `recordSelection` did not start, also while the start of an agent take runs.
     var rangeTakeClock: RangeTakeClock? {
-        guard let studio, let start = studio.takeStartInstant, let recording = studio.session.recording,
-            let range = recording.range, range.length == .fixed
+        guard let preRoll = rangePreRoll, let studio, let start = studio.takeStartInstant,
+            let recording = studio.session.recording, let range = recording.range, range.length == .fixed
         else { return nil }
         let frames = range.end - recording.playheadFrame
         return RangeTakeClock(
             start: start, length: .seconds(Double(frames.count) / Double(studio.session.sampleRate)),
-            preRoll: rangePreRoll)
+            preRoll: preRoll)
     }
 }
 

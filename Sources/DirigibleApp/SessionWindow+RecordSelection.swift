@@ -23,13 +23,14 @@ extension SessionWindow {
             return
         }
         startsRangeTake = true
-        rangePreRoll = app?.preRollSeconds ?? PreRollSetting.standard
+        let preRoll = app?.preRollSeconds ?? PreRollSetting.standard
         let start = await startTake(
             armed: scope.tracks, playhead: scope.range.lowerBound, timed: .fixed(until: scope.range.upperBound),
-            preRoll: rangePreRoll
+            preRoll: preRoll
         ) { [self] in
             // The microphone prompt can wait for minutes, and the user can type in the window meanwhile.
             commitDrafts()
+            rangePreRoll = preRoll
             let now = try? timeline.selection.recordScope(in: studio.session, armed: armed)
             return now == scope && studio.sessionRevision == revision ? nil : .grantChanged
         }

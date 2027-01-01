@@ -39,7 +39,7 @@ final class LivePackage {
     func writeSegment(
         take: Int = 1, arm: Int = 1, latency: Int = 48, firstSampleTime: Double = 512,
         firstHost: UInt64 = takeStart + 10_000_000, checkpoints: [(frame: Int, late: UInt64)] = [(0, 0)],
-        frames: Int = 48_000
+        frames: Int = 48_000, samples: [Float]? = nil
     ) throws {
         let capture = url.appending(path: "Capture")
         try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
@@ -54,8 +54,8 @@ final class LivePackage {
                     fileFrame: Int64(frame), sampleTime: firstSampleTime + Double(frame),
                     hostTimeNanos: firstHost + UInt64(frame) * 62_500 / 3 + late))
         }
-        let samples = [Float](repeating: 0.25, count: frames)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: frames) }
+        let samples = samples ?? [Float](repeating: 0.25, count: frames)
+        try samples.withUnsafeBufferPointer { try writer.write($0, frames: samples.count) }
         try writer.close()
     }
 

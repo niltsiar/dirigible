@@ -25,6 +25,16 @@ package struct RecordRequest: Sendable, Equatable {
     static let loudnessRule =
         "After a take, run `loudness`: \"none\" for a clip, or a value far below the other tracks (below -50 LUFS), "
         + "means that its track got almost no sound; tell the user."
+    static let endRule =
+        "Read session_info: the take ended when recording is gone. Then takeWarnings lists what went wrong, for example "
+        + "words that are missing."
+    /// What a take over a range does, and what the user needs before it.
+    static let rangeRule =
+        "To record a sentence again, give playhead and until: the new reading replaces the audio of the armed tracks "
+        + "between them. First ask the user to put on headphones, because the session plays before the range and after "
+        + "it. " + oldReadingRule
+    static let oldReadingRule =
+        "When the range had audio, reading_list shows the old reading, and reading_use brings it back."
     /// The rate limit in words: "3 requests in 1 minute".
     package static var askText: String {
         "\(askLimit) requests in \(units(askWindow.components.seconds / 60, "minute"))"
@@ -50,11 +60,6 @@ package struct RecordRequest: Sendable, Equatable {
 }
 
 extension EditRules {
-    /// The length of a take in seconds: finite, more than 0, and 86400 (24 h) or less.
-    package static func takeSeconds(_ seconds: Double) -> Double? {
-        seconds.isFinite && seconds > 0 && seconds <= RecordRequest.takeLimit ? seconds : nil
-    }
-
     /// The pre-roll of a timed take in whole seconds (decision 0070): 0 to 10. A take with 0 has no
     /// pre-roll.
     package static func preRollSeconds(_ seconds: Int) -> Int? { preRollRange.contains(seconds) ? seconds : nil }
@@ -74,7 +79,7 @@ extension EditRules {
             throw ToolError("Give seconds, the length of the take, or until, the end of the range to replace.")
         case (_?, _?): throw ToolError("A take with until stops at the end of its range: leave out seconds.")
         case (let seconds?, nil):
-            guard takeSeconds(seconds) != nil else {
+            guard seconds > 0, seconds <= RecordRequest.takeLimit else {
                 throw ToolError("The seconds must be more than 0 and 86400 (24 h) or less.")
             }
             return .open(.seconds(seconds))
@@ -143,7 +148,7 @@ package enum RecordAnswer: Equatable, Sendable {
     case refused(StudioError)
     /// No take can have the range of the request (`EditRules.rangeFault`).
     case badRange(String)
-    /// After the ask, a request track got another route or a clip after the start, or the grant ended.
+    /// After the ask, a request track got another route or audio that the take would replace, or the grant ended.
     case grantChanged
     /// The disk of the package has room for `minutes` of a take on the request tracks, less than
     /// the length (decision 0050).
@@ -151,7 +156,7 @@ package enum RecordAnswer: Equatable, Sendable {
     /// The window got `RecordRequest.askLimit` requests in the last `askWindow` (decision 0050).
     case tooMany
 
-    package func reply(package: String) -> AgentReply {
+    package func reply(package: String, overRange: Bool = false) -> AgentReply {
         let text: String
         switch self {
         case .started(let take, let tracks, let seconds, let preRoll, let grant):
@@ -166,7 +171,8 @@ package enum RecordAnswer: Equatable, Sendable {
                 case let grant?: start + ". A" + grant.text.dropFirst() + " "
                 }
             return .result(
-                text: lead + "The user can stop it earlier. Read session_info: the take ended when recording is gone.",
+                text: lead + "The user can stop it earlier. " + RecordRequest.endRule
+                    + (overRange ? " " + RecordRequest.oldReadingRule : ""),
                 isError: false)
         case .declined: text = "The user did not record."
         case .noAnswer:
@@ -190,8 +196,8 @@ package enum RecordAnswer: Equatable, Sendable {
         case .badRange(let fault): text = fault
         case .grantChanged:
             text =
-                "A track route changed, a track got audio after the start, or the window grant ended, before the take "
-                + "started. Ask again: the sheet shows."
+                "A track route changed, a track got audio that the take would replace, or the window grant ended, before "
+                + "the take started. Ask again: the sheet shows."
         case .noRoom(let minutes):
             text = "\(package) has room for \(minutes) min of a take on these tracks. Free disk space, then try again."
         case .tooMany:
@@ -215,16 +221,25 @@ extension Kind where T == Double {
     }
 }
 
-private let seconds = Param.required(
-    "seconds", "The length of the take in seconds, 86400 (24 h) or less. " + RecordRequest.lengthRule, .number)
+private let seconds = Param<Double?>.optional(
+    "seconds",
+    "The length of the take in seconds, 86400 (24 h) or less. Give it or until. " + RecordRequest.lengthRule, .number)
 private let arm = Param.required("arm", "The track IDs to record.", .strings(minItems: 1))
 private let playhead = Param<Int?>.optional(
-    "playhead", "The timeline frame of the take start. The default is the playhead of the window.",
+    "playhead",
+    "The timeline frame of the take start. The default is the playhead of the window. "
+        + "A take with until needs it.",
     .integer(minimum: 0))
+private let until = Param<Int?>.optional(
+    "until",
+    "The timeline frame where the range ends that the take replaces: the frame after the last word of the sentence to "
+        + "record again. The range starts at playhead. The audio after until does not move. Give no seconds: the take "
+        + "stops \(Int(TimedTake.tail / .seconds(1))) s after until.",
+    .integer(minimum: 1))
 private let preRoll = Param<Int?>.optional(
     "pre_roll",
     "The seconds of pre-roll, 0 to 10: the session plays from that time before the playhead, and the take starts "
-        + "at the playhead. seconds counts from the playhead. The default is 0, no pre-roll.",
+        + "at the playhead. seconds counts from the playhead. The default is \(EditRules.rangePreRoll) with until, else 0, no pre-roll.",
     // The schema gives the range, and the work refuses a value out of it with the text of `dirigible record`.
     Kind(
         schema: [
@@ -237,9 +252,9 @@ let recordTools = [
         "record",
         "Ask the user to record a take. Dirigible shows a consent sheet on the window of the package, and the take "
             + "starts only when the user clicks Record. The call waits \(Int(RecordRequest.answerLimit.components.seconds)) s "
-            + "or less for the answer, and gives the take number when the take starts. The take stops after seconds, "
-            + "or earlier when the user clicks Stop: read session_info, and the take ended when recording is gone. "
-            + RecordRequest.lengthRule + " " + RecordRequest.loudnessRule + " The "
+            + "or less for the answer, and gives the take number when the take starts. The take stops at its length, "
+            + "or earlier when the user clicks Stop. " + RecordRequest.endRule + " "
+            + RecordRequest.lengthRule + " " + RecordRequest.loudnessRule + " " + RecordRequest.rangeRule + " The "
             + "package must be open in Dirigible, with Let agents edit open sessions on. No tool records on package files. "
             + "A window grant: when the user turns on Don't ask again until I close this window and clicks Record, later "
             + "record calls of the same connection on the same tracks start with no sheet. A grant ends "
@@ -250,17 +265,18 @@ let recordTools = [
             + "show the sheet. A take after a click can be up to "
             + "\(RecordRequest.units(Int64(RecordRequest.takeLimit / 3600), "hour")) long. A window takes "
             + "\(RecordRequest.askText) at most.",
-        [seconds, arm, playhead, preRoll], saves: false, batch: .alone
+        [seconds, arm, playhead, until, preRoll], saves: false, batch: .alone
     ) { a throws(ToolError) in
-        guard let length = EditRules.takeSeconds(try a[seconds]) else {
-            throw ToolError("The seconds must be more than 0 and 86400 (24 h) or less.")
-        }
-        guard let lead = EditRules.preRollSeconds(try a[preRoll] ?? 0) else {
+        // Each argument is read first, so a wrong type has its own error.
+        let (length, armed, start) = (try a[seconds], try a[arm], try a[playhead])
+        let (end, given) = (try a[until], try a[preRoll])
+        let timed = try EditRules.timedTake(seconds: length, until: end, playhead: start)
+        guard let lead = EditRules.preRollSeconds(given ?? (end == nil ? 0 : EditRules.rangePreRoll)) else {
             throw ToolError("The pre-roll must be 0 to 10 s.")
         }
         return .record(
             RecordRequest(
-                armed: try a[arm].map { TrackID($0) }, timed: .open(.seconds(length)),
-                playhead: try a[playhead].map { Frames($0) }, preRoll: lead > 0 ? lead : nil))
+                armed: armed.map { TrackID($0) }, timed: timed, playhead: start.map { Frames($0) },
+                preRoll: lead > 0 ? lead : nil))
     }.hinted(.records)
 ]

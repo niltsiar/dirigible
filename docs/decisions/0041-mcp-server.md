@@ -39,6 +39,7 @@
 - Amended: 2026-12-30, run `2026-12-30-transcript-json` (see 0055 and 0061). `transcript_import` reads the Podcasting 2.0 JSON transcript, and `transcript_export` takes an `out` that ends in `.json`, as the two commands do.
 - Amended: 2027-01-01, run `2027-01-01-correct-all-places` (see 0055, All places). The tool `transcript_correct` takes `match` in place of `occurrences`, and gives the text of `dirigible transcript correct --match`, with the lines of the places that stay last.
 - Amended: 2027-01-01, run `2026-12-31-record-over-range` (see 0090 Commands). The tools `reading_list`, `reading_use` with `keep_time`, and `reading_remove` give the text of `dirigible reading`. The last two are batch steps (0063).
+- Amended: 2027-01-01, run `2026-12-31-record-over-range` (see 0048 and 0090). `record` takes `until`, and `seconds` is optional, with the rules and the texts of `dirigible record` (`EditRules.timedTake`). Its reply comes at the take start, so it holds no warning of the end: it tells the agent to read `takeWarnings` in `session_info` (0046, **Live tools**).
 
 ## Context
 

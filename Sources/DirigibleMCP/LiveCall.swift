@@ -141,16 +141,19 @@ func liveInfo(
 ) async -> AgentReply {
     let studio = target.studio
     let (session, media, takeMap) = (studio.session, studio.missingMedia, studio.takeMap)
-    let saveError = studio.saveError
+    // They come before the keys of the session. `MCPServer.encode` sorts them, so `notSaved` is the first one.
+    var liveKeys: [String: Any] = [:]
+    if let error = studio.saveError { liveKeys["notSaved"] = error.message(package: call.path) }
+    let warnings = liveTakeWarnings(studio, package: call.path)
+    if !warnings.isEmpty { liveKeys["takeWarnings"] = warnings }
     let (raw, archive) = await rawVerdicts(of: session, in: call.identity)
     do throws(ToolError) {
         let text = try infoText(
             session, media: media, takeMap: takeMap, raw: raw, archive: archive, tracks: tracks, range: range,
             compact: compact)
-        guard let saveError else { return .result(text: text, isError: false) }
+        guard !liveKeys.isEmpty else { return .result(text: text, isError: false) }
         // Each form of the text is one JSON object that is not empty.
-        let first = MCPServer.encode(["notSaved": saveError.message(package: call.path)]).dropLast()
-        return .result(text: "\(first),\(text.dropFirst())", isError: false)
+        return .result(text: "\(MCPServer.encode(liveKeys).dropLast()),\(text.dropFirst())", isError: false)
     } catch {
         return .result(text: error.message, isError: true)
     }
@@ -177,5 +180,6 @@ func liveRecord(_ request: RecordRequest, _ call: AgentCall, target: AgentTarget
     if let busy = target.busy { return RecordAnswer.busy(busy).reply(package: call.path) }
     guard let record = target.record else { return .notOpen }
     let answer = await record(request, call.agent, call.connection)
-    return answer == .refused(.archived) ? .archived : answer.reply(package: call.path)
+    return answer == .refused(.archived)
+        ? .archived : answer.reply(package: call.path, overRange: request.timed.range != nil)
 }

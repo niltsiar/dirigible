@@ -85,7 +85,8 @@ let sessionTools = [
             + "in parts with from and to (a frame range), or with tracks. An answer over \(sessionInfoBudget) characters is an "
             + "overview: each track with its clip count, the end frame, and the marker count. With compact, the JSON "
             + "has only sampleRate, tracks with their clips, and markers, so a read costs fewer tokens. episode_get "
-            + "reads the episode of any session.",
+            + "reads the episode of any session. For a session that is open in Dirigible, takeWarnings lists what "
+            + "went wrong in the last take.",
         [infoTracks, infoFrom, infoTo, infoCompact], saves: false, batch: .alone
     ) { a throws(ToolError) in
         let (from, to) = (try a[infoFrom], try a[infoTo])

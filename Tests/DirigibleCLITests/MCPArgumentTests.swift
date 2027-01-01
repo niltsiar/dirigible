@@ -33,6 +33,11 @@ extension MCPToolTests {
             (["seconds": 1, "arm": ["a"], "pre_roll": 11], "The pre-roll must be 0 to 10 s."),
             (["seconds": 1, "arm": ["a"], "pre_roll": -1], "The pre-roll must be 0 to 10 s."),
             (["seconds": 1, "arm": ["a"], "pre_roll": 3], refused),
+            (["arm": ["a"]], "Give seconds, the length of the take, or until"),
+            (["until": 9, "arm": ["a"]], "A range needs its two ends: give playhead"),
+            (["until": 9, "arm": ["a"], "playhead": 9], "The end of the range (until) must be after the playhead"),
+            (["until": 9, "arm": ["a"], "seconds": 1], "leave out seconds"),
+            (["until": 9, "arm": ["a"], "playhead": 0], refused),
         ]
         let answers = try await mcp(
             cases.enumerated().map { toolCall($0 + 1, "record", $1.0.merging(["package": pkg]) { $1 }) })

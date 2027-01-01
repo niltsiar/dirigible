@@ -8,18 +8,29 @@ import Foundation
 enum TakeAnchor {
     /// Version 2 is a pre-roll take, so a build that reads only version 1 never places it at the
     /// take start. A plain take keeps version 1, which every build reads. The version is the one
-    /// pre-roll mark: the record of the two versions is the same.
+    /// pre-roll mark of these two: their record is the same.
     private static let preRollVersion = 2
-    private static let magic = Array("DRGANCH\(preRollVersion)".utf8)
-    private static let plainMagic = Array("DRGANCH1".utf8)
+    /// Version 3 is a take over a range, so an older build never places it past the end of the range.
+    /// Its record ends with the pre-roll byte, the end, and the length byte.
+    private static let rangeVersion = 3
     private static let kind: UInt8 = 1
+
+    private static func magic(_ version: Int) -> [UInt8] { Array("DRGANCH\(version)".utf8) }
+
+    private static func byte(of length: Recording.Range.Length) -> UInt8 {
+        switch length {
+        case .fixed: 0
+        case .free: 1
+        }
+    }
 
     /// The package-relative path of the anchor of `take`.
     static func file(take: Int) -> String { "\(captureFolderName)/take\(take).anchor" }
 
     /// The payload: the take (UInt32), the playhead (Int64), the take start host time (UInt64),
     /// the track count (UInt32), then each track ID as a UInt32 byte count and its UTF-8 bytes. A
-    /// UInt32 count, so no track ID length can trap the writer.
+    /// UInt32 count, so no track ID length can trap the writer. With a range, then the pre-roll (UInt8,
+    /// 0 or 1), the end (Int64), and the length (UInt8, 0 for fixed or 1 for free).
     static func encode(_ recording: Recording) -> Data {
         var payload = ByteWriter()
         payload.put(UInt32(truncatingIfNeeded: recording.take))
@@ -31,7 +42,13 @@ enum TakeAnchor {
             payload.put(UInt32(truncatingIfNeeded: utf8.count))
             payload.bytes += utf8
         }
-        return Data(recording.isPreRoll ? magic : plainMagic) + Sidecar.record(kind, payload.bytes)
+        let version = recording.range != nil ? rangeVersion : recording.isPreRoll ? preRollVersion : 1
+        if let range = recording.range {
+            payload.put(UInt8(recording.isPreRoll ? 1 : 0))
+            payload.put(Int64(range.end.count))
+            payload.put(byte(of: range.length))
+        }
+        return Data(magic(version)) + Sidecar.record(kind, payload.bytes)
     }
 
     /// Nil for a bad magic, a short record, a bad hash, trailing bytes, or a value that
@@ -39,7 +56,7 @@ enum TakeAnchor {
     /// `take` is the number in the file name, and the record must hold the same number.
     static func decode(_ data: Data, take: Int) throws(NewerFormat) -> Recording? {
         var reader = ByteReader(Array(data))
-        guard let version = try reader.version(magic), let record = reader.record(), record.kind == kind,
+        guard let version = try reader.version(magic(rangeVersion)), let record = reader.record(), record.kind == kind,
             reader.isAtEnd
         else { return nil }
         var fields = ByteReader(Array(record.payload))
@@ -54,11 +71,23 @@ enum TakeAnchor {
             tracks.append(TrackID(id))
         }
         let frames = Frames(Int(Int64(bitPattern: playhead)))
+        var isPreRoll = version == preRollVersion
+        var range: Recording.Range?
+        if version == rangeVersion {
+            guard let preRoll: UInt8 = fields.integer(), preRoll <= 1, let endBits: UInt64 = fields.integer(),
+                let lengthByte: UInt8 = fields.integer(),
+                let length = [Recording.Range.Length.fixed, .free].first(where: { byte(of: $0) == lengthByte })
+            else { return nil }
+            let end = Frames(Int(Int64(bitPattern: endBits)))
+            guard end > frames, end <= .limit else { return nil }
+            isPreRoll = preRoll == 1
+            range = Recording.Range(end: end, length: length)
+        }
         guard fields.isAtEnd, Int(number) == take, Recording.takes.contains(take), frames >= .zero, frames <= .limit
         else { return nil }
         return Recording(
             take: take, playheadFrame: frames, takeStartHostTimeNanos: hostTime, armedTracks: tracks,
-            isPreRoll: version == preRollVersion)
+            isPreRoll: isPreRoll, range: range)
     }
 
     /// Writes the anchor to a temporary file, flushes it, renames it, and flushes `Capture/`, so

@@ -63,10 +63,12 @@ package struct ReadFault: Sendable {
 ///
 /// `takeMarkers` are the markers that the user added at the record head: no take moves them.
 /// It calls `replaced` with the range of a take of free length that moved the later audio: the take
-/// replaces all of it, also when it is shorter.
+/// replaces all of it, also when it is shorter. It calls `lostReading` with each track whose old audio is in no reading
+/// after a take over a range (decision 0090).
 func finalizeTake(
     of session: Session, in package: URL, leavingUnreadable: Bool = false, readFault: ReadFault? = nil,
-    blockFrames: Int = 65_536, takeMarkers: Set<MarkerID> = [], replaced: (Range<Frames>) -> Void = { _ in }
+    blockFrames: Int = 65_536, takeMarkers: Set<MarkerID> = [], replaced: (Range<Frames>) -> Void = { _ in },
+    lostReading: (TrackID) -> Void = { _ in }
 ) throws(FinalizeError) -> Session {
     guard let recording = session.recording else { return session }
     // `mkdir Capture/` comes before the save of <recording>, so a missing folder is a package
@@ -100,8 +102,10 @@ func finalizeTake(
             (result, move) = (free.session, free.move)
             replaced(recording.playheadFrame..<range.end)
         }
-        for track in recording.armedTracks {
-            result = joinRangeTake(recording, on: track, of: result, before: session, move: move, in: package)
+        for (index, track) in recording.armedTracks.enumerated() {
+            result = joinRangeTake(
+                recording, arm: index + 1, on: track, of: result, before: session, move: move, in: package,
+                lostReading: lostReading)
         }
     }
     let clips = package.appending(path: clipsFolderName)
@@ -119,9 +123,12 @@ func finalizeTake(
 
 /// The per-segment finalize of one segment to `target`, then the flush of `Clips/` (decision
 /// 0021). Returns the session with the capture, the file, and the clip of the segment added, or
-/// the fault that keeps it unplaced. It never writes `session.xml`.
+/// the fault that keeps it unplaced. At the recorded time of a take over a range, it joins the clip as
+/// the finalize does for a fixed length, and `lostReading` is that of `finalizeTake`. It never writes
+/// `session.xml`.
 func placeSegment(
-    _ name: SegmentName, to target: Target, of session: Session, in package: URL, readFault: ReadFault? = nil
+    _ name: SegmentName, to target: Target, of session: Session, in package: URL, readFault: ReadFault? = nil,
+    lostReading: (TrackID) -> Void = { _ in }
 ) throws(FinalizeError) -> Result<Session, SegmentFault> {
     let result = try SegmentFinalize(
         name: name, target: target, package: package, readFault: readFault, blockFrames: 65_536
@@ -129,7 +136,12 @@ func placeSegment(
     if case .success = result, let code = fullFlush(path: package.appending(path: clipsFolderName).path) {
         throw .writeFailed(file: clipsFolderName, status: code)
     }
-    return result.map(\.session)
+    return result.map { placed in
+        guard case .aligned(let recording, let track) = target else { return placed.session }
+        return joinRangeTake(
+            recording, arm: name.arm, on: track, of: placed.session, before: session, move: nil, in: package,
+            lostReading: lostReading)
+    }
 }
 
 /// The format version of the sidecar of `segment` when a newer build of Dirigible wrote it

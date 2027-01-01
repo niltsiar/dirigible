@@ -4,6 +4,9 @@ import Foundation
 /// The journal lines of a take start and stop (decision 0059). No line holds a track ID or a
 /// track name: an arm is its 1-based number.
 extension Studio {
+    /// The journal that `open` got from the front end (decision 0059), for the lines of the window.
+    public var log: DiagnosticLog { environment.log }
+
     /// `startSteps` between `take start-request` and `take started` with the total ms, or
     /// `take start-failed` with the error case.
     func beginRecording(

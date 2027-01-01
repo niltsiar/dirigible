@@ -134,6 +134,9 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - **The ID.** A new passage gets "take-<take>-<arm>", or the first free one of "take-<take>-<arm>-2", and so on. So a second finalize of one take gives the same session.
 - The old audio under a hole between two segments, and under the silence of a free take, is in the replaced reading. A take over silence makes no passage.
 - A passage with parts on two armed tracks goes with the first one. The other track gets a passage of its own.
+- A placement at the recorded time of a take over a range (0021) is a take too. So a segment that the finalize left out joins the passage of its take.
+
+**A reading that the session cannot keep.** The take always gets to the timeline. `Passage` can refuse the new reading, for example when its number is too high. Then that track has the clips of the take with no link, and a passage with no clip left goes. When the save throws `.wouldNotReadBack`, the finalize and the placement save one more time, with no passage that the take made or changed. Each other fault of the save keeps the take pending, or the segment unplaced. `TakeOutcome.lostReadings` and `Studio.lostReadings` name the tracks. Only an Undo gives the old audio of these tracks back.
 
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
 

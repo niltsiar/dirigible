@@ -13,8 +13,6 @@ import Observation
     public var session: Session { history.session }
     /// One more for each recorded edit, undo, and redo of the session.
     public var sessionRevision: Int { history.revision }
-    /// Derived, not stored: `session.recording` while the transport is idle (decision 0004).
-    public var pendingTake: Recording? { transport == .idle ? session.recording : nil }
     /// The last error of a finalize or of the save after it. Nil after a success.
     public internal(set) var takeError: StudioError?
     /// The backups of the package, newest first (decision 0043). The open and each write turn set it.
@@ -67,6 +65,9 @@ import Observation
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized
     /// nothing, and after a new take starts. `take finalize` reads its armed tracks.
     public private(set) var recoveredTake: Recording?
+    /// The tracks whose old audio the last take or placement replaced with no reading that holds it (decision 0090).
+    /// Empty from the start of the next take.
+    public private(set) var lostReadings: Set<TrackID> = []
     /// The markers that the user added at the record head of the last take (F107).
     @ObservationIgnored var takeMarkers: Set<MarkerID> = []
 
@@ -77,8 +78,6 @@ import Observation
             speedUnitFound = nil
         }
     }
-    /// The journal that `open` got from the front end (decision 0059), for the lines of the window.
-    public var log: DiagnosticLog { environment.log }
     /// The speed lookup of `environment` found the unit: one lookup, not one at each chrome read.
     @ObservationIgnored var speedUnitFound: Bool?
     /// The effect preview of decision 0054, in `Studio+Preview.swift`.
@@ -209,6 +208,7 @@ import Observation
         self.backups = opened.backups
         self.takeSyncState = TakeSyncState(opened.session, anchors: opened.takeAnchors)
         environment.log = log
+        lostReadings = opened.lostReadings
     }
 
     /// Opens the package and runs recovery (decision 0004). No file I/O runs on the main actor.
@@ -303,7 +303,7 @@ import Observation
         takeChain.begin(at: sessionRevision)
         (saveError, savedRevision) = (nil, sessionRevision)  // The start save wrote the whole session.
         url = started.package
-        (lastTake, recoveredTake, takeMarkers) = (nil, nil, [])
+        (lastTake, recoveredTake, takeMarkers, lostReadings) = (nil, nil, [], [])
         generation += 1
     }
 
@@ -318,7 +318,7 @@ import Observation
         if let backups = outcome.backups { self.backups = backups }
         if let anchors = outcome.takeAnchors { takeSyncState.store(anchors, session: session) }
         if let error = outcome.error { throw error }
-        saveError = nil
+        (saveError, lostReadings) = (nil, outcome.lostReadings)
         let before = session.files
         if let beforeLevel = outcome.beforeLevel { history.edit(name: name) { $0 = beforeLevel } }
         history.edit(name: outcome.beforeLevel == nil ? name : .autoLevel) { $0 = outcome.session }

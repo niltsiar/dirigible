@@ -41,13 +41,14 @@ func freeRangeTake(
 /// `result` has the clips of each segment, and `before` is the session without them. `move` is that of a take that
 /// moved the later audio (`freeRangeTake`), else nil. The stored reading comes after the gain, because it has the gain
 /// too. The crossfades come last: the lane drops one whose join an edit breaks. A step that cannot do its work changes
-/// nothing, so the take never stays pending for it.
+/// nothing, so the take never stays pending for it. It calls `lostReading` when no reading can keep the old audio.
 func joinRangeTake(
-    _ recording: Recording, on track: TrackID, of result: Session, before: Session, move: Frames?, in package: URL
+    _ recording: Recording, arm: Int, on track: TrackID, of result: Session, before: Session, move: Frames?,
+    in package: URL, lostReading: (TrackID) -> Void
 ) -> Session {
-    guard let range = recording.range, let arm = recording.armedTracks.firstIndex(of: track),
-        let index = result.tracks.firstIndex(where: { $0.id == track })
-    else { return result }
+    guard let range = recording.range, let index = result.tracks.firstIndex(where: { $0.id == track }) else {
+        return result
+    }
     let isNew = { (clip: Clip) in before.files[clip.file] == nil }
     var joined = result
 
@@ -64,9 +65,13 @@ func joinRangeTake(
     if let last = joined.tracks[index].clips.last(where: isNew) {
         // A take of fixed length that ends early replaces only the audio up to its end.
         let end = move == nil ? min(range.end, last.end) : range.end
-        try? joined.storeReading(
-            of: before, replaced: recording.playheadFrame..<end, movedBy: move ?? .zero, on: track,
-            id: PassageID("take-\(recording.take)-\(arm + 1)"))
+        do {
+            try joined.storeReading(
+                of: before, replaced: recording.playheadFrame..<end, movedBy: move ?? .zero, on: track,
+                id: PassageID("take-\(recording.take)-\(arm)"))
+        } catch {
+            lostReading(track)
+        }
     }
 
     for left in joined.tracks[index].clips.indices.dropLast() {

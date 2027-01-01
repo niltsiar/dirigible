@@ -4,21 +4,28 @@ import Testing
 @testable import DirigibleAudio
 @testable import DirigibleCore
 
-/// A pending take over 96,000..<192,000 of each track. Each track has one old clip of 10 s at frame 0.
-/// The segments have a latency of 0, so the take frame 0 is at 96,000.
+/// A pending take over 96,000..<192,000 of each track. Each track has one old clip of 480,000 frames at
+/// frame 0. The segments have a latency of 0, so the take frame 0 is at 96,000.
 struct RangeTake {
     static let range = Recording.Range(end: 192_000, length: .fixed)
     let package: TakePackage
+    let rate: Int
 
-    /// `pending: false` gives the session of before the take.
-    init(tracks: [TrackID] = ["t1"], range: Recording.Range = RangeTake.range, pending: Bool = true) throws {
+    /// `old` gives the parts of the old file, which fill 480,000 frames: nil is one tone. `pending: false` gives
+    /// the session of before the take.
+    init(
+        tracks: [TrackID] = ["t1"], range: Recording.Range = RangeTake.range, rate: Int = 48_000,
+        old: [(seconds: Double, dBFS: Double)]? = nil, pending: Bool = true
+    ) throws {
+        self.rate = rate
         package = try TakePackage(tracks: tracks.map { ($0, .mono) })
         let folder = package.url.appending(path: "Clips")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try writeSource(
-            folder.appending(path: "old.wav"), .wav16, rate: 48_000, channels: tone([(10, -20)], layout: .mono))
-        var session = try package.read()
-        try session.setRecording(nil)
+            folder.appending(path: "old.wav"), .wav16, rate: rate,
+            channels: tone(old ?? [(480_000 / Double(rate), -20)], rate: rate, layout: .mono))
+        var session = Session(sampleRate: rate)
+        for track in tracks { try session.addTrack(track, name: track.rawValue, layout: .mono) }
         try session.addFile(AudioFile(id: "old", path: "old.wav", layout: .mono, length: 480_000))
         for track in tracks { try session.place(Self.old(0..<480_000, on: track), on: track) }
         try session.setRoute(.device(uid: usbMic.uid, channels: .mono(1)), track: "t1")
@@ -31,27 +38,44 @@ struct RangeTake {
         try session.write(to: package.url)
     }
 
-    /// Writes a segment whose first sample arrives `frame` frames after the take start.
-    func segment(_ number: Int = 1, arm: Int = 1, at frame: Int, seconds: Double, latency: Int = 0) throws {
-        let nanos = Int64((Double(frame) * 1e9 / 48_000).rounded())
-        try package.segment(
-            arm: arm, segment: number,
-            header: TakePackage.header(latency: latency, firstHost: UInt64(Int64(takeStart) + nanos)),
-            samples: tone([(seconds, -30)], layout: .mono)[0])
+    /// Changes the session in the package.
+    func edit(_ change: (inout Session) throws -> Void) throws {
+        var session = try package.read()
+        try change(&session)
+        try session.write(to: package.url)
     }
 
-    /// The part of the old clip of `track` at `range`, as a cut leaves it.
-    static func old(_ range: Range<Int>, on track: TrackID = "t1") -> Clip {
+    /// Writes a segment whose first sample arrives `frame` frames after the take start.
+    func segment(
+        _ number: Int = 1, arm: Int = 1, at frame: Int, seconds: Double, latency: Int = 0, dBFS: Double = -30
+    ) throws {
+        let nanos = Int64((Double(frame) * 1e9 / Double(rate)).rounded())
+        try package.segment(
+            arm: arm, segment: number,
+            header: TakePackage.header(
+                rate: Double(rate), latency: latency, firstHost: UInt64(Int64(takeStart) + nanos)),
+            samples: tone([(seconds, dBFS)], rate: rate, layout: .mono)[0])
+    }
+
+    /// The part of the old clip of `track` at `range`, as a cut leaves it, with the crossfades of the finalize.
+    static func old(_ range: Range<Int>, on track: TrackID = "t1", gain: Gain = .zero, crossfades: Crossfades = .zero)
+        -> Clip
+    {
         let id = range.lowerBound == 0 ? "old-\(track)" : "old-\(track)@\(range.lowerBound)"
         return Clip(
             id: ClipID(id), file: "old", start: Frames(range.lowerBound), offset: Frames(range.lowerBound),
-            length: Frames(range.count))
+            length: Frames(range.count), gain: gain, crossfades: crossfades)
     }
 
     /// The clip of segment 1 of `arm`.
-    static func take(arm: Int = 1, start: Frames = 96_000, offset: Frames = 0, length: Frames) -> Clip {
+    static func take(
+        arm: Int = 1, start: Frames = 96_000, offset: Frames = 0, length: Frames, gain: Gain = .zero,
+        crossfades: Crossfades = .zero
+    ) -> Clip {
         let id = "take1-\(arm)-1"
-        return Clip(id: ClipID(id), file: FileID(id), start: start, offset: offset, length: length)
+        return Clip(
+            id: ClipID(id), file: FileID(id), start: start, offset: offset, length: length, gain: gain,
+            crossfades: crossfades)
     }
 
     static func lane(_ session: Session, _ track: TrackID = "t1") -> [Clip] {
@@ -61,6 +85,10 @@ struct RangeTake {
 
 /// The end of the range of a take (decision 0004 **Timing**).
 struct FinalizeRangeTests {
+    static let atStart = Crossfades(start: 480, end: 0)!
+    static let atEnd = Crossfades(start: 0, end: 480)!
+    static let atBoth = Crossfades(start: 480, end: 480)!
+
     @Test func aTakeOverARangeEndsAtItsEnd() throws {
         let fixture = try RangeTake()
         try fixture.segment(at: -48_000, seconds: 5)
@@ -69,8 +97,9 @@ struct FinalizeRangeTests {
 
         #expect(
             RangeTake.lane(session) == [
-                RangeTake.old(0..<96_000), RangeTake.take(offset: 48_000, length: 96_000),
-                RangeTake.old(192_000..<480_000),
+                RangeTake.old(0..<96_000, crossfades: Self.atEnd),
+                RangeTake.take(offset: 48_000, length: 96_000, crossfades: Self.atBoth),
+                RangeTake.old(192_000..<480_000, crossfades: Self.atStart),
             ])
         #expect(session.files["take1-1-1"]?.length == 240_000, "the file keeps the frames after the end")
     }
@@ -97,8 +126,9 @@ struct FinalizeRangeTests {
         #expect(outcome.error == nil)
         #expect(
             RangeTake.lane(outcome.session) == [
-                RangeTake.old(0..<191_999), RangeTake.take(start: 191_999, length: 1),
-                RangeTake.old(192_000..<480_000),
+                RangeTake.old(0..<191_999),
+                RangeTake.take(start: 191_999, length: 1, crossfades: Crossfades(start: 0, end: 2)!),
+                RangeTake.old(192_000..<480_000, crossfades: Crossfades(start: 2, end: 0)!),
             ])
         #expect(outcome.segmentsWithNoClip == [])
     }
@@ -133,6 +163,7 @@ struct FinalizeRangeTests {
                 0..<96_000, 96_000..<120_000, 120_000..<168_000, 168_000..<192_000, 192_000..<480_000,
             ])
         #expect(lane.map(\.offset) == [0, 0, 120_000, 0, 192_000])
+        #expect(lane.map(\.crossfades.end) == [0, 0, 0, 480, 0], "no file goes on into the hole")
     }
 
     @Test func eachArmEndsAtTheEndWithItsOwnLatency() throws {
@@ -144,11 +175,13 @@ struct FinalizeRangeTests {
         let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
 
         for (track, take) in [
-            ("t1", RangeTake.take(length: 96_000)), ("t2", RangeTake.take(arm: 2, offset: 14_400, length: 96_000)),
+            ("t1", RangeTake.take(length: 96_000, crossfades: Self.atEnd)),
+            ("t2", RangeTake.take(arm: 2, offset: 14_400, length: 96_000, crossfades: Self.atBoth)),
         ] as [(TrackID, Clip)] {
             #expect(
                 RangeTake.lane(session, track) == [
-                    RangeTake.old(0..<96_000, on: track), take, RangeTake.old(192_000..<480_000, on: track),
+                    RangeTake.old(0..<96_000, on: track, crossfades: Crossfades(start: 0, end: take.crossfades.start)!),
+                    take, RangeTake.old(192_000..<480_000, on: track, crossfades: Self.atStart),
                 ])
         }
     }

@@ -4,7 +4,7 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// Each way to the end of a take gives the same clips for a take over a range: 3 s of audio from the take
+/// Each way to the end of a take gives the same clips and gains for a take over a range: 3 s of audio from the take
 /// start over 2 s of the timeline.
 @MainActor
 struct FinalizeRangePathTests {
@@ -19,6 +19,8 @@ struct FinalizeRangePathTests {
     func eachPathEndsTheTakeAtTheEndOfItsRange(path: Path) async throws {
         let fixture = try RangeTake(pending: path != .stop)
         let url = fixture.package.url
+        let quiet = try #require(Gain(dB: -6))
+        try fixture.edit { try $0.setGains(["old-t1": quiet]) }
         if path != .stop { try fixture.segment(at: 0, seconds: 3) }
         if path == .retry {
             FileManager.default.createFile(atPath: url.appending(path: "recovery-attempt").path, contents: nil)
@@ -37,7 +39,9 @@ struct FinalizeRangePathTests {
         #expect(try fixture.package.read().recording == nil)
         #expect(
             clips(studio, "t1") == [
-                RangeTake.old(0..<96_000), RangeTake.take(length: 96_000), RangeTake.old(192_000..<480_000),
+                RangeTake.old(0..<96_000, gain: quiet),
+                RangeTake.take(length: 96_000, gain: quiet, crossfades: FinalizeRangeTests.atEnd),
+                RangeTake.old(192_000..<480_000, gain: quiet, crossfades: FinalizeRangeTests.atStart),
             ])
     }
 

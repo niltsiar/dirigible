@@ -1,6 +1,6 @@
 /// What a swap of readings did, for the message to the user (decision 0090).
 package struct ReadingUse: Hashable, Sendable {
-    /// The frames of the passage that a neighbor covers at each end, so the reading does not play there.
+    /// The frames of the reading that a neighbor covers at each end, so they do not play.
     package let coveredAtStart: Frames
     package let coveredAtEnd: Frames
     /// The move of the later audio of all tracks. Negative for a shorter reading.
@@ -11,22 +11,39 @@ extension Session {
     /// Plays the reading `number` of the passage in place of the one that plays (decision 0090). The list keeps
     /// the other reading as it is now, so a second swap gives it back. The later audio of all tracks moves by the
     /// length of the new reading minus the present length of the passage. A frame that a neighbor covers stays
-    /// covered. Each edge gets the crossfade of `edgeCrossfade(after:in:)`. The reading that plays changes nothing.
+    /// covered. Each edge gets the crossfade of `edgeCrossfade(after:in:)`. The reading that plays gives its unplaced
+    /// frames back where no neighbor covers them now.
+    ///
+    /// `keepingTime` moves no audio, no marker, and no other passage: the reading plays from the start of the passage
+    /// up to the next clip of the track, and a shorter reading leaves silence there.
     ///
     /// It refuses an unknown passage or reading, a passage with no range for a swap (`swapRange(of:)`), a reading
     /// with no audio in the visible range, and, when audio moves, another voice in the visible range
     /// (`otherVoice(in:besides:)`) or a point that a swap back would not put back. A throw changes nothing.
     @discardableResult
-    package mutating func useReading(_ number: Int, of id: PassageID) throws(SessionError) -> ReadingUse {
-        let (at, reading) = try findReading(number, of: id)
+    package mutating func useReading(
+        _ number: Int, of id: PassageID, keepingTime: Bool = false
+    ) throws(SessionError) -> ReadingUse {
+        let (at, listed) = try findReading(number, of: id)
         let passage = passages[at]
         let (track, range) = try swapPlace(of: id)
-        let (head, tail) = (range.coveredAtStart, range.coveredAtEnd)
-        if number == passage.playing { return ReadingUse(coveredAtStart: head, coveredAtEnd: tail, moved: .zero) }
+        let index = try trackIndex(track)
+        let present = presentReading(of: passage, on: tracks[index], in: range)
+        let reading = number == passage.playing ? present : listed
+        let head = range.coveredAtStart
+        var tail = range.coveredAtEnd
+        if keepingTime {
+            // The covered frames of now are for the length of the reading that plays.
+            let next = tracks[index].clips.first { $0.start >= range.visible.upperBound }?.start
+            tail = next.map { max(.zero, range.full.lowerBound + reading.length - $0) } ?? .zero
+        }
+        if number == passage.playing, head == passage.unplacedAtStart, tail == passage.unplacedAtEnd {
+            return ReadingUse(coveredAtStart: head, coveredAtEnd: tail, moved: .zero)
+        }
         // The covered frames can be more than the reading has.
         let shown = head < reading.length - tail ? reading.clips.parts(in: head..<(reading.length - tail)) : []
         guard !shown.isEmpty else { throw .readingRefused(id, .covered(number)) }
-        let moved = reading.length - range.length
+        let moved = keepingTime ? .zero : reading.length - range.length
         if moved != .zero {
             if let voice = otherVoice(in: range.visible, besides: [track]) {
                 throw .readingRefused(id, .otherVoice(voice))
@@ -37,8 +54,6 @@ extension Session {
         }
 
         var copy = self
-        let index = try trackIndex(track)
-        let present = presentReading(of: passage, on: tracks[index], in: range)
         copy.passages[at] = try passage.replacing(
             present, playing: number, unplacedAtStart: head, unplacedAtEnd: tail, files: files)
         copy.tracks[index].clips.remove(ids: Set(tracks[index].clips.filter { $0.link?.passage == id }.map(\.id)))

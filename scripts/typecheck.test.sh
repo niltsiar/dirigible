@@ -406,9 +406,41 @@ has 'Sources/App/New.swift:1:2: error: the new file is checked' "--patch with a 
 [[ "$(bytes)" == "$before" ]] || fail "--patch changed the tree"
 patches good.patch
 [[ $code -eq 0 ]] || fail "--patch with no fault: exit $code: $out"
+
+# Git makes other prefixes with diff.mnemonicPrefix and --no-index.
+for pair in i/w c/i c/w o/w 1/2; do
+  sed -e "s|^--- a/|--- ${pair%/*}/|" -e "s|^+++ b/|+++ ${pair#*/}/|" "$tmp/bad.patch" > "$tmp/pre.patch"
+  patches pre.patch
+  [[ $code -eq 1 ]] || fail "the prefixes $pair: exit $code: $out"
+  has 'pre.patch: FAULT' "the prefixes $pair"
+done
+
+# A patch that the script cannot check has its own line, and the other patches are checked. The module files have no patch
+# in them, so a symbol that one module adds and another one uses is no fault.
+both() { patch_of Sources/Core/Core.swift 'symbol CoreNewer'; patch_of "$1" "$2"; }
+both Sources/App/App.swift 'needs CoreNewer' > "$tmp/both.patch"
+{ printf -- '--- a/%s\n+++ b/%s\n@@ -1 +1,2 @@\n int shim(void);\n+int more(void);\n' Sources/CShim/include/shim.h Sources/CShim/include/shim.h
+  patch_of Sources/App/App.swift 'body 1 1 more is not in scope'; } > "$tmp/header.patch"
+sed -e 's|^--- a/|--- |' -e 's|^+++ b/|+++ |' "$tmp/good.patch" > "$tmp/plain.patch"
+for given in both.patch header.patch plain.patch no.patch; do
+  patches "$given" good.patch
+  [[ $code -eq 2 && "$out" != *FAULT* ]] || fail "$given and a good patch: exit $code: $out"
+  has "$given: not checked: " "$given and a good patch"
+  has 'good.patch: ok' "$given and a good patch"
+  patches "$given" bad.patch
+  [[ $code -eq 1 ]] || fail "$given and a bad patch: exit $code: $out"
+done
+patches both.patch
+[[ $code -eq 2 ]] || fail "only a patch that the script cannot check: exit $code: $out"
+has 'both.patch: not checked: it changes Core and App, and App needs Core' "a patch of two modules"
+patch_of Tests/TestSupport/Support.swift 'symbol Helper' > "$tmp/apart.patch"
+patch_of Sources/App/App.swift 'symbol AppNew' >> "$tmp/apart.patch"
+patches apart.patch
+[[ $code -eq 0 ]] || fail "a patch of two modules that do not need each other: exit $code: $out"
 echo 'other text' > "$tree/Sources/Core/Core.swift"
 patches good.patch
 [[ $code -eq 2 ]] || fail "a patch that does not apply: exit $code: $out"
+grep -qi 'hunk' <<< "$out" || fail "a patch that does not apply: no reason from patch: $out"
 patches no.patch
 [[ $code -eq 2 ]] || fail "--patch with no such file: exit $code: $out"
 patches

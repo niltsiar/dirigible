@@ -153,7 +153,7 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 - The pre-roll has the length of the row **Pre-roll** in **Dirigible > Settings...**. Near the start of the session, the missing part of that time is silent, so you always have the full time to get ready.
 - The timeline gets the audio up to the end of the selection, and the file of the take keeps the 2 s more. The audio after the selection does not move, and it plays again while you record.
 - The new audio has the loudness of the old reading, and a short crossfade joins it to the audio on each side.
-- After the take, the same range is selected. Press Shift-P to read it again. **Edit > Undo** brings the old reading back.
+- After the take, the same range is selected. Press Shift-P to read it again. To go back, choose **Edit > Undo** (Command-Z) until the old reading comes back. When Dirigible leveled the take, the first Undo removes the level.
 - During the take, the **Transcript** tab shows the old words, so you can read them. After the take, a line under the toolbar says that the new take plays. The new audio has no words in the transcript: transcribe the track again to see them.
 - Press Esc, Space, or **Transport > Stop** before the red line to end the take. The audio of the session does not change, and the selection stays. After the red line, Esc only clears the selection.
 - In a room with more than one person, the microphone of another person can have some of your old voice. That track does not record, so the old voice stays on it. To record both tracks again, select the range on both.

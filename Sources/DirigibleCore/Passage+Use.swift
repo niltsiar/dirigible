@@ -88,7 +88,7 @@ extension Session {
     ///
     /// A shorter reading puts each point of the removed frames on one frame, and a later insert moves all points
     /// there. A point in the unplaced frames at the end is such a point of the swap before.
-    private func pointToLose(after range: PassageRange, movedBy move: Frames, on track: TrackID) -> Frames? {
+    func pointToLose(after range: PassageRange, movedBy move: Frames, on track: TrackID) -> Frames? {
         let end = range.visible.upperBound
         let lost = min(end + min(move, .zero), range.full.upperBound - range.listedAtEnd)..<end
         let starts = tracks.filter { $0.isFollowTrack && $0.id != track }.flatMap(\.clips).map(\.start)

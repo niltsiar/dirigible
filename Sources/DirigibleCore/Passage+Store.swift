@@ -6,10 +6,11 @@ extension Session {
     /// The take is the new reading, and it plays. Each passage that the take joins (`joinedPassages(of:over:on:)`) goes
     /// into the earliest one, and each older reading grows to the full range with the audio that played around its
     /// passage. With none, the take makes a passage with the first free ID of `id`, `id`-2, and so on. A take over
-    /// silence makes none. No sound of the timeline changes. A throw changes nothing.
+    /// silence makes none and returns false. No sound of the timeline changes. A throw changes nothing.
+    @discardableResult
     package mutating func storeReading(
         of before: Session, replaced range: Range<Frames>, movedBy move: Frames, on track: TrackID, id: PassageID
-    ) throws(SessionError) {
+    ) throws(SessionError) -> Bool {
         let index = try trackIndex(track)
         let old = before.tracks[try before.trackIndex(track)]
         let (joined, span) = before.joinedPassages(of: passages, over: range, on: old)
@@ -23,7 +24,7 @@ extension Session {
             }
         }
         let replaced = Self.withOwnIDs(old.clips.parts(in: span, movedBy: .zero) + unplaced, taken: &taken)
-        guard !replaced.isEmpty else { return }
+        guard !replaced.isEmpty else { return false }
 
         var copy = self
         let present = span.lowerBound..<(span.upperBound + move)
@@ -61,6 +62,13 @@ extension Session {
             copy.passages.append(passage)
         }
         self = copy
+        return true
+    }
+
+    /// The passages that `storeReading` joins for a take over `range` of `track`.
+    package func joinedPassages(over range: Range<Frames>, on track: TrackID) -> Set<PassageID> {
+        guard let track = self.track(track) else { return [] }
+        return Set(joinedPassages(of: passages, over: range, on: track).joined.map(\.passage.id))
     }
 
     /// The passages that a take over `range` of `track` joins, the earliest first, and the range of them all. A passage
@@ -118,17 +126,6 @@ extension Session {
             }
             tracks[track].clips.replace(edits)
         }
-    }
-
-    /// The session without each passage that is not in `before` as it is here, and the tracks with a clip of one. A
-    /// take that cannot save its readings keeps its clips with no link.
-    package func withoutReadings(since before: Session) -> (session: Session, tracks: Set<TrackID>) {
-        let changed = Set(passages.filter { !before.passages.contains($0) }.map(\.id))
-        let holders = tracks.filter { $0.clips.contains { $0.link.map { changed.contains($0.passage) } ?? false } }
-        var bare = self
-        bare.passages.removeAll { changed.contains($0.id) }
-        bare.release(changed)
-        return (bare, Set(holders.map(\.id)))
     }
 
     /// The clips with a new ID for each one whose ID a clip before it has.

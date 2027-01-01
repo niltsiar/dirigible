@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0004 and 0021 (a take over a range and its placement keep the audio that they replace), 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0004 and 0021 (a take over a range and its placement keep the audio that they replace), 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0043 (a save that loses a reading keeps a backup), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -121,7 +121,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - Several ranges in one ripple delete change the passage one time.
 - These passages do not change: one on a follow track that the edit does not name (0073), because no clip of it is cut; one with parts on two tracks; one with no clip left, because it goes at the end of the edit.
 - A shuffle is a move that is made of two ripples. So `shuffleClose` and `shuffleDrop` give the passage of the moved clip to `keeping`: its readings, its length in the list, and its positions stay. Each other passage of the two tracks follows the ripples. Between the two ripples, a passage of one clip has no clip, and it stays in the session.
-- The finalize of a take of free length gives each passage to `keeping`, because **A take** writes the passages that the range joins. Each other one only moves.
+- The finalize of a take of free length gives each passage to `keeping`, because **A take** writes the passages that the range joins. Each other one only moves. A passage that the range joins on a track with no new reading is not in `keeping`.
 - A swap gives each passage of the session to `keeping`. The track of the swap moves as one piece, and on the other tracks no clip is cut. So each other passage keeps its length, also one whose silent end is in the range behind a clip.
 
 **A take.** The finalize of a take over a range (0004 **Timing**) keeps the audio that it replaces on each armed track. `Session.storeReading` is the rule. It reads the session before the take and the session with the clips of the take.
@@ -137,7 +137,9 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - A passage with parts on two armed tracks goes with the first one. The other track gets a passage of its own.
 - A placement at the recorded time of a take over a range (0021) is a take too. So a segment that the finalize left out joins the passage of its take.
 
-**A reading that the session cannot keep.** The take always gets to the timeline. `Passage` can refuse the new reading, for example when its number is too high. Then that track has the clips of the take with no link, and a passage with no clip left goes. When the save throws `.wouldNotReadBack`, the finalize and the placement save one more time, with no passage that the take made or changed. Each other fault of the save keeps the take pending, or the segment unplaced. `TakeOutcome.lostReadings` and `Studio.lostReadings` name the tracks. Only an Undo gives the old audio of these tracks back.
+**A reading that the session cannot keep.** The take always gets to the timeline. `Passage` can refuse the new reading, for example when its number is too high. Then the finalize joins the take one more time, with no new reading on that track. The clips of the take have no link there. Each passage keeps its older readings and its clips outside the take, and a passage with no clip left goes. The ripple of a free take changes these passages (**A ripple**). When the save throws `.wouldNotReadBack`, the finalize and the placement do the same for each new reading, and save again. Each other fault of the save keeps the take pending, or the segment unplaced. `TakeOutcome.lostReadings` and `Studio.lostReadings` name the tracks.
+
+A recovery and a command have no Undo. So each save that loses a reading first keeps a backup of the present `session.xml`, due or not (0043, **Lost reading**). Each older reading is then in the session or in that backup. When the backup fails, the save is refused, and the take stays pending.
 
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
 

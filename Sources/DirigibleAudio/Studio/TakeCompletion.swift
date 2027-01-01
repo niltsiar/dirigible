@@ -35,7 +35,7 @@ struct TakeOutcome: Sendable {
     /// is from the take playhead to the end of the range of the take.
     var segmentsWithNoClip: [SegmentName] = []
     /// The tracks where a take over a range is on the timeline and no reading holds the audio that it replaced
-    /// (decision 0090). Only an Undo gives that audio back.
+    /// (decision 0090). The save kept a backup that has that audio. An Undo gives it back too, where there is one.
     var lostReadings: Set<TrackID> = []
     /// The package path that the lock holds (`packageIdentity` form). Nil when the package left
     /// its volume.
@@ -177,7 +177,7 @@ nonisolated func completeTake(
     // to run again.
     unlink(marker(in: package).path)
     do {
-        take = try writeTake(take, before: session, write: write)
+        take = try writeTake(take, in: package, write: write)
     } catch {
         return outcome(session, .file(error))
     }
@@ -204,23 +204,22 @@ nonisolated func completeTake(
 }
 
 /// Writes the session of a take or of a placement with no empty passage, and returns the take that it wrote. When a new
-/// reading does not read back, it writes the session with no passage that the take made or changed, and adds the tracks
-/// to `lostReadings` (decision 0090). `before` is the session before the take. Each other fault throws.
+/// reading does not read back, it writes the take with no new reading (decision 0090). Each other fault throws.
+///
+/// A recovery and a command have no Undo. So before a write that loses a reading, a backup must hold the old audio.
 private func writeTake(
-    _ take: FinalizedTake, before: Session, write: (Session) throws(SessionFileError) -> Void
+    _ take: FinalizedTake, in package: URL, write: (Session) throws(SessionFileError) -> Void
 ) throws(SessionFileError) -> FinalizedTake {
     var take = take
     take.session = take.session.withoutEmptyPassages
+    if !take.lostReadings.isEmpty { try Backup.keepBeforeLoss(in: package) }
     do throws(SessionFileError) {
         try write(take.session)
+        return take
     } catch {
-        let bare = take.session.withoutReadings(since: before)
-        guard case .wouldNotReadBack = error, !bare.tracks.isEmpty else { throw error }
-        try write(bare.session)
-        take.session = bare.session
-        take.lostReadings.formUnion(bare.tracks)
+        guard case .wouldNotReadBack = error, let bare = take.withoutNewReadings else { throw error }
+        return try writeTake(bare, in: package, write: write)
     }
-    return take
 }
 
 /// The clips of a take (decision 0031): the clips of `finalized` whose file is not in the pool of
@@ -292,7 +291,7 @@ private func segmentsWithNoClip(of finalized: Session, before: Session) -> [Segm
         return outcome(session, .finalize(error))
     }
     do {
-        placed = try writeTake(placed, before: session) { session throws(SessionFileError) in
+        placed = try writeTake(placed, in: package) { session throws(SessionFileError) in
             try write(session, lock)
         }
     } catch {

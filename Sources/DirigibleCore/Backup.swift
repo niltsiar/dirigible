@@ -156,6 +156,10 @@ public struct Backup: Hashable, Comparable, Sendable {
         if let kept = try? keep(in: package) { prune(in: package, keeping: BackupPolicy.count, after: kept) }
     }
 
+    /// The backup before a save that loses audio of the user (decision 0090), with no due check. As for a revert, a fault
+    /// refuses the save, and there is no prune, so no older backup goes for it.
+    package static func keepBeforeLoss(in package: URL) throws(SessionFileError) { _ = try keep(in: package) }
+
     /// True when the file at `url` has the bytes of `data`. It reads only a file of the same
     /// size, so the byte check reads few backups in full.
     private static func holds(_ url: URL, _ data: Data) -> Bool {

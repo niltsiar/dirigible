@@ -277,6 +277,15 @@ struct BackupTests {
         #expect(Self.names(in: package).count == 22, "a second read adds no file")
     }
 
+    /// The newest of 20 backups is 1 min old, so no backup is due.
+    @Test func aLossKeepsABackupAndNoOlderOneGoes() throws {
+        let planted = try (1...20).map { try Self.plant(Self.time - 60 * $0, "planted \($0)", in: package) }
+
+        try Backup.keepBeforeLoss(in: package)
+
+        #expect(Self.names(in: package) == Set(planted).union([Self.name(Self.time)]))
+    }
+
     /// C4: `session.xml` has the bytes of the oldest of 20 backups (a saved revert to it). A due
     /// save, then a due save that prunes. The replaced state stays, once (code gate 2 item 1).
     @Test func aDueSaveKeepsAStateThatAnOldBackupHolds() throws {

@@ -76,18 +76,10 @@ struct FinalizeRangePathTests {
     /// The passage in the range has the highest number of the file format, so it cannot get one more reading.
     @Test(arguments: Path.allCases) func aRefusedReadingKeepsTheTakeAndNamesItsTrack(path: Path) async throws {
         let fixture = try RangeTake(pending: path != .stop)
+        try fixture.addRecentBackup()
 
-        let studio = try await studio(path, fixture) { session in
-            var clip = Clip(id: "full", file: "old", start: 96_000, offset: 0, length: 96_000)
-            clip.link = PassageLink(passage: "p", position: 0)
-            try session.place(clip, on: "t1")
-            (clip.start, clip.link) = (0, nil)
-            let readings = [1, Reading.numbers.upperBound].map { Reading(number: $0, length: 96_000, clips: [clip]) }
-            session.passages = [
-                try Passage(
-                    id: "p", layout: .mono, playing: Reading.numbers.upperBound, readings: readings,
-                    files: session.files)
-            ]
+        let studio = try await studio(path, fixture) {
+            try RangeTake.addPassage(96_000..<192_000, playing: Reading.numbers.upperBound, to: &$0)
         }
 
         #expect(studio.lostReadings == ["t1"])
@@ -96,6 +88,7 @@ struct FinalizeRangePathTests {
         #expect(lane.map(\.range) == [0..<96_000, 96_000..<192_000, 192_000..<480_000])
         #expect(lane.allSatisfy { $0.link == nil } && studio.session.passages.isEmpty)
         #expect(studio.pendingTake == nil && studio.takeError == nil)
+        #expect(fixture.backups().contains { $0.passages.map(\.id) == ["p"] })
     }
 
     /// Records the take, and takes back the level of the stop, which no other path has (decision 0031).

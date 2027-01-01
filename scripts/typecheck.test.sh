@@ -34,6 +34,7 @@ while (($#)); do
   shift
 done
 if [[ -n ${FAKE_SLEEP:-} ]]; then echo $$ > "$FAKE/started"; exec sleep 30; fi
+[[ -z ${FAKE_DROP:-} ]] || rm -rf "$FAKE_DROP"
 code=0 seen=""
 say() { echo "$1" >&2; code=1; }
 [[ -z $module ]] || : > "$module"
@@ -212,7 +213,7 @@ has 'Package.swift differs' "a changed Package.swift"
 built "$tree" "${all[@]}"
 run Package.swift
 is 0 "App Audio Core " "a changed Package.swift"
-run docs/notes.md
+run docs/notes.md Tests/AudioTests/Fixtures/tokens.json
 is 0 "" "a file of no module"
 has 'no changed file' "a file of no module"
 
@@ -247,13 +248,29 @@ grep -qx 'Tests/CoreTests/CoreTests.swift:139:13: error: errors thrown from here
 fresh
 echo 'raw <unknown>:0: error: a fault with no place' >> "$tree/Sources/App/App.swift"
 run Sources/App/App.swift
-grep -qx '<unknown>:0: error: a fault with no place' <<< "$out" || fail "an error with no place: exit $code: $out"
+[[ $code -eq 2 ]] || fail "an error with no place is no fault of the code: exit $code: $out"
+grep -qx '<unknown>:0: error: a fault with no place' <<< "$out" || fail "an error with no place: $out"
 
 fresh
-echo 'raw the compiler crashed here' >> "$tree/Sources/App/App.swift"
+printf 'raw the compiler crashed here\nraw error: compile command failed due to signal 6\n' >> "$tree/Sources/App/App.swift"
 run Sources/App/App.swift
-[[ $code -eq 1 ]] || fail "a compiler crash: exit $code: $out"
+[[ $code -eq 2 ]] || fail "a compiler crash: exit $code: $out"
 has 'the compiler crashed here' "a compiler crash"
+echo 'fail 9 1 a real error' >> "$tree/Sources/Audio/Audio.swift"
+run Sources/App/App.swift Sources/Audio/Audio.swift
+[[ $code -eq 1 ]] || fail "an error of the code beside a crash: exit $code: $out"
+
+# The module of an outside package is from another compiler than the one of today.
+fresh
+echo 'fail 2 8 module compiled with Swift 6.1 cannot be imported by the Swift 6.2 compiler: Atomics' >> "$tree/Sources/Audio/Audio.swift"
+run Sources/Audio/Audio.swift
+[[ $code -eq 2 ]] || fail "a module of another compiler: exit $code: $out"
+
+# Another run removes the other tree during the check.
+fresh
+FAKE_DROP="$donor" run Sources/Audio/Audio.swift
+[[ $code -eq 2 ]] || fail "the other tree goes during the check: exit $code: $out"
+has "$donor changed during the check" "the other tree goes during the check"
 
 fresh
 echo 'fail 4 2 a duplicate type' >> "$tree/Sources/Core/Core.swift"
@@ -354,6 +371,10 @@ has '.build/debug.yaml' "no manifest"
 # A changed C header counts for the modules that depend on its target, and needs a tree with an
 # equal one.
 fresh
+echo 'int shim(void) { return 1; }' > "$donor/Sources/CShim/shim.c"
+run Sources/Core/Core.swift
+is 0 "App Audio Core " "another C source with equal headers"
+fresh
 echo 'int more(void);' >> "$tree/Sources/CShim/include/shim.h"
 run Sources/CShim/include/shim.h
 is 2 "" "a changed header"
@@ -362,6 +383,19 @@ cp "$tree/Sources/CShim/include/shim.h" "$donor/Sources/CShim/include/shim.h"
 run Sources/CShim/include/shim.h
 is 0 "App Audio AudioTests " "a changed header that the other tree has"
 has 'not checked, no Swift code: CShim' "a changed header that the other tree has"
+
+# The line of the header for a hand-back file, in a file with no `set -e`, in the bash of macOS.
+mkdir -p "$tmp/hand/scripts"
+printf '#!/bin/bash\nexit "$FAKE_CODE"\n' > "$tmp/hand/scripts/with-lock.sh"
+chmod +x "$tmp/hand/scripts/with-lock.sh"
+line="$(sed -n 's/^ *\(WITH_LOCK_NO_CAP=1 .*typecheck\.py ||.*\)$/\1/p' "$script")"
+[[ -n $line ]] || fail "the header has no line for a hand-back file"
+printf 'cd "%s"\n%s\necho the build\n' "$tmp/hand" "$line" > "$tmp/hand/file.sh"
+for given in 0 1 2 75; do
+  want='' got="$(FAKE_CODE=$given /bin/bash "$tmp/hand/file.sh")"
+  [[ $given != [02] ]] || want='the build'
+  [[ $got == "$want" ]] || fail "a hand-back file after exit $given: '$got', not '$want'"
+done
 
 ((failures == 0)) || { echo "$failures failures"; exit 1; }
 echo "typecheck.test.sh: all cases pass"

@@ -9,6 +9,7 @@ extension AgentManual {
         + "removes the words, and the audio stays. After a joined, a split, or an added word, `transcript_cut` can "
         + "leave the pause beside it. To correct a wrong name in all its places in one Undo step, read them with "
         + "`transcript_words` and `match`, then give `match` in place of the occurrences (CLI: `dirigible transcript "
-        + "correct <package> --match cloud --text Claude`). Each place keeps its marks and its capital. When some places "
-        + "are right as they are, name the occurrences of the others."
+        + "correct <package> --match cloud --text Claude`). Each place keeps its marks. "
+        + "Capitals are as typed, but a place with a capital keeps it when both texts are in lower case. When some "
+        + "places are right as they are, name the occurrences of the others."
 }

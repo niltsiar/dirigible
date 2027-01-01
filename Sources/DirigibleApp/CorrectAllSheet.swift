@@ -59,19 +59,22 @@ private struct CorrectAllRow: View {
 
     var body: some View {
         let _ = list.countRow()
+        let label = row.label(list.strings)
         let isOn = Binding(get: { list.on.contains(row.id) }, set: { list.set(row.id, on: $0) })
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Group {
                 if row.reason == nil {
-                    Toggle(isOn: isOn) { Text(verbatim: row.label) }.toggleStyle(.checkbox).labelsHidden()
+                    Toggle(isOn: isOn) { Text(verbatim: label) }.toggleStyle(.checkbox).labelsHidden()
                 }
             }
             .frame(width: 16)
             texts
                 .contentShape(Rectangle())
+                // Long words can be cut at the end of the second line.
+                .help(Text(verbatim: label))
                 .onTapGesture { if row.reason == nil { isOn.wrappedValue.toggle() } }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: row.label))
+                .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHidden(row.reason == nil)
         }
     }
@@ -81,21 +84,31 @@ private struct CorrectAllRow: View {
             Text(verbatim: row.time).monospacedDigit().frame(width: 56, alignment: .trailing)
             Text(verbatim: row.track).lineLimit(1).frame(width: 100, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                (Text(verbatim: row.before.isEmpty ? "" : row.before + " ") + Text(verbatim: row.place).bold()
-                    + Text(verbatim: " " + row.after))
-                    .lineLimit(2)
+                words.lineLimit(2)
                 if let reason = row.reason { Text(verbatim: L10n.placeMessage(for: reason)).font(.callout) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(row.reason == nil ? .primary : .secondary)
     }
+
+    /// The place in its words, with its new words after an arrow.
+    private var words: Text {
+        let place = Text(verbatim: row.place).bold()
+        let change: Text =
+            if let newPlace = row.newPlace {
+                place.foregroundStyle(.secondary) + Text(verbatim: " \u{2192} ") + Text(verbatim: newPlace).bold()
+            } else { place }
+        return Text(verbatim: row.before.isEmpty ? "" : row.before + " ") + change + Text(verbatim: " " + row.after)
+    }
 }
 
 extension CorrectAllList.Row {
-    /// What VoiceOver reads: the words, the time, the track, and why the place cannot change.
-    var label: String {
+    /// What VoiceOver reads: the words, the change, the time, the track, and why the place cannot change. `strings`
+    /// gives the value of a key.
+    func label(_ strings: (L10n) -> String) -> String {
         let words = [before, place, after].filter { !$0.isEmpty }.joined(separator: " ")
-        return ([words, time, track] + (reason.map { [L10n.placeMessage(for: $0)] } ?? [])).joined(separator: ", ")
+        let change = newPlace.map { String(format: strings(.sheetCorrectAllChange), place, $0) }
+        return [words, change, time, track, reason.map(L10n.placeMessage)].compactMap(\.self).joined(separator: ", ")
     }
 }

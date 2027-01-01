@@ -861,6 +861,7 @@
 "error.correct.busy" = "La sessione è occupata. Premi di nuovo Invio quando è pronta.";
 "transcript.correct.all" = "Correggi tutte le %lld occorrenze\U2026";
 "sheet.correct.all.title" = "Correggi \U201C%1$@\U201D in \U201C%2$@\U201D";
+"sheet.correct.all.change" = "\U201C%1$@\U201D diventa \U201C%2$@\U201D";
 "sheet.correct.all.apply" = "Correggi %lld occorrenze";
 "sheet.correct.all.apply.one" = "Correggi 1 occorrenza";
 "announce.correct.all" = "%lld occorrenze corrette.";

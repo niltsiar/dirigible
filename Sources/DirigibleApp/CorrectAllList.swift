@@ -12,6 +12,8 @@ import Observation
         let track: String
         let before: String
         let place: String
+        /// The text that the command gives the place, or nil when it cannot change.
+        let newPlace: String?
         let after: String
         /// Why the place cannot change.
         let reason: SessionError?
@@ -48,6 +50,9 @@ import Observation
         if isOn { on.insert(id) } else { on.remove(id) }
     }
 
+    /// Gives the value of a key, so a test can read the English table.
+    @ObservationIgnored var strings: (L10n) -> String = { $0.text }
+
     func countRow() { rowRuns += 1 }
 
     /// True while the rows are those of the session, a box is on, and the session takes an edit.
@@ -76,7 +81,8 @@ import Observation
             let (before, after) = lane.words(around: place)
             return Row(
                 id: place.id, time: SilenceReview.clock(place.range.lowerBound, rate: session.sampleRate),
-                track: lane.name, before: before, place: place.text, after: after, reason: reason)
+                track: lane.name, before: before, place: place.text,
+                newPlace: reason == nil ? place.newText : nil, after: after, reason: reason)
         }
     }
 }

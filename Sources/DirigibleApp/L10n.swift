@@ -749,6 +749,7 @@ enum L10n: String, CaseIterable {
     case errorCorrectBusy = "error.correct.busy"
     case transcriptCorrectAll = "transcript.correct.all"
     case sheetCorrectAllTitle = "sheet.correct.all.title"
+    case sheetCorrectAllChange = "sheet.correct.all.change"
     case sheetCorrectAllApply = "sheet.correct.all.apply"
     case sheetCorrectAllApplyOne = "sheet.correct.all.apply.one"
     case announceCorrectAll = "announce.correct.all"

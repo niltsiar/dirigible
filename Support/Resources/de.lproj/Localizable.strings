@@ -861,6 +861,7 @@
 "error.correct.busy" = "Die Session ist beschäftigt. Drücke Return erneut, wenn sie bereit ist.";
 "transcript.correct.all" = "Alle %lld Stellen korrigieren \U2026";
 "sheet.correct.all.title" = "\U201E%1$@\U201C zu \U201E%2$@\U201C korrigieren";
+"sheet.correct.all.change" = "\U201E%1$@\U201C wird zu \U201E%2$@\U201C";
 "sheet.correct.all.apply" = "%lld Stellen korrigieren";
 "sheet.correct.all.apply.one" = "1 Stelle korrigieren";
 "announce.correct.all" = "%lld Stellen korrigiert.";

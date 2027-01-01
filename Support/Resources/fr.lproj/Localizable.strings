@@ -861,6 +861,7 @@
 "error.correct.busy" = "La session est occupée. Appuyez de nouveau sur Retour quand elle est prête.";
 "transcript.correct.all" = "Corriger les %lld occurrences\U2026";
 "sheet.correct.all.title" = "Corriger \U00AB\U00A0%1$@\U00A0\U00BB en \U00AB\U00A0%2$@\U00A0\U00BB";
+"sheet.correct.all.change" = "\U00AB\U00A0%1$@\U00A0\U00BB devient \U00AB\U00A0%2$@\U00A0\U00BB";
 "sheet.correct.all.apply" = "Corriger %lld occurrences";
 "sheet.correct.all.apply.one" = "Corriger 1 occurrence";
 "announce.correct.all" = "%lld occurrences corrigées.";

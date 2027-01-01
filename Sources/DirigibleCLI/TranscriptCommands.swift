@@ -147,8 +147,9 @@ struct TranscriptCommand: ParsableCommand {
                 + "words share their time when their count changes. Print the rows of all words in their place, as "
                 + "transcript words. An empty text removes the words and keeps the audio.",
             discussion:
-                "With --match, correct each place of a phrase on all tracks, in one edit. Each place keeps its marks and "
-                + "its capital. Print the count of the corrected places. A place that cannot change stays, and a line on "
+                "With --match, correct each place of a phrase on all tracks, in one edit. Each place keeps its "
+                + "marks. Capitals are as typed, but a place with a capital keeps it when both texts are in lower case. "
+                + "Print the count of the corrected places. A place that cannot change stays, and a line on "
                 + "stderr gives its occurrences and the reason. Before the call, transcript words --match lists the "
                 + "same words or more. Exit 64 when you give occurrences and --match, or neither.")
         @OptionGroup var package: PackageArgument

@@ -223,10 +223,12 @@ extension Studio {
         return playhead ?? play.playhead
     }
 
-    /// After a finalize that succeeds: the playhead goes to the largest end of the take clips.
+    /// After a finalize that succeeds: the playhead goes to the largest end of the take clips, and after a take
+    /// over a range to its start, so the user can hear it or record it again.
     func takeEnded(_ finalized: Session) {
         let ends = takeClips(of: finalized, before: session).map(\.end)
-        if let end = ends.max() { play.playhead = end }
+        let start = session.recording.flatMap { $0.range == nil ? nil : $0.playheadFrame }
+        if let playhead = start ?? ends.max() { play.playhead = playhead }
         handOffLive(finalized)
     }
 

@@ -321,7 +321,7 @@ import Observation
         (saveError, takeReports) = (nil, takeReports.replacing(with: outcome.rangeReports, in: session))
         let before = session.files
         if let beforeLevel = outcome.beforeLevel { history.edit(name: name) { $0 = beforeLevel } }
-        history.edit(name: outcome.beforeLevel == nil ? name : .autoLevel) { $0 = outcome.session }
+        history.finish(outcome.session, name: outcome.beforeLevel == nil ? name : .autoLevel)
         savedRevision = sessionRevision
         poolChanged(from: before, transitions: false)
     }

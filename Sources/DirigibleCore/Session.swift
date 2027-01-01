@@ -56,6 +56,13 @@ public struct Session: Hashable, Sendable {
         captures[capture.id] = capture
     }
 
+    /// Adds the captures and the files that this session does not have. They come from a session that holds each
+    /// capture of the files.
+    mutating func addPool(_ captures: [CaptureID: Capture], _ files: [FileID: AudioFile]) {
+        self.captures.merge(captures) { present, _ in present }
+        self.files.merge(files) { present, _ in present }
+    }
+
     public mutating func removeCapture(_ id: CaptureID) throws(SessionError) {
         guard captures[id] != nil else { throw .unknownCapture(id) }
         guard !files.values.contains(where: { $0.capture == id }) else { throw .captureInUse(id) }

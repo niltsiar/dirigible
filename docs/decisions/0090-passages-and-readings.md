@@ -154,6 +154,8 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - A passage with parts on two armed tracks goes with the first one. The other track gets a passage of its own.
 - A placement at the recorded time of a take over a range (0021) is a take too. So a segment that the finalize left out joins the passage of its take.
 
+**The playhead after a take.** After a take over a range, the playhead goes to the start of the range, so the user can play the new take or record it again. A take with no range puts it at the end of its clips (0016).
+
 **A reading that the session cannot keep.** The take always gets to the timeline. `Passage` can refuse the new reading, for example when its number is too high. Then the finalize joins the take one more time, with no new reading on that track. The clips of the take have no link there. Each passage keeps its older readings and its clips outside the take, and a passage with no clip left goes. The ripple of a free take changes these passages (**A ripple**). When the save throws `.wouldNotReadBack`, the finalize and the placement do the same for each new reading, and save again. Each other fault of the save keeps the take pending, or the segment unplaced. `RangeReport.losesReading` is true for each of these tracks (`Studio.rangeReports`).
 
 A recovery and a command have no Undo. So each save that loses a reading first keeps a backup of the present `session.xml`, due or not (0043, **Lost reading**). Each older reading is then in the session or in that backup. When the backup fails, the save is refused, and the take stays pending.

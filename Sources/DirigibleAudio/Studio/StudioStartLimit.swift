@@ -193,7 +193,8 @@ extension Studio {
             lastTake = TakeResult(
                 take: last.take, end: last.end, gaps: last.gaps.merging(late) { first, _ in first },
                 droppedFrames: last.droppedFrames, silent: last.silent.merging(silent) { first, _ in first },
-                noSignal: last.noSignal.union(noSignal), lateStarts: last.lateStarts, secondCopy: last.secondCopy)
+                noSignal: last.noSignal.union(noSignal), lateStarts: last.lateStarts, secondCopy: last.secondCopy,
+                isCancelled: last.isCancelled)
         }
         if answered { await monitorTurns.run { await applyMonitor() } }
         return still.first.map { .writerDidNotStop($0.writer.name) }

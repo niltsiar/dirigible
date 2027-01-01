@@ -163,6 +163,7 @@ extension Studio {
         guard case .recording(let take) = transport else { return }
         environment.log.note(.take, "stop-request", ["take": .number(Int64(take)), "end": .text("\(end)")])
         let (called, mine) = (ContinuousClock.now, generation)
+        let isCancelled = end == .requested && preRollFrame != nil
         transport = .finalizing(take: take)
         // Before the first await, so a `settle()` during the Player stop waits for the finalize.
         let ticket = writeTicket()
@@ -209,7 +210,8 @@ extension Studio {
             lastTake = TakeResult(
                 take: take, end: end, gaps: gaps, droppedFrames: Dictionary(uniqueKeysWithValues: dropped),
                 silent: silent, noSignal: noSignal,
-                lateStarts: Set(armed.filter { $0.writer.startedLate }.map(\.id)), secondCopy: nil)
+                lateStarts: Set(armed.filter { $0.writer.startedLate }.map(\.id)), secondCopy: nil,
+                isCancelled: isCancelled)
             writers = [:]
             secondCopyState = nil
             armed = []
@@ -231,7 +233,7 @@ extension Studio {
                 return takeError
             }
             do throws(StudioError) {
-                try await completeLogged(take, level: true, wav: wav, seconds: seconds)
+                try await completeLogged(take, level: true, isCancelled: isCancelled, wav: wav, seconds: seconds)
             } catch {
                 return error
             }
@@ -244,15 +246,19 @@ extension Studio {
     }
 
     /// Finalize, the marker, the save, and the level of a stop off the main actor, then the outcome.
-    /// Call it only in a `serialized` turn, so its save does not race another package write.
-    func complete(_ take: Int, leavingUnreadable: Bool = false, level: Bool = false) async throws(StudioError) {
+    /// Call it only in a `serialized` turn, so its save does not race another package write. A cancelled take has no
+    /// range reports.
+    func complete(
+        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false, isCancelled: Bool = false
+    ) async throws(StudioError) {
         takeChain.begin(at: sessionRevision)  // Retry Finalize has no take start.
         defer { takeChain.end(at: sessionRevision) }
         transport = .finalizing(take: take)
         await environment.beforeFinalize()
-        let outcome = await completeTake(
+        var outcome = await completeTake(
             of: session, lock: lock, recordings: recordings, previous: url, leavingUnreadable: leavingUnreadable,
             level: level, takeMarkers: takeMarkers)
+        if isCancelled { outcome.rangeReports = [] }
         takeError = outcome.error
         if outcome.error == nil { takeEnded(outcome.session) } else { dropLiveTake() }
         try apply(outcome, name: .record)

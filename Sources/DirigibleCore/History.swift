@@ -99,6 +99,36 @@ public struct History: Hashable, Sendable {
         revision += 1
     }
 
+    /// Adds the new captures and files of `finalized` to the session and to each undo and redo entry, with no new
+    /// entry, so an undo keeps the pool entry of a file that is in the package. The recording of the session goes. The
+    /// revision goes up by one.
+    public mutating func addPool(of finalized: Session) {
+        let captures = finalized.captures.filter { session.captures[$0.key] == nil }
+        let files = finalized.files.filter { session.files[$0.key] == nil }
+        func added(_ entry: Entry) -> Entry {
+            var copy = entry.session
+            copy.addPool(captures, files)
+            return Entry(session: copy, agent: entry.agent, name: entry.name)
+        }
+        session.addPool(captures, files)
+        session.recording = nil
+        (undoStack, redoStack) = (undoStack.map(added), redoStack.map(added))
+        revision += 1
+    }
+
+    /// Records `finalized`, the session after a take or a placement. A take that only adds to the pool has no entry
+    /// (`addPool`), because its undo would show no change. The entry of a placement makes its segment unplaced again.
+    public mutating func finish(_ finalized: Session, name: Name) {
+        var pooled = session
+        pooled.addPool(finalized.captures, finalized.files)
+        pooled.recording = nil
+        if name == .record, finalized.files != session.files, pooled == finalized {
+            addPool(of: finalized)
+        } else {
+            edit(name: name) { $0 = finalized }
+        }
+    }
+
     /// Runs `body` on a copy of the session. A throw discards the copy. An edit that changes
     /// only `recording` or `archive` records no entry, because undo could not change it back. `agent` names the
     /// agent of an MCP edit (decision 0046), and `name` the change for the Undo and Redo titles.

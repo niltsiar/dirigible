@@ -2,10 +2,11 @@ import DirigibleAudio
 import DirigibleCore
 
 /// The warning lines of the last take, with one text for the commands and for `session_info`. `order` gives the order
-/// of the tracks.
+/// of the tracks. A cancelled take has no line of its result.
 package func takeWarnings(
     _ take: TakeResult?, _ reports: [RangeReport], order: [TrackID], sampleRate: Int
 ) -> [String] {
+    let take = take?.isCancelled == true ? nil : take
     var lines = take?.end == .diskLow ? ["the take stopped early because the disk is almost full."] : []
     lines += gapWarnings(take?.gaps ?? [:], order: order)
     lines += order.compactMap { track in
@@ -68,6 +69,8 @@ func liveTakeWarnings(_ studio: Studio, package: String) -> [String] {
     lines += studio.unplacedSegments.map { unplacedWarning($0) }
     lines += takeWarnings(
         studio.lastTake, studio.rangeReports, order: session.tracks.map(\.id), sampleRate: session.sampleRate)
-    if case .incomplete(_, let cause)? = studio.lastTake?.secondCopy { lines.append(secondCopyWarning(cause)) }
+    if let take = studio.lastTake, !take.isCancelled, case .incomplete(_, let cause)? = take.secondCopy {
+        lines.append(secondCopyWarning(cause))
+    }
     return lines
 }

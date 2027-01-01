@@ -11,8 +11,8 @@ enum RecordOverAction: Equatable {
 /// The ruler band over the track headers: the record-over warning as a chip, and the range readout of
 /// the waveform zoom in its own slot at the trailing end. The lanes do not move, and no ruler time
 /// is under it. The chip is a pull-down menu: the detail text, Go to End, Show Clip, and Turn Off
-/// Record for each track of the warning. It reads only the warning that the chrome loop writes on a
-/// change and the header width, so a play tick runs no body of it.
+/// Record for each track of the warning. A take has no such warning, so the pill of a take over a range
+/// is in the same place. A play tick changes no value that the body reads.
 struct RecordOverChip: View {
     /// The space between the chip and the edge of the header corner, in points.
     static let inset = 4.0
@@ -66,6 +66,9 @@ struct RecordOverChip: View {
             .padding(.horizontal, Self.inset)
             .padding(.vertical, 2)
             .frame(maxWidth: .infinity, maxHeight: TimelineRuler.thickness)
+        } else if let clock = model.takePillClock(in: .headers) {
+            TakePill(model: model, clock: clock, place: .headers)
+                .padding(.horizontal, Self.inset).frame(maxWidth: .infinity, alignment: .leading)
         } else {
             Spacer(minLength: 0)
         }

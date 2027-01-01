@@ -528,6 +528,9 @@
 "take.range.wait" = "Il take %1$lld inizia tra %2$@.";
 "take.range.read" = "Registrazione del take %1$lld. Restano %2$@.";
 "take.range.done" = "Il take %lld ha il suo intervallo. Si sente il vecchio audio.";
+"take.pill.wait" = "Attendi";
+"take.pill.read" = "Leggi";
+"take.pill.done" = "Fatto";
 "take.recovered" = "Il take %lld è stato recuperato.";
 "take.unplaced" = "Audio che non è su nessuna traccia:";
 "take.unplaced.redo" = "Con Ripristina, questo audio torna al suo posto.";

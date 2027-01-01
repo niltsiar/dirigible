@@ -528,6 +528,9 @@
 "take.range.wait" = "Take %1$lld beginnt in %2$@.";
 "take.range.read" = "Take %1$lld wird aufgenommen. Noch %2$@.";
 "take.range.done" = "Take %lld hat seinen Bereich. Das alte Audio läuft.";
+"take.pill.wait" = "Warte";
+"take.pill.read" = "Lies";
+"take.pill.done" = "Fertig";
 "take.recovered" = "Take %lld wurde wiederhergestellt.";
 "take.unplaced" = "Audio, das auf keiner Spur liegt:";
 "take.unplaced.redo" = "„Wiederholen“ bringt dieses Audio zurück.";

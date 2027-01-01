@@ -528,6 +528,9 @@
 "take.range.wait" = "O excerto %1$lld começa em %2$@.";
 "take.range.read" = "A gravar o excerto %1$lld. Tempo restante: %2$@.";
 "take.range.done" = "O excerto %lld já tem o seu intervalo. O áudio antigo está a tocar.";
+"take.pill.wait" = "Aguarde";
+"take.pill.read" = "Leia";
+"take.pill.done" = "Pronto";
 "take.recovered" = "O excerto %lld foi recuperado.";
 "take.unplaced" = "Áudio que não está em nenhuma faixa:";
 "take.unplaced.redo" = "Refazer traz este áudio de volta.";

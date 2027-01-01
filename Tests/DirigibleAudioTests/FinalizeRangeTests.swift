@@ -181,7 +181,7 @@ struct FinalizeRangeTests {
                 RangeTake.take(start: 191_999, length: 1, crossfades: Crossfades(start: 0, end: 2)!),
                 RangeTake.old(192_000..<480_000, crossfades: Crossfades(start: 2, end: 0)!),
             ])
-        #expect(outcome.segmentsWithNoClip == [])
+        #expect(outcome.rangeReports.map(\.noClip) == [[]])
     }
 
     /// The cases are take frames: a segment of 1 s before the playhead, at the end of the range, and 1 s after it.
@@ -194,7 +194,7 @@ struct FinalizeRangeTests {
             of: fixture.package.read(), lock: PackageLock(fixture.package.url))
 
         #expect(outcome.error == nil)
-        #expect(outcome.segmentsWithNoClip.map(\.stem) == ["take1-1-1"])
+        #expect(outcome.rangeReports.map(\.noClip) == [[SegmentName(take: 1, arm: 1, segment: 1)]])
         #expect(RangeTake.lane(outcome.session) == [RangeTake.old(0..<480_000)])
         #expect(outcome.session.files["take1-1-1"]?.length == 48_000)
         let wav = fixture.package.url.appending(path: "Clips/take1-1-1.wav")

@@ -196,7 +196,7 @@
 "error.segment.newer" = "L’audio %@ è stato creato da una versione più recente di Dirigible. Aggiorna Dirigible per posizionarlo.";
 "error.segment.newer.anchor" = "L\U2019audio %@ è stato creato da una versione più recente di Dirigible. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
 "error.segment.bad.audio" = "L\U2019audio %@ è danneggiato.";
-"alert.place.no.clip" = "L\U2019audio %@ finisce prima della testina del take. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
+"alert.place.no.clip" = "L\U2019audio %@ è fuori dall\U2019intervallo di tempo del take. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
 "error.segment.no.alignment" = "L\U2019ora di registrazione dell\U2019audio %@ non è nota. Usa \U201CPosiziona alla testina di riproduzione sulla traccia selezionata\U201D.";
 "error.segment.wav.in.use" = "Un altro file della sessione usa il nome di clip dell’audio %@.";
 "error.export.exists" = "Esiste già un elemento con questo nome. Scegli un altro nome.";

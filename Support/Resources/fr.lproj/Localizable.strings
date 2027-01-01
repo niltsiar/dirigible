@@ -196,7 +196,7 @@
 "error.segment.newer" = "L’audio %@ a été créé par une version plus récente de Dirigible. Mettez à jour Dirigible pour le placer.";
 "error.segment.newer.anchor" = "L\U2019audio %@ a été créé par une version plus récente de Dirigible. Utilisez \U00AB Placer à la tête de lecture sur la piste sélectionnée ».";
 "error.segment.bad.audio" = "L\U2019audio %@ est endommagé.";
-"alert.place.no.clip" = "L\U2019audio %@ se termine avant la tête de lecture de la prise. Utilisez \U00AB\U00A0Placer à la tête de lecture sur la piste sélectionnée\U00A0\U00BB.";
+"alert.place.no.clip" = "L\U2019audio %@ est en dehors de la plage temporelle de la prise. Utilisez \U00AB\U00A0Placer à la tête de lecture sur la piste sélectionnée\U00A0\U00BB.";
 "error.segment.no.alignment" = "L\U2019heure d\U2019enregistrement de l\U2019audio %@ est inconnue. Utilisez \U00AB Placer à la tête de lecture sur la piste sélectionnée ».";
 "error.segment.wav.in.use" = "Un autre fichier de la session utilise le nom de clip de l’audio %@.";
 "error.export.exists" = "Un élément portant ce nom existe déjà. Choisissez un autre nom.";

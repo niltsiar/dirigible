@@ -196,7 +196,7 @@
 "error.segment.newer" = "The audio %@ was made by a newer version of Dirigible. Update Dirigible to place it.";
 "error.segment.newer.anchor" = "The audio %@ was made by a newer version of Dirigible. Use Place at Playhead on Selected Track.";
 "error.segment.bad.audio" = "The audio %@ is damaged.";
-"alert.place.no.clip" = "The audio %@ ends before the take playhead. Use Place at Playhead on Selected Track.";
+"alert.place.no.clip" = "The audio %@ is outside the time range of its take. Use Place at Playhead on Selected Track.";
 "error.segment.no.alignment" = "The recorded time of the audio %@ isn't known. Use Place at Playhead on Selected Track.";
 "error.segment.wav.in.use" = "Another file of the session uses the clip name of the audio %@.";
 "error.export.exists" = "An item with this name already exists. Choose another name.";

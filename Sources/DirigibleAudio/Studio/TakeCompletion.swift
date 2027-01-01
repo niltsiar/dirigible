@@ -13,8 +13,8 @@ struct OpenedPackage: Sendable {
     var notAudioSegments: Set<SegmentName> = []
     /// The pending take that the recovery finalized.
     var recoveredTake: Recording? = nil
-    /// `TakeOutcome.lostReadings` of that recovery.
-    var lostReadings: Set<TrackID> = []
+    /// `TakeOutcome.rangeReports` of that recovery.
+    var rangeReports: [RangeReport] = []
     /// The pool files that are not whole (decision 0016).
     var missingMedia: [FileID: MediaFault] = [:]
     /// The backups of the package, newest first (decision 0043).
@@ -31,12 +31,8 @@ struct TakeOutcome: Sendable {
     var segmentsWithAudio: [SegmentName]
     /// The segments whose CAF opens but is not audio (decision 0037).
     var notAudioSegments: Set<SegmentName> = []
-    /// The segments of the take that have a file and no clip, in name order: no frame of their audio
-    /// is from the take playhead to the end of the range of the take.
-    var segmentsWithNoClip: [SegmentName] = []
-    /// The tracks where a take over a range is on the timeline and no reading holds the audio that it replaced
-    /// (decision 0090). The save kept a backup that has that audio. An Undo gives it back too, where there is one.
-    var lostReadings: Set<TrackID> = []
+    /// Empty for a take or a placement with no range, and with an error.
+    var rangeReports: [RangeReport] = []
     /// The package path that the lock holds (`packageIdentity` form). Nil when the package left
     /// its volume.
     var package: URL?
@@ -50,6 +46,9 @@ struct TakeOutcome: Sendable {
     /// The take anchors after the writes, or the read fault, which never sets `error` (decision
     /// 0061). Nil when the package left its volume.
     var takeAnchors: TakeAnchorRead? = nil
+
+    /// The tracks with `RangeReport.losesReading`.
+    var lostReadings: Set<TrackID> { Set(rangeReports.filter(\.losesReading).map(\.track)) }
 }
 
 /// The recovery marker of decision 0004, in the package root.
@@ -117,7 +116,7 @@ func marker(in package: URL) -> URL { package.appending(path: "recovery-attempt"
     return OpenedPackage(
         lock: lock, package: outcome.package ?? identity, session: outcome.session, takeError: outcome.error,
         segmentsWithAudio: outcome.segmentsWithAudio, notAudioSegments: outcome.notAudioSegments,
-        recoveredTake: outcome.error == nil ? session.recording : nil, lostReadings: outcome.lostReadings,
+        recoveredTake: outcome.error == nil ? session.recording : nil, rangeReports: outcome.rangeReports,
         missingMedia: outcome.missingMedia ?? [:], backups: outcome.backups ?? Backup.all(in: package),
         takeAnchors: outcome.takeAnchors ?? TakeAnchors.result(package))
 }
@@ -153,15 +152,14 @@ nonisolated func completeTake(
         return TakeOutcome(session: session, error: .file(error), segmentsWithAudio: [], package: nil)
     }
     func outcome(
-        _ session: Session, _ error: StudioError?, noClip: [SegmentName] = [], lostReadings: Set<TrackID> = [],
-        beforeLevel: Session? = nil
+        _ session: Session, _ error: StudioError?, rangeReports: [RangeReport] = [], beforeLevel: Session? = nil
     ) -> TakeOutcome {
         let identity = packageIdentity(package)
         recordings?.set(identity, active: session.recording != nil, previous: previous)
         let scan = scanSegments(in: package)
         return TakeOutcome(
             session: session, error: error, segmentsWithAudio: scan.withAudio, notAudioSegments: scan.notAudio,
-            segmentsWithNoClip: noClip, lostReadings: lostReadings, package: identity,
+            rangeReports: rangeReports, package: identity,
             missingMedia: try? checkMedia(session, package: package), beforeLevel: beforeLevel,
             backups: Backup.all(in: package), takeAnchors: TakeAnchors.result(package))
     }
@@ -182,9 +180,10 @@ nonisolated func completeTake(
         return outcome(session, .file(error))
     }
     let finalized = take.session
-    let noClip = segmentsWithNoClip(of: finalized, before: session)
     func ended(_ session: Session, beforeLevel: Session? = nil) -> TakeOutcome {
-        outcome(session, nil, noClip: noClip, lostReadings: take.lostReadings, beforeLevel: beforeLevel)
+        outcome(
+            session, nil, rangeReports: rangeReports(of: take, in: session, package: package, isPlacement: false),
+            beforeLevel: beforeLevel)
     }
     guard level else { return ended(finalized) }
     let leveled: Session
@@ -229,14 +228,6 @@ func takeClips(of finalized: Session, before: Session) -> [Clip] {
     finalized.tracks.flatMap(\.clips).filter { before.files[$0.file] == nil }
 }
 
-/// The segments of a take that have a file and no clip in `finalized`, in name order. `before` is the session
-/// before the finalize.
-private func segmentsWithNoClip(of finalized: Session, before: Session) -> [SegmentName] {
-    let placed = Set(takeClips(of: finalized, before: before).map(\.file))
-    return finalized.files.keys.filter { before.files[$0] == nil && !placed.contains($0) }
-        .compactMap { SegmentName(stem: $0.rawValue) }.sorted()
-}
-
 /// The placement of decision 0021, off the main actor, in the package that `lock` holds now: the
 /// disk check, the anchor read, the target, the per-segment finalize, and the save. A throw or a
 /// refusal gives the input session and the error; then `session.xml` does not change and no WAV
@@ -255,13 +246,13 @@ private func segmentsWithNoClip(of finalized: Session, before: Session) -> [Segm
     } catch {
         return TakeOutcome(session: session, error: .file(error), segmentsWithAudio: [], package: nil)
     }
-    func outcome(_ session: Session, _ error: StudioError?, lostReadings: Set<TrackID> = []) -> TakeOutcome {
+    func outcome(_ session: Session, _ error: StudioError?, rangeReports: [RangeReport] = []) -> TakeOutcome {
         let identity = packageIdentity(package)
         if identity != previous { recordings?.set(identity, active: session.recording != nil, previous: previous) }
         let scan = scanSegments(in: package)
         return TakeOutcome(
             session: session, error: error, segmentsWithAudio: scan.withAudio, notAudioSegments: scan.notAudio,
-            lostReadings: lostReadings, package: identity,
+            rangeReports: rangeReports, package: identity,
             missingMedia: try? checkMedia(session, package: package), backups: Backup.all(in: package),
             takeAnchors: TakeAnchors.result(package))
     }
@@ -297,5 +288,7 @@ private func segmentsWithNoClip(of finalized: Session, before: Session) -> [Segm
     } catch {
         return outcome(session, .file(error))
     }
-    return outcome(placed.session, nil, lostReadings: placed.lostReadings)
+    return outcome(
+        placed.session, nil,
+        rangeReports: rangeReports(of: placed, in: placed.session, package: package, isPlacement: true))
 }

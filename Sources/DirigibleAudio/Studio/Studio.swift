@@ -65,9 +65,9 @@ import Observation
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized
     /// nothing, and after a new take starts. `take finalize` reads its armed tracks.
     public private(set) var recoveredTake: Recording?
-    /// The tracks whose old audio the last take or placement replaced with no reading that holds it (decision 0090).
-    /// Empty from the start of the next take.
-    public private(set) var lostReadings: Set<TrackID> = []
+    /// The reports of the takes and placements over a range since the last take start. `rangeReports` gives the facts
+    /// that still hold.
+    private(set) var takeReports: [RangeReport] = []
     /// The markers that the user added at the record head of the last take (F107).
     @ObservationIgnored var takeMarkers: Set<MarkerID> = []
 
@@ -208,7 +208,7 @@ import Observation
         self.backups = opened.backups
         self.takeSyncState = TakeSyncState(opened.session, anchors: opened.takeAnchors)
         environment.log = log
-        lostReadings = opened.lostReadings
+        takeReports = opened.rangeReports
     }
 
     /// Opens the package and runs recovery (decision 0004). No file I/O runs on the main actor.
@@ -303,7 +303,7 @@ import Observation
         takeChain.begin(at: sessionRevision)
         (saveError, savedRevision) = (nil, sessionRevision)  // The start save wrote the whole session.
         url = started.package
-        (lastTake, recoveredTake, takeMarkers, lostReadings) = (nil, nil, [], [])
+        (lastTake, recoveredTake, takeMarkers, takeReports) = (nil, nil, [], [])
         generation += 1
     }
 
@@ -318,7 +318,7 @@ import Observation
         if let backups = outcome.backups { self.backups = backups }
         if let anchors = outcome.takeAnchors { takeSyncState.store(anchors, session: session) }
         if let error = outcome.error { throw error }
-        (saveError, lostReadings) = (nil, outcome.lostReadings)
+        (saveError, takeReports) = (nil, takeReports.replacing(with: outcome.rangeReports, in: session))
         let before = session.files
         if let beforeLevel = outcome.beforeLevel { history.edit(name: name) { $0 = beforeLevel } }
         history.edit(name: outcome.beforeLevel == nil ? name : .autoLevel) { $0 = outcome.session }

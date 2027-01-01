@@ -2,7 +2,7 @@ import DirigibleCore
 import Foundation
 
 /// A passage further than this under `clipTarget` has no speech: a pause or room tone.
-private let speechFloor = 15.0
+let speechFloor = 15.0
 
 /// Levels the new clips of a take over a range to the passage that they replace (decision 0031 **At stop**).
 /// `before` is the session with the pending take, and `take` is the result of its finalize. The new clips of one track

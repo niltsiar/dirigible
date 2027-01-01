@@ -110,9 +110,10 @@ extension CaptureCommand {
             abstract: "Place one segment that is not on the timeline, and write its clip ID.",
             discussion: """
                 The default is the track of its arm at its recorded time, from the take anchor that the end of the \
-                take wrote (decision 0021). A segment with no frame after the take playhead becomes a file with no \
-                clip: stdout stays empty, and a warning goes to stderr. Exit 1 when the segment is refused, 2 when \
-                the package cannot be read or written, is locked, or has a take that is not finalized.
+                take wrote (decision 0021). A segment with no audio between the take playhead and the end of the \
+                range of the take becomes a file with no clip: stdout stays empty, and a warning goes to stderr. \
+                Exit 1 when the segment is refused, 2 when the package cannot be read or written, is locked, or \
+                has a take that is not finalized.
                 """)
         @OptionGroup var package: PackageArgument
         @Argument(help: "The segment, for example take3-1-2.", transform: parseSegment) var segment: SegmentName
@@ -167,8 +168,10 @@ private func placeSegment(
         if let clip = try await studio.place(segment, on: track, at: start) {
             print(clip.rawValue)
         } else {
-            warn("no clip: the segment ends before the take playhead")
+            warn("no clip: the audio of the segment is before the take playhead, or after the end of the take range")
         }
+        let (order, rate) = (studio.session.tracks.map(\.id), studio.session.sampleRate)
+        for line in rangeWarnings(studio.rangeReports, order: order, sampleRate: rate) { warn(line) }
     } catch {
         throw fail(error.message(package: package.path), code: refusedCode(error))
     }
@@ -300,8 +303,8 @@ private func refusedCode(_ error: StudioError) -> Int32 {
 
 /// The end of `record` and `take finalize` (decision 0013): the clip IDs of take `take` on
 /// stdout, then one warning line for each unplaced segment, a disk-low stop, each armed track
-/// with a gap, each silent armed track, each armed track with a late start, and each armed track
-/// with no clip of the take. Returns the lowest code that applies of 3, 4, and 5, else 0.
+/// with a gap, each silent armed track, each armed track with a late start, each fact of the range
+/// reports, and each armed track with no clip of the take. Returns the lowest code that applies of 3, 4, and 5, else 0.
 @MainActor
 func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResult?) -> Int32 {
     var codes: [Int32] = []
@@ -324,7 +327,9 @@ func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResu
     // The track has a clip, so a silence line adds no exit code (A9).
     for line in silenceWarnings(result?.silent ?? [:], armed: armed) { warn(line) }
     for line in noSignalWarnings(result?.noSignal ?? [], armed: armed) { warn(line) }
-    for line in lateStartWarnings(result?.lateStarts ?? [], armed: armed) { warn(line) }
+    let reports = studio.rangeReports
+    for line in lateStartWarnings(result?.lateStarts(besides: reports) ?? [], armed: armed) { warn(line) }
+    for line in rangeWarnings(reports, order: armed, sampleRate: studio.session.sampleRate) { warn(line) }
     if let take {
         for track in armed where !(studio.session.track(track)?.clips.contains { clips.contains($0.id) } ?? false) {
             warn("track \"\(track)\" has no clip from take \(take).")

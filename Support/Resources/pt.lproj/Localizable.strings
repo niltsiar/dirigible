@@ -196,7 +196,7 @@
 "error.segment.newer" = "O áudio %@ foi criado por uma versão mais recente do Dirigible. Atualize o Dirigible para posicioná-lo.";
 "error.segment.newer.anchor" = "O áudio %@ foi criado por uma versão mais recente do Dirigible. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
 "error.segment.bad.audio" = "O áudio %@ está danificado.";
-"alert.place.no.clip" = "O áudio %@ termina antes do cursor da tomada. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
+"alert.place.no.clip" = "O áudio %@ está fora do intervalo de tempo da tomada. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
 "error.segment.no.alignment" = "O horário de gravação do áudio %@ é desconhecido. Use \U201CPosicionar no Cursor de Reprodução na Pista Selecionada\U201D.";
 "error.segment.wav.in.use" = "Outro arquivo da sessão usa o nome de clipe do áudio %@.";
 "error.export.exists" = "Já existe um item com este nome. Escolha outro nome.";

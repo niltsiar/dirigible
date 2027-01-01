@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "Das Audio %@ liegt außerhalb des Zeitbereichs der Aufnahme. Verwende \U201EAn Abspielposition auf ausgewählter Spur platzieren\U201C.";
 "alert.record.selection.none.title" = "Wähle den Teil aus, den du neu aufnehmen möchtest.";
 "alert.record.selection.none.body" = "Ziehe über eine Spur oder wähle Wörter im Transkript aus. Drücke dann Umschalt-P.";
-"alert.record.selection.arm.title" = "Keine Spur ist für die Aufnahme aktiviert.";
+"alert.record.selection.arm.title" = "Keine ausgewählte Spur mit Eingang ist für die Aufnahme aktiviert.";
 "alert.record.selection.arm.body" = "Aktiviere eine Spur oder klicke auf ihren Header. Drücke dann Umschalt-P.";
 "alert.record.selection.input.title" = "Für %@ ist kein Eingang gewählt.";
 "alert.record.selection.input.body" = "Wähle einen Eingang im Header der Spur. Drücke dann Umschalt-P.";

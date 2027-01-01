@@ -200,7 +200,7 @@
 "alert.place.no.clip" = "The audio %@ is outside the time range of its take. Use Place at Playhead on Selected Track.";
 "alert.record.selection.none.title" = "Select the part to record again.";
 "alert.record.selection.none.body" = "Drag over a lane, or select words in the transcript. Then press Shift-P.";
-"alert.record.selection.arm.title" = "No track is armed.";
+"alert.record.selection.arm.title" = "No selected track with an input is armed.";
 "alert.record.selection.arm.body" = "Arm a track, or click its header. Then press Shift-P.";
 "alert.record.selection.input.title" = "There's no input for %@.";
 "alert.record.selection.input.body" = "Choose an input in the track header. Then press Shift-P.";

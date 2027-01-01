@@ -4,6 +4,16 @@ Dirigible records and edits podcasts. A session holds tracks, clips of audio fil
 
 ## Language
 
+### Takes
+
+**Passage**:
+A range of one track that was recorded more than once. The session keeps each of its readings (decision 0090).
+_Avoid_: region, segment
+
+**Reading**:
+One recording of a passage, with a number that counts from 1. One reading plays, and the session keeps the others (decision 0090).
+_Avoid_: version, alternative, take (a take can record on several tracks, and each track gets its own reading)
+
 ### Transcripts
 
 **Transcript**:

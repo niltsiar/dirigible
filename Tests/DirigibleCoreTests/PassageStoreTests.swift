@@ -129,6 +129,17 @@ struct PassageStoreTests {
         #expect(after.clip(part)?.clip.link == nil)
     }
 
+    /// Each take asks for the ID "new".
+    @Test func aNewPassageGetsTheFirstFreeID() throws {
+        var session = try ReadingUseTests.session()
+        for (start, file) in [(60, "take"), (70, "take2"), (80, "take3")] as [(Frames, FileID)] {
+            session = try Self.take(session, over: start..<(start + 5), file: file)
+        }
+
+        #expect(session.passages.map(\.id) == ["p", "new", "new-2", "new-3"])
+        #expect(session.clip("take2")?.clip.link?.passage == "new-2")
+    }
+
     @Test func aTakeOverSilenceStoresNothing() throws {
         var session = try ReadingUseTests.session()
         try session.clear(50..<200, on: ["t"])

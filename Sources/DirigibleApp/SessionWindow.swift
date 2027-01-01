@@ -224,6 +224,8 @@ import SwiftUI
     @ObservationIgnored var notice = AgentTakeNotice()
     /// The window grant of an agent and its clock (decision 0050).
     var agentRecord = AgentRecordState()
+    /// True while the start of a take over a selection runs: Esc cancels it.
+    @ObservationIgnored var startsRangeTake = false
     /// The space for the finalize of the pending take, when one waits.
     private(set) var pendingSpace: (needed: Int64, free: Int64)?
 

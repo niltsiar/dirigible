@@ -10,7 +10,7 @@ extension SessionWindow {
     /// its alert, and a busy window beeps. On an archived window it runs the unarchive and starts no take.
     func recordSelection() async {
         if idleStudio?.isArchived == true { return unarchiveFirst(then: nil) }
-        guard !consentHoldsRecord, let studio = idleStudio else { return beep() }
+        guard !consentHoldsRecord, !startsRangeTake, let studio = idleStudio else { return beep() }
         endCheckingConsent()
         commitDrafts()
         saveCorrection()
@@ -22,6 +22,7 @@ extension SessionWindow {
             alert = .recordSelection(error)
             return
         }
+        startsRangeTake = true
         let start = await startTake(
             armed: scope.tracks, playhead: scope.range.lowerBound, timed: .fixed(until: scope.range.upperBound),
             preRoll: app?.preRollSeconds ?? PreRollSetting.standard
@@ -31,6 +32,7 @@ extension SessionWindow {
             let now = try? timeline.selection.recordScope(in: studio.session, armed: armed)
             return now == scope && studio.sessionRevision == revision ? nil : .grantChanged
         }
+        startsRangeTake = false
         if case .refused = start { alert = .recordSelectionChanged }
         if start.isBusy { beep() }
         guard case .started(let take) = start else { return }

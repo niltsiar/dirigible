@@ -3,6 +3,7 @@ import DirigibleCore
 import DirigibleTimeline
 import SwiftUI
 import Testing
+import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -166,6 +167,53 @@ import Testing
         #expect(model.timeline.selection == .none)
         await model.stop()
         await until("the take ends") { studio.transport == .idle }
+        await model.close()
+    }
+
+    /// The start waits before its save, and then opens the microphone of Host.
+    @Test func escWhileTheTakeStartsCancelsTheTake() async throws {
+        let (model, studio, window, view) = try await base.open()
+        try #require(window.makeFirstResponder(view.lanes))
+        model.timeline.selection = RecordSelectionTests.second
+        let gate = EventGate()
+        defer { gate.open() }
+        studio.environment.beforeTakeSave = { await gate.wait() }
+        try press(window)
+        await until("the start waits") { gate.waiting }
+
+        escape(window)
+        escape(window)
+        gate.open()
+
+        await until("the take ends") { studio.isIdle && studio.lastTake != nil }
+        #expect(studio.lastTake?.isCancelled == true, "the take went on after Esc")
+        #expect(studio.pendingTake == nil && studio.clipIDs(ofTake: 1).isEmpty && !studio.canUndo)
+        #expect(model.timeline.selection == RecordSelectionTests.second && model.alert == nil)
+        await model.close()
+    }
+
+    @Test func escDuringTheMicrophonePromptStartsNoTake() async throws {
+        let (model, studio, window, view) = try await base.open()
+        try #require(window.makeFirstResponder(view.lanes))
+        model.timeline.selection = RecordSelectionTests.second
+        let (prompt, granted) = (EventGate(), OSAllocatedUnfairLock(initialState: false))
+        defer { prompt.open() }
+        studio.environment.microphoneAccess = { granted.withLock { $0 } ? nil : .notDetermined }
+        model.requestMicrophoneAccess = {
+            await prompt.wait()
+            granted.withLock { $0 = true }
+            return true
+        }
+        let record = Task { await model.recordSelection() }
+        await until("the prompt waits") { prompt.waiting }
+
+        escape(window)
+        prompt.open()
+        await record.value
+
+        #expect(studio.isIdle && studio.lastTake == nil, "the take started after Esc")
+        #expect(model.timeline.selection == RecordSelectionTests.second && model.alert == nil)
+        #expect(await base.press(model, studio) != nil, "the next press")
         await model.close()
     }
 

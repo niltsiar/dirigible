@@ -189,15 +189,6 @@ package struct SessionView: Encodable {
         let image: String?
     }
 
-    struct RecordingView: Encodable {
-        let take: Int
-        let playheadFrame: Int
-        let takeStartHostTimeNanos: UInt64
-        let armedTracks: [String]
-        /// True for a pre-roll take; left out for a plain take.
-        let preRoll: Bool?
-    }
-
     /// The sync state of one take with audio (decision 0061): `offset` for `inSync`, `from` and
     /// `shifts` for `broken`.
     struct TakeSyncView: Encodable {
@@ -300,11 +291,7 @@ package struct SessionView: Encodable {
         takeSyncFaults = faults.isEmpty ? nil : faults
         let kept = raw.sorted { $0.key < $1.key }.map { RawKeptView(segment: $0.key.stem, reason: $0.value.keptReason) }
         rawKept = kept.isEmpty ? nil : kept
-        recording = session.recording.map {
-            RecordingView(
-                take: $0.take, playheadFrame: $0.playheadFrame.count, takeStartHostTimeNanos: $0.takeStartHostTimeNanos,
-                armedTracks: $0.armedTracks.map(\.rawValue), preRoll: $0.isPreRoll ? true : nil)
-        }
+        recording = session.recording.map(RecordingView.init)
     }
 
     /// The keys of `info --json --compact` and of `session_info` with `compact`: what an agent

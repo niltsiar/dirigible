@@ -81,18 +81,46 @@ extension PassageStoreTests {
         try Self.expectSound(of: join.stored, in: after, as: session)
     }
 
-    /// The take is only over the first part of "p". A swap of "p" is not possible before the take, because "q" and "r"
-    /// are between its parts.
-    @Test func aPassageBetweenTwoPartsOfAnotherOneJoins() throws {
+    struct Runs: CustomTestStringConvertible {
+        let range: Range<Frames>
+        /// The number and the length of each reading of "p" after the take.
+        let readings: [Int: Frames]
+        /// The passages that the take does not join.
+        let others: [PassageID]
+        /// The linked clips of "p" after the take.
+        let linked: [Range<Frames>]
+        let stored: [Stored]
+        var testDescription: String { "\(range)" }
+    }
+
+    /// The last half of "p" is at 145 to 150, and a clip covers its last 2 frames. "q" and "r" are between the halves. A
+    /// neighbor cuts an old reading only at the end of the passage.
+    @Test(arguments: [
+        Runs(
+            range: 100..<103, readings: [1: 10, 2: 5, 3: 5], others: ["r", "q"], linked: [100..<103, 103..<105],
+            stored: []),
+        Runs(
+            range: 103..<121, readings: [1: 33, 2: 28, 3: 26, 5: 28, 6: 28], others: ["r"],
+            linked: [100..<103, 103..<121, 121..<128], stored: [("q", 1, 3), ("q", 3, 5)]),
+        Runs(
+            range: 146..<147, readings: [1: 8, 2: 3, 3: 3], others: ["r", "q"],
+            linked: [145..<146, 146..<147, 147..<148], stored: []),
+        Runs(
+            range: 103..<146, readings: [1: 8, 2: 48, 3: 46, 5: 48, 6: 48, 8: 48], others: [],
+            linked: [100..<103, 103..<146, 146..<148], stored: [("q", 1, 3), ("q", 3, 5), ("r", 1, 6)]),
+    ])
+    func aTakeJoinsOnlyTheRunsThatItReaches(runs: Runs) throws {
         var session = try Self.passages()
         try session.move(session.split("A", at: 105), to: "t", start: 145)
+        try session.place(Clip(id: "Z", file: "g", start: 148, offset: 200, length: 2), on: "t")
 
-        let after = try Self.take(session, over: 100..<103)
+        let after = try Self.take(session, over: runs.range)
 
-        #expect(after.passages.map(\.id) == ["p"])
-        #expect(after.passages.first?.readings.map(\.number) == [1, 2, 3, 5, 6, 8])
-        #expect(after.passages.first?.readings.map(\.length) == [10, 50, 48, 50, 50, 50])
-        try Self.expectSound(of: [("q", 1, 3), ("q", 3, 5), ("r", 1, 6)], in: after, as: session)
+        let passage = try #require(after.passages.first { $0.id == "p" })
+        #expect(Dictionary(uniqueKeysWithValues: passage.readings.map { ($0.number, $0.length) }) == runs.readings)
+        #expect(after.passages.filter { $0.id != "p" } == session.passages.filter { runs.others.contains($0.id) })
+        #expect(after.tracks[0].clips.filter { $0.link?.passage == "p" }.map(\.range) == runs.linked)
+        try Self.expectSound(of: runs.stored, in: after, as: session)
     }
 
     @Test func passagesThatOnlyTouchTheRangeStay() throws {

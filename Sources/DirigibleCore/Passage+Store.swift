@@ -5,7 +5,7 @@ extension Session {
     ///
     /// The take is the new reading, and it plays. Each passage that the take joins (`joinedPassages(of:over:on:)`) goes
     /// into the earliest one, and each older reading grows to the full range with the audio that played around its
-    /// passage. With none, the take makes a passage with the first free ID of `id`, `id`-2, and so on. A take over
+    /// runs. With none, the take makes a passage with the first free ID of `id`, `id`-2, and so on. A take over
     /// silence makes none and returns false. No sound of the timeline changes. A throw changes nothing.
     @discardableResult
     package mutating func storeReading(
@@ -85,36 +85,54 @@ extension Session {
             movedBy: move, on: track)
     }
 
-    /// The passages that a take over `range` of `track` joins, the earliest first, and the range of them all. A passage
-    /// joins when its visible range shares a frame with the joined range, which then grows to it.
+    /// The passages that a take over `range` of `track` joins, the earliest first, and the range of them all. A run joins
+    /// when it shares a frame with the joined range, which then grows to it. So a part that another clip separates from
+    /// the take stays out, with the audio between.
     ///
     /// Only a passage that `present` has as it is here can join. So a passage with parts on two armed tracks goes with
     /// the first one.
     private func joinedPassages(
         of present: [Passage], over range: Range<Frames>, on track: Track
     ) -> (joined: [JoinedPassage], span: Range<Frames>) {
-        var rest: [JoinedPassage] = []
-        for passage in passages where present.contains(passage) {
-            guard let own = passageRange(passage.id, on: track.id),
-                let first = track.clips.first(where: { $0.link?.passage == passage.id })
-            else { continue }
-            rest.append(JoinedPassage(passage: passage, range: own, start: first.start))
+        var rest = passages.filter(present.contains).flatMap { runs(of: $0, on: track) }
+        var (joined, span): ([PassageID: JoinedPassage], Range<Frames>) = ([:], range)
+        while let next = rest.firstIndex(where: { $0.visible.overlaps(span) }) {
+            let run = rest.remove(at: next)
+            span = span.union(run.visible)
+            joined[run.passage.id] = joined[run.passage.id].map { $0.union(run) } ?? run
         }
-        var (joined, span): ([JoinedPassage], Range<Frames>) = ([], range)
-        while let next = rest.firstIndex(where: { $0.range.visible.overlaps(span) }) {
-            let join = rest.remove(at: next)
-            let visible = join.range.visible
-            span = min(span.lowerBound, visible.lowerBound)..<max(span.upperBound, visible.upperBound)
-            joined.append(join)
+        return (joined.values.sorted { $0.start < $1.start }, span)
+    }
+
+    /// The runs of the passage on `track`, in order: each row of its clips with no other clip between them.
+    private func runs(of passage: Passage, on track: Track) -> [JoinedPassage] {
+        guard let range = passageRange(passage.id, on: track.id) else { return [] }
+        let lane = track.clips
+        var rows: [ClosedRange<Int>] = []
+        for index in lane.indices where lane[index].link?.passage == passage.id {
+            if let last = rows.last, last.upperBound == index - 1 {
+                rows[rows.count - 1] = last.lowerBound...index
+            } else {
+                rows.append(index...index)
+            }
         }
-        return (joined.sorted { $0.start < $1.start }, span)
+        return rows.enumerated().map { at, row in
+            let (isFirst, isLast) = (at == 0, at == rows.count - 1)
+            let first = lane[row.lowerBound]
+            let start = isFirst ? range.visible.lowerBound : first.start
+            let end = isLast ? range.visible.upperBound : lane[row.upperBound].end
+            return JoinedPassage(
+                passage: passage, range: range, visible: start..<end,
+                coveredAtStart: isFirst ? range.coveredAtStart : .zero,
+                coveredAtEnd: isLast ? range.coveredAtEnd : .zero, start: first.start)
+        }
     }
 
     /// The frames of the reading that plays that the last swap did not place and that no neighbor covers now, at
     /// their places on the timeline. They are silent there.
     private func unplacedClips(of joined: JoinedPassage, on track: Track, taken: inout Set<ClipID>) -> [Clip] {
         listedClips(of: joined.passage, on: track, in: joined.range, taken: &taken)
-            .parts(in: joined.range.visible, movedBy: .zero)
+            .parts(in: joined.visible, movedBy: .zero)
     }
 
     /// Gives each clip of the track at `index` that is in `range` its place there as its link.
@@ -164,22 +182,36 @@ extension Session {
     }
 }
 
-/// A passage that a take joins, with its range and the start of its first clip before the take.
+/// The runs of a passage that a take joins, before the take.
 private struct JoinedPassage {
     let passage: Passage
+    /// The range of the passage, also with the runs that do not join.
     let range: PassageRange
+    /// From the first run to the last one, with the silence at an end of the passage and no frame under a neighbor.
+    let visible: Range<Frames>
+    /// The frames under a neighbor. They are 0 at a run that has no end of the passage: no neighbor covers a part of an
+    /// older reading there.
+    let coveredAtStart: Frames
+    let coveredAtEnd: Frames
+    /// The start of the first clip.
     let start: Frames
 
-    /// A reading that does not play, as the reading `number` over `span`: the audio that played before the passage, the
-    /// reading, and the audio that played after it. The reading loses the frames that a neighbor covers, because they
+    func union(_ run: JoinedPassage) -> JoinedPassage {
+        JoinedPassage(
+            passage: passage, range: range, visible: visible.union(run.visible),
+            coveredAtStart: max(coveredAtStart, run.coveredAtStart), coveredAtEnd: max(coveredAtEnd, run.coveredAtEnd),
+            start: min(start, run.start))
+    }
+
+    /// A reading that does not play, as the reading `number` over `span`: the audio that played before the runs, the
+    /// reading, and the audio that played after them. The reading loses the frames that a neighbor covers, because they
     /// are not in `span`. With no other audio, it stays whole.
     func extended(
         _ reading: Reading, number: Int, to span: Range<Frames>, of track: Track, taken: inout Set<ClipID>
     ) -> Reading {
-        let visible = range.visible
         var kept = Frames.zero..<reading.length
-        if range.coveredAtStart < reading.length - range.coveredAtEnd {
-            let uncovered = range.coveredAtStart..<(reading.length - range.coveredAtEnd)
+        if coveredAtStart < reading.length - coveredAtEnd {
+            let uncovered = coveredAtStart..<(reading.length - coveredAtEnd)
             if reading.clips.contains(where: { $0.range.overlaps(uncovered) }) { kept = uncovered }
         }
         let start = visible.lowerBound - span.lowerBound
@@ -191,6 +223,13 @@ private struct JoinedPassage {
         return Reading(
             number: number, clips: Session.withOwnIDs(clips, taken: &taken),
             in: .zero..<(end + (span.upperBound - visible.upperBound)))
+    }
+}
+
+extension Range<Frames> {
+    /// The smallest range that holds both.
+    fileprivate func union(_ other: Self) -> Self {
+        Swift.min(lowerBound, other.lowerBound)..<Swift.max(upperBound, other.upperBound)
     }
 }
 

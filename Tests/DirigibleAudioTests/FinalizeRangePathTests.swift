@@ -70,7 +70,12 @@ struct FinalizeRangePathTests {
                         Reading(number: 2, length: 96_000, clips: [new]),
                     ], files: studio.session.files)
             ])
-        #expect(studio.lostReadings.isEmpty)
+        // The level of the stop brings the 400 ms after the range over the limit of speech. No other path levels.
+        #expect(
+            studio.rangeReports == [
+                RangeReport(
+                    take: 1, track: "t1", end: 192_000, speechAfterEnd: path == .stop ? "take1-1-1" : nil)
+            ])
     }
 
     /// The passage in the range has the highest number of the file format, so it cannot get one more reading.
@@ -82,13 +87,27 @@ struct FinalizeRangePathTests {
             try RangeTake.addPassage(96_000..<192_000, playing: Reading.numbers.upperBound, to: &$0)
         }
 
-        #expect(studio.lostReadings == ["t1"])
+        #expect(studio.rangeReports.filter(\.losesReading).map(\.track) == ["t1"])
         let lane = try #require(studio.session.track("t1")).clips
         #expect(lane.map(\.file) == ["old", "take1-1-1", "old"])
         #expect(lane.map(\.range) == [0..<96_000, 96_000..<192_000, 192_000..<480_000])
         #expect(lane.allSatisfy { $0.link == nil } && studio.session.passages.isEmpty)
         #expect(studio.pendingTake == nil && studio.takeError == nil)
         #expect(fixture.backups().contains { $0.passages.map(\.id) == ["p"] })
+    }
+
+    /// An Undo gives a session with no clip of the take, as File > Revert To does.
+    @Test func theReportGoesWithTheTakeAndComesBack() async throws {
+        let studio = try await studio(.stop, RangeTake(pending: false)) {
+            try RangeTake.addPassage(96_000..<192_000, playing: Reading.numbers.upperBound, to: &$0)
+        }
+        try #require(studio.rangeReports.map(\.losesReading) == [true])
+
+        try studio.undo()
+        #expect(studio.rangeReports == [RangeReport(take: 1, track: "t1", end: 192_000)])
+
+        try studio.redo()
+        #expect(studio.rangeReports.map(\.losesReading) == [true])
     }
 
     /// Records the take, and takes back the level of the stop, which no other path has (decision 0031).

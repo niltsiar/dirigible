@@ -196,7 +196,7 @@
 "error.segment.newer" = "El audio %@ se creó con una versión más nueva de Dirigible. Actualiza Dirigible para colocarlo.";
 "error.segment.newer.anchor" = "El audio %@ se creó con una versión más nueva de Dirigible. Usa Colocar en el cursor en la pista seleccionada.";
 "error.segment.bad.audio" = "El audio %@ está dañado.";
-"alert.place.no.clip" = "El audio %@ termina antes del cursor de la toma. Usa Colocar en el cursor en la pista seleccionada.";
+"alert.place.no.clip" = "El audio %@ está fuera del intervalo de tiempo de la toma. Usa Colocar en el cursor en la pista seleccionada.";
 "error.segment.no.alignment" = "No se conoce el momento en que se grabó el audio %@. Usa Colocar en el cursor en la pista seleccionada.";
 "error.segment.wav.in.use" = "Otro archivo de la sesión usa el nombre de clip del audio %@.";
 "error.export.exists" = "Ya existe un elemento con este nombre. Elige otro nombre.";

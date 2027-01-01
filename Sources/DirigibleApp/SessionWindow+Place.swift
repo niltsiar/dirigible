@@ -19,8 +19,8 @@ extension SessionWindow {
     }
 
     /// Places `segment` at its recorded track and time, or at the playhead on the selected track.
-    /// A refusal shows the error alert; a segment that ends before the take playhead shows the
-    /// alert that it has no clip.
+    /// A refusal shows the error alert; a segment with no audio in the time of its take shows
+    /// the alert that it has no clip.
     func place(_ segment: SegmentName, atPlayhead: Bool) async {
         commitDrafts()
         guard canPlace, let studio = idleStudio else { return }

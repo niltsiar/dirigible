@@ -10,12 +10,18 @@ import Testing
 /// C15 to C17: an outside edit (an agent, an undo) of the value that a field shows. A typed text wins and
 /// saves over it. A field with nothing typed shows the outside value and writes nothing.
 extension TypedTextTests {
-    enum SharedField: CaseIterable { case title, markerName, indexName, trackName }
+    enum SharedField: CaseIterable { case title, markerName, indexName, trackName, gain, fadeIn, pointGain }
 
     /// Shows `field` with its focus, and gives it. The track name is in an open rename.
     func focus(_ field: SharedField, _ model: SessionWindow, _ window: NSWindow) async throws -> NSTextField {
         let inspector = try InspectorTests()
+        var row = 0
         switch field {
+        case .gain, .fadeIn, .pointGain:
+            if !model.showsInspector { model.toggleInspector() }
+            model.selectInspectorTab(.clip)
+            _ = try await inspector.paneFields(window)
+            row = field == .gain ? 0 : field == .fadeIn ? 1 : 3
         case .title:
             model.showEpisodeInfo()
             _ = try await inspector.episodeFields(window)
@@ -37,10 +43,11 @@ extension TypedTextTests {
             }
             return try #require(held)
         }
-        let shown = inspector.shownFields(window)[0]
+        let shown = inspector.shownFields(window)[row]
         await until("the field has the focus") {
             if inspector.focusedField(window) !== shown { window.makeFirstResponder(shown) }
-            let focused = field == .title ? model.episodeFocus == .title : model.markerFocus == .name
+            let focused =
+                model.episodeFocus == .title || model.markerFocus == .name || model.inspectorFocus != nil
             return focused && inspector.focusedField(window) === shown
         }
         return shown
@@ -72,7 +79,17 @@ extension TypedTextTests {
         editor.insertText(text, replacementRange: editor.selectedRange())
     }
 
-    /// The edit of an agent: "Agent" for the value of `field`, and a value for the field next to it, so a
+    /// The text of `field` after `agentEdit`.
+    func agentText(_ field: SharedField) -> String {
+        switch field {
+        case .title, .markerName, .indexName, .trackName: "Agent"
+        case .gain: ReadoutLayer.decibels(-6, locale: .current)
+        case .fadeIn: "250"
+        case .pointGain: ReadoutLayer.decibels(-12, locale: .current)
+        }
+    }
+
+    /// The edit of an agent: `agentText` for the value of `field`, and a value for the field next to it, so a
     /// test can see that the window shows the edit.
     func agentEdit(_ field: SharedField, _ studio: Studio) throws {
         var episode = studio.session.episode
@@ -80,21 +97,36 @@ extension TypedTextTests {
         try episode.set(.show, text: "Agent show")
         let edited = episode
         let link = try Marker.url(fromText: "https://agent.example")
+        let (clips, session) = ([ClipID("c1")], studio.session)
+        let gains = try #require(ClipInspection.gains(-6, for: clips, in: session))
+        let fades = try #require(ClipInspection.fades(.start, ms: 250, for: clips, in: session))
+        let envelopes = try #require(PointGain.envelopes(-12, at: studio.playhead, for: clips, in: session))
         try studio.edit(ripple: false) { s throws(SessionError) -> Void in
             switch field {
             case .title: s.setEpisode(edited)
             case .markerName, .indexName:
                 try s.setMarker(Marker(id: "h1", name: "Agent", position: 0, kind: .chapter, url: link))
             case .trackName: try s.renameTrack("t1", to: "Agent")
+            case .gain: try s.setGains(gains)
+            case .fadeIn: try s.setFades(fades)
+            case .pointGain: try s.setEnvelopes(envelopes)
             }
         }
     }
 
     func stored(_ field: SharedField, _ studio: Studio) -> String? {
-        switch field {
+        let session = studio.session
+        // The range of `openForCommands`.
+        let selection = Selection.range(Marks(inPoint: 0, outPoint: 96_000, tracks: ["t1"]))
+        let inspection = ClipInspection(selection: selection, session: session)
+        return switch field {
         case .title: studio.session.episode.title?.text
         case .markerName, .indexName: studio.session.markers["h1"]?.name
         case .trackName: studio.session.track("t1")?.name
+        case .gain: inspection.map { InspectorView.text(.gain, $0, rate: session.sampleRate) }
+        case .fadeIn: inspection.map { InspectorView.text(.fadeIn, $0, rate: session.sampleRate) }
+        case .pointGain:
+            InspectorView.pointText(PointGain(at: studio.playhead, selection: selection, session: session))
         }
     }
 
@@ -132,14 +164,14 @@ extension TypedTextTests {
         try agentEdit(field, studio)
         await until("the field shows the value of the agent") {
             window.contentView?.layoutSubtreeIfNeeded()
-            return shown.stringValue == "Agent"
+            return shown.stringValue == agentText(field)
         }
         let revision = studio.sessionRevision
         window.makeFirstResponder(model.timelineView?.lanes)
         await runLoopPass()
         model.commitDrafts()
 
-        #expect(studio.sessionRevision == revision && stored(field, studio) == "Agent", "the field wrote its text")
+        #expect(studio.sessionRevision == revision && stored(field, studio) == agentText(field), "the field wrote")
         await model.close()
     }
 
@@ -151,13 +183,16 @@ extension TypedTextTests {
         let shown = try await focus(field, model, window)
 
         try agentEdit(field, studio)
+        let revision = studio.sessionRevision
         window.makeFirstResponder(model.timelineView?.lanes)
         window.makeFirstResponder(shown)
         window.makeFirstResponder(model.timelineView?.lanes)
         await runLoopPass()
         model.commitDrafts()
 
-        #expect(stored(field, studio) == "Agent", "the field wrote its old text")
+        #expect(
+            studio.sessionRevision == revision && stored(field, studio) == agentText(field),
+            "the field wrote its old text")
         await model.close()
     }
 
@@ -187,6 +222,7 @@ extension TypedTextTests {
             case .markerName: model.typeMarker(text, in: .name, of: "h1")
             case .indexName: model.leadingPane.rowEdit?.text = text
             case .trackName: model.drafts["t1"] = text
+            case .gain, .fadeIn, .pointGain: break
             }
         }
         if field == .indexName { _ = try await rowField(of: "h1", .name, model) }

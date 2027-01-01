@@ -22,9 +22,11 @@ struct PointGainField: View {
 
     @ViewBuilder private func field(_ point: PointGain?) -> some View {
         let shown = InspectorView.pointText(point)
+        let typed = { model.inspectorDraft.flatMap { $0.field == .pointGain ? $0.text : nil } }
         let text = Binding(
-            get: { model.inspectorDraft?.field == .pointGain ? model.inspectorDraft?.text ?? shown : shown },
-            set: { model.type($0, in: .pointGain) })
+            get: { typed() ?? shown },
+            // As the fields of `InspectorView`: a focus change sends the shown text again.
+            set: { if typed() != nil || $0 != shown { model.type($0, in: .pointGain) } })
         GridRow {
             Text(L10n.inspectorGainAtPlayhead.key).gridColumnAlignment(.trailing)
             HStack(spacing: 4) {

@@ -4,21 +4,43 @@ import Foundation
 
 /// What a running take replaces (decision 0017, **Record-over warning**).
 extension SessionWindow {
-    /// The names of the armed tracks with audio after the start of the running take, in view or
-    /// not. Empty with no take, and for a take that appends.
+    /// The names of the armed tracks with audio that the running take replaces, in view or not: after its start, or
+    /// in its range. Empty with no take, and for a take that appends.
     var takeReplaces: [String] {
         guard let studio, case .recording = studio.transport, let recording = studio.session.recording else {
             return []
         }
-        return recordOverTracks(studio.session, recording.armedTracks, from: recording.playheadFrame).map(\.name)
+        return recordOverTracks(
+            studio.session, recording.armedTracks, from: recording.playheadFrame, to: recording.range?.end
+        ).map(\.name)
     }
 
     /// The second line of the take banner, or nil when the take replaces nothing.
     var takeReplacesText: String? {
         let names = takeReplaces
         guard !names.isEmpty, let studio, let recording = studio.session.recording else { return nil }
-        return L10n.consentRecordOver.format(
-            ListFormatter.localizedString(byJoining: names),
-            timeDisplayText(recording.playheadFrame, rate: studio.session.sampleRate, playing: false))
+        return recordOverText(
+            names, from: recording.playheadFrame, to: recording.range?.end, rate: studio.session.sampleRate)
     }
+}
+
+/// The line that a take replaces audio on the tracks `names`: all of it after `start`, or the range up to `end`.
+/// `text` gives the value of a key.
+func recordOverText(
+    _ names: [String], from start: Frames, to end: Frames?, rate: Int, text: (L10n) -> String = { $0.text }
+) -> String {
+    let list = ListFormatter.localizedString(byJoining: names)
+    guard let end else {
+        return String(format: text(.consentRecordOver), list, timeDisplayText(start, rate: rate, playing: false))
+    }
+    return String(
+        format: text(.takeReplacesRange), list, rangeTimeText(start, rate: rate, .down),
+        rangeTimeText(end, rate: rate, .up))
+}
+
+/// An end of a range in a text: m:ss, or h:mm:ss from one hour, with the tenths when they are not zero.
+/// The start takes `.down` and the end `.up`, so the text never names less than the range.
+func rangeTimeText(_ frame: Frames, rate: Int, _ rounding: FloatingPointRoundingRule) -> String {
+    let tenths = (Double(frame.count * 10) / Double(rate)).rounded(rounding)
+    return rulerLabel(tenths / 10, tenths: Int(tenths) % 10 != 0)
 }

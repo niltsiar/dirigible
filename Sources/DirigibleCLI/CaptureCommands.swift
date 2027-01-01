@@ -186,9 +186,8 @@ private func recordTake(
     secondCopy: URL?, log: DiagnosticLog
 ) async throws(ExitCode) {
     let studio = try await openStudio(package, log: log)
-    guard timed.length(from: playhead, sampleRate: studio.session.sampleRate) <= .seconds(RecordRequest.takeLimit)
-    else {
-        throw fail("The range is too long: a take is 24 h or less.", code: ExitCode.validationFailure.rawValue)
+    if let fault = EditRules.rangeFault(timed, from: playhead, sampleRate: studio.session.sampleRate) {
+        throw fail(fault, code: ExitCode.validationFailure.rawValue)
     }
     studio.secondCopyFolder = secondCopy
     let played = playedPreRoll(preRoll, playhead: playhead, rate: studio.session.sampleRate)

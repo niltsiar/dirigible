@@ -4,6 +4,13 @@ import DirigibleMCP
 import Foundation
 import Observation
 
+extension TimedTake {
+    /// `length` in seconds, to the microsecond, so a text of it has no digits of a rounding error.
+    func seconds(from playhead: Frames, sampleRate: Int) -> Double {
+        (length(from: playhead, sampleRate: sampleRate) / .microseconds(1)).rounded() / 1_000_000
+    }
+}
+
 /// One record request of an agent (decision 0048). The window resolves the tracks and the start
 /// at the ask, so the take records what the sheet shows. It is `checking` while the app reads the
 /// disk room (decision 0050), `waiting` while the sheet shows, and `starting` after Record.
@@ -19,10 +26,12 @@ final class ConsentRequest {
     let tracks: [TrackID]
     let names: [String]
     let start: Frames
+    let timed: TimedTake
+    /// The record time of the take, with the time after the end of a range.
     let seconds: Double
     /// The pre-roll in seconds that plays (`playedPreRoll`), or nil for no pre-roll.
     let preRoll: Int?
-    /// The request tracks with a clip after the start at the ask (C15): the sheet names them.
+    /// The request tracks with audio that the take replaces at the ask (C15): the sheet names them.
     let over: [Track]
     /// The bridge connection of the call, or nil (decision 0050).
     let connection: AgentConnection?
@@ -54,10 +63,11 @@ final class ConsentRequest {
     @ObservationIgnored private(set) var answer: RecordAnswer?
 
     init(
-        agent: AgentName, tracks: [Track], start: Frames, seconds: Double, preRoll: Int? = nil, over: [Track],
-        connection: AgentConnection? = nil
+        agent: AgentName, tracks: [Track], start: Frames, timed: TimedTake, sampleRate: Int, preRoll: Int? = nil,
+        over: [Track], connection: AgentConnection? = nil
     ) {
-        (self.agent, self.start, self.seconds, self.preRoll, self.over) = (agent, start, seconds, preRoll, over)
+        (self.agent, self.start, self.timed, self.preRoll, self.over) = (agent, start, timed, preRoll, over)
+        seconds = timed.seconds(from: start, sampleRate: sampleRate)
         (self.tracks, names) = (tracks.map(\.id), tracks.map(\.name))
         self.connection = connection
         offersGrant = ConsentGrant.offered(tracks: tracks, over: over, seconds: seconds, connection: connection)
@@ -66,14 +76,18 @@ final class ConsentRequest {
         activity = LatencyActivity(reason: Self.activityReason)
     }
 
+    /// True when the take replaces audio that the session then keeps as an earlier reading (decision 0090).
+    var keepsOldAudio: Bool { timed.range != nil && !over.isEmpty }
+
     /// Waits for the one answer. The window calls it right after the ask, with no await between.
     func wait() async -> RecordAnswer { await withCheckedContinuation { reply = $0 } }
 
     /// True when the take is the one that the sheet showed: each request track has the route of the ask in
-    /// `session`, and the take records over no track that had no clip after the start at the ask.
+    /// `session`, and the take replaces audio on no track that had none to replace at the ask.
     func matchesSheet(in session: Session) -> Bool {
         tracks.allSatisfy { session.track($0)?.route == routes[$0] }
-            && recordOverTracks(session, tracks, from: start).allSatisfy { now in over.contains { $0.id == now.id } }
+            && recordOverTracks(session, tracks, from: start, to: timed.range?.end)
+                .allSatisfy { now in over.contains { $0.id == now.id } }
     }
 
     /// The checks passed: the sheet shows.

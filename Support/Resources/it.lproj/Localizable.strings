@@ -509,6 +509,11 @@
 "take.silent" = "Nessun suono da %2$@ nella traccia \U201C%1$@\U201D. Controlla l\U2019audio di sistema in Privacy e sicurezza.";
 "take.no.signal" = "La traccia \U201C%@\U201D non ha ricevuto alcun segnale. Controlla il microfono prima del prossimo take.";
 "take.late.start" = "Alla traccia \U201C%@\U201D manca l\U2019inizio del take.";
+"take.replaces.range" = "La registrazione sostituisce l\U2019audio su %1$@ da %2$@ a %3$@.";
+"take.range.speech" = "La traccia \U201C%@\U201D ha voce dopo l\U2019intervallo. Ascolta la fine e registra di nuovo se mancano parole.";
+"take.range.no.clip" = "Parte del take %1$lld su \U201C%2$@\U201D non ha audio nell\U2019intervallo. Registra di nuovo l\U2019intervallo.";
+"take.range.lost" = "Il vecchio audio di \U201C%@\U201D non è stato conservato. Recuperalo da un backup in File > Ripristina a.";
+"take.range.short" = "Resta vecchio audio dopo il nuovo take. Ascolta quel punto ed elimina ciò che non vuoi.";
 "take.recovered" = "Il take %lld è stato recuperato.";
 "take.unplaced" = "Audio che non è su nessuna traccia:";
 "take.unplaced.redo" = "Con Ripristina, questo audio torna al suo posto.";
@@ -690,7 +695,9 @@
 "consent.agent.line" = "Dice di essere “%@”.";
 "consent.app.tracks" = "Le persone nella chiamata non vengono avvisate che questo take registra %@.";
 "consent.message" = "Il take registra %1$@ su %2$@ a partire da %3$@. Rispondi entro %4$@.";
+"consent.message.range" = "Il take registra su %1$@ da %2$@ a %3$@, più %4$@ che non usa. Rispondi entro %5$@.";
 "consent.record.over" = "La registrazione sostituisce l’audio su %1$@ dopo %2$@.";
+"consent.replaces.range" = "Sostituisce l\U2019audio in quel punto. Il vecchio audio resta come take precedente.";
 "consent.pre.roll.line" = "Inizia a registrare da %1$@, dopo un pre-roll di %2$@.";
 "consent.dont.record" = "Rifiuta";
 "consent.grant" = "Non chiedere più fino alla chiusura di questa finestra";

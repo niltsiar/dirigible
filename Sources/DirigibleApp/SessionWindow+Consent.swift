@@ -69,15 +69,18 @@ extension SessionWindow {
     func askRecord(_ request: RecordRequest, agent: AgentName, connection: AgentConnection? = nil) async
         -> RecordAnswer
     {
-        let answer = await answerRecord(request, agent: agent, connection: connection)
+        let start = request.playhead ?? studio?.playhead ?? .zero
+        let answer = await answerRecord(request, from: start, agent: agent, connection: connection)
         // On `.archived` the server unarchives and asks again, so the request did not end.
-        if answer != .refused(.archived) { logAgentEnd(request, agent: agent, connection: connection, answer) }
+        if answer != .refused(.archived) {
+            logAgentEnd(request, from: start, agent: agent, connection: connection, answer)
+        }
         return answer
     }
 
-    private func answerRecord(_ request: RecordRequest, agent: AgentName, connection: AgentConnection?) async
-        -> RecordAnswer
-    {
+    private func answerRecord(
+        _ request: RecordRequest, from start: Frames, agent: AgentName, connection: AgentConnection?
+    ) async -> RecordAnswer {
         // The agent stopped waiting before the main actor got the call: no sheet, no Dock bounce.
         if Task.isCancelled { return .ended }
         // Also while the sheet of the last request goes away: SwiftUI could show the next request in it.
@@ -92,11 +95,13 @@ extension SessionWindow {
             return .refused(error)
         }
         if studio.isArchived { return .refused(.archived) }
-        let start = request.playhead ?? studio.playhead
+        let rate = studio.session.sampleRate
+        if let fault = EditRules.rangeFault(request.timed, from: start, sampleRate: rate) { return .badRange(fault) }
         let consent = ConsentRequest(
-            agent: agent, tracks: tracks, start: start, seconds: request.seconds,
-            preRoll: playedPreRoll(request.preRoll, playhead: start, rate: studio.session.sampleRate),
-            over: recordOverTracks(studio.session, request.armed, from: start), connection: connection)
+            agent: agent, tracks: tracks, start: start, timed: request.timed, sampleRate: rate,
+            preRoll: playedPreRoll(request.preRoll, playhead: start, rate: rate),
+            over: recordOverTracks(studio.session, request.armed, from: start, to: request.timed.range?.end),
+            connection: connection)
         // The request holds the window busy for agents during the read of the disk room.
         self.consent = consent
         let left = await agentRecord.readRecordTime(studio, consent.tracks)
@@ -144,7 +149,7 @@ extension SessionWindow {
         // Also after the microphone prompt: a take that differs from the one on the sheet does not start. The
         // click is a Record of the user, so the window rules of an agent take do not run.
         let start = await startTake(
-            armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
+            armed: consent.tracks, playhead: consent.start, timed: consent.timed, preRoll: consent.preRoll
         ) {
             [weak self, weak consent] in
             guard let self, let consent, let session = self.studio?.session else { return .closed }

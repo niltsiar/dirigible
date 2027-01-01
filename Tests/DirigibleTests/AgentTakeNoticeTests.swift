@@ -50,7 +50,8 @@ extension ConsentTests {
         let dock = watchDock(model)
         let notices = watchNotices(model, active: false)
         let host = try #require(studio.session.track("t1"))
-        let consent = ConsentRequest(agent: agent, tracks: [host], start: 0, seconds: 1, over: [])
+        let consent = ConsentRequest(
+            agent: agent, tracks: [host], start: 0, timed: .open(.seconds(1)), sampleRate: 48_000, over: [])
         #expect(studio.transport == .idle)
         model.agentTakeStarted(consent, take: 1)
         #expect(model.agentRecord.take == nil)

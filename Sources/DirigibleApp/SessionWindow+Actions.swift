@@ -124,13 +124,13 @@ extension SessionWindow {
 
     /// The take start of Command-R and of the consent sheet (decision 0048). With no `playhead`,
     /// the take starts at the Studio playhead; a play stops first (decision 0016). With
-    /// `seconds`, the Studio stops the take after them. A refusal shows its alert, but a busy
+    /// `timed`, the Studio stops the take at its length. A refusal shows its alert, but a busy
     /// refusal shows none: the caller gives its signal, so no alert covers a live take.
     /// `takeRules` and `check` run before each Studio start, also after the microphone prompt: a refusal of
     /// `check` starts no take of an agent. A Close or a Quit during the prompt drops the start, also when the
     /// user then cancels it (`closeConsent`).
     func startTake(
-        armed: [TrackID], playhead: Frames?, seconds: Double? = nil, preRoll: Int? = nil,
+        armed: [TrackID], playhead: Frames?, timed: TimedTake? = nil, preRoll: Int? = nil,
         check: (() -> RecordAnswer?)? = nil
     ) async -> RecordStart {
         commitDrafts()
@@ -150,9 +150,9 @@ extension SessionWindow {
                     agentRecord.start == start ? takeRules ?? check?().map(RecordStart.refused) : RecordStart.closed
                 if refusal != nil { return }
                 commitDrafts()
-                if let seconds {
+                if let timed {
                     take = try await studio.startRecording(
-                        armed: armed, playhead: playhead, for: .open(.seconds(seconds)), preRoll: preRoll)
+                        armed: armed, playhead: playhead, for: timed, preRoll: preRoll)
                     return
                 }
                 try await studio.startRecording(armed: armed, playhead: playhead, preRoll: preRoll)

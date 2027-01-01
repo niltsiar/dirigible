@@ -509,6 +509,11 @@
 "take.silent" = "A faixa \U201C%1$@\U201D não recebeu som de %2$@. Verifique o áudio do sistema em Privacidade e segurança.";
 "take.no.signal" = "A faixa \U201C%@\U201D não recebeu sinal. Verifique o microfone antes do próximo excerto.";
 "take.late.start" = "Falta à faixa \U201C%@\U201D o início do excerto.";
+"take.replaces.range" = "A gravação substitui o áudio em %1$@ de %2$@ a %3$@.";
+"take.range.speech" = "A faixa \U201C%@\U201D tem voz depois do intervalo. Ouça o fim e volte a gravar se faltarem palavras.";
+"take.range.no.clip" = "Parte do excerto %1$lld em \U201C%2$@\U201D não tem áudio no intervalo. Volte a gravar o intervalo.";
+"take.range.lost" = "O áudio antigo de \U201C%@\U201D não foi mantido. Recupere-o de uma cópia em Ficheiro > Restabelecer.";
+"take.range.short" = "Resta áudio antigo depois do novo excerto. Ouça esse ponto e apague o que não quiser.";
 "take.recovered" = "O excerto %lld foi recuperado.";
 "take.unplaced" = "Áudio que não está em nenhuma faixa:";
 "take.unplaced.redo" = "Refazer traz este áudio de volta.";
@@ -690,7 +695,9 @@
 "consent.agent.line" = "Diz ser “%@”.";
 "consent.app.tracks" = "As pessoas na chamada não são avisadas de que este excerto grava %@.";
 "consent.message" = "O excerto grava %1$@ em %2$@ a partir de %3$@. Responda dentro de %4$@.";
+"consent.message.range" = "O excerto grava em %1$@ de %2$@ a %3$@, mais %4$@ que não usa. Responda dentro de %5$@.";
 "consent.record.over" = "A gravação substitui o áudio em %1$@ depois de %2$@.";
+"consent.replaces.range" = "Substitui o áudio nesse intervalo. O áudio antigo fica como excerto anterior.";
 "consent.pre.roll.line" = "Começa a gravar em %1$@, depois de um pré-roll de %2$@.";
 "consent.dont.record" = "Não gravar";
 "consent.grant" = "Não voltar a perguntar até eu fechar esta janela";

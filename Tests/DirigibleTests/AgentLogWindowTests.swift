@@ -74,7 +74,7 @@ extension ConsentTests {
 }
 
 extension RecordAnswer {
-    fileprivate var isStarted: Bool {
+    var isStarted: Bool {
         if case .started = self { return true }
         return false
     }

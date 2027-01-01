@@ -118,10 +118,12 @@ func consentTracks(_ ids: [TrackID], in session: Session) throws(StudioError) ->
     return tracks
 }
 
-/// The tracks of `tracks` with a clip that ends after `start`, on the whole timeline: a take
-/// from `start` records over them.
-func recordOverTracks(_ session: Session, _ tracks: [TrackID], from start: Frames) -> [Track] {
-    tracks.compactMap { session.track($0) }.filter { $0.clips.contains { $0.end > start } }
+/// The tracks of `tracks` with audio from `start` to `end`, or to the end of the timeline for a nil `end`: a take
+/// of that range records over them.
+func recordOverTracks(_ session: Session, _ tracks: [TrackID], from start: Frames, to end: Frames?) -> [Track] {
+    tracks.compactMap { session.track($0) }.filter { track in
+        track.clips.contains { clip in clip.end > start && (end.map { clip.start < $0 } ?? true) }
+    }
 }
 
 extension SessionWindow {
@@ -131,7 +133,8 @@ extension SessionWindow {
         guard let grant = consent.grant ?? agentRecord.grant, let session = studio?.session else { return false }
         return grant.covers(
             consent.tracks, seconds: consent.seconds, connection: consent.connection, in: session,
-            over: recordOverTracks(session, consent.tracks, from: consent.start), now: agentRecord.now())
+            over: recordOverTracks(session, consent.tracks, from: consent.start, to: consent.timed.range?.end),
+            now: agentRecord.now())
     }
 
     /// A grant take: no sheet and no answer time. The request holds the window busy for agents
@@ -144,7 +147,7 @@ extension SessionWindow {
         consent.grant = agentRecord.grant
         consent.begin()
         let start = await startTake(
-            armed: consent.tracks, playhead: consent.start, seconds: consent.seconds, preRoll: consent.preRoll
+            armed: consent.tracks, playhead: consent.start, timed: consent.timed, preRoll: consent.preRoll
         ) {
             [weak self, weak consent] in
             guard let self, let consent else { return .closed }

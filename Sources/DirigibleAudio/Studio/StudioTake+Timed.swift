@@ -9,7 +9,7 @@ public enum TimedTake: Hashable, Sendable {
 
     /// The time that a take over a range records after the end of the range: the crossfade there needs its first
     /// frames, and the rest shows that a word goes on.
-    static let tail = Duration.seconds(2)
+    public static let tail = Duration.seconds(2)
 
     public var range: Recording.Range? {
         switch self {

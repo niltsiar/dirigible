@@ -242,7 +242,7 @@ struct TakeBanner: View {
                 }
                 .task(id: pending.take) { await model.refreshPendingSpace() }
             } else {
-                let lines = studio.lastTake?.bannerLines { studio.session.track($0)?.name ?? $0.rawValue } ?? []
+                let lines = takeRows(studio.lastTake, studio.rangeReports, in: studio.session)
                 if let row = Self.resultRow(lines, recovered: studio.recoveredTake?.take) {
                     BannerRow(kind: row.kind, text: row.text)
                 }

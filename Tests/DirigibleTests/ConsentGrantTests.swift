@@ -97,7 +97,7 @@ extension ConsentTests {
                 try s.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 48_000))
                 try s.place(Clip(id: "c", file: "f", start: 1000, offset: 0, length: 1000), on: "t1")
             }
-            #expect(recordOverTracks(studio.session, ["t1"], from: 1500).map(\.name) == ["Host"])
+            #expect(recordOverTracks(studio.session, ["t1"], from: 1500, to: nil).map(\.name) == ["Host"])
         case .otherDevice: try route(.device(uid: "other", channels: .mono(1)))
         case .otherChannels: try route(.device(uid: "duo", channels: .mono(2)))
         case .appRoute: try route(.app(bundleID: "us.zoom.xos"), .stereo)

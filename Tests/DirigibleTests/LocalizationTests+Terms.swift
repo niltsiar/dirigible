@@ -55,6 +55,7 @@ private let namedCommands: [(text: L10n, titles: [L10n])] = [
     (.bannerSavesNothing, [.transportStop]),
     (.errorExportChapterImage, [.menuMarkers, .menuMarkersInfo]),
     (.alertPlaceNoClip, [.menuUnplacedPlacePlayhead]),
+    (.takeRangeLost, [.menuFileRevertTo]),
     (.errorSegmentNoSidecar, [.menuUnplacedPlacePlayhead]),
     (.errorSegmentNewerAnchor, [.menuUnplacedPlacePlayhead]),
     (.errorSegmentNoAlignment, [.menuUnplacedPlacePlayhead]),

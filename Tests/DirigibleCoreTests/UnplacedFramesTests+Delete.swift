@@ -4,11 +4,12 @@ import Testing
 
 extension UnplacedFramesTests {
     enum Delete: CaseIterable {
-        case neighborAtStart, partOfNeighborAtStart, longerNeighborAtStart, shorterNeighborAtStart
-        case neighborAtEnd, partOfNeighborAtEnd, longerNeighborAtEnd, shorterNeighborAtEnd
+        case neighborAtStart, partOfNeighborAtStart, longerNeighborAtStart, shorterNeighborAtStart, trimAtStart
+        case neighborAtEnd, partOfNeighborAtEnd, longerNeighborAtEnd, shorterNeighborAtEnd, trimAtEnd
 
         var isAtEnd: Bool {
-            [.neighborAtEnd, .partOfNeighborAtEnd, .longerNeighborAtEnd, .shorterNeighborAtEnd].contains(self)
+            [.neighborAtEnd, .partOfNeighborAtEnd, .longerNeighborAtEnd, .shorterNeighborAtEnd, .trimAtEnd].contains(
+                self)
         }
 
         /// The linked clip after the delete, and the counts, the clips, and the length of reading 1 in the list.
@@ -18,9 +19,11 @@ extension UnplacedFramesTests {
             case .partOfNeighborAtStart: ([101, 106, 3], [3, 0], [[0, 20, 3], [3, 25, 5]], 8)
             case .longerNeighborAtStart: ([100, 105, 3], [3, 0], [[0, 20, 3], [3, 25, 5]], 8)
             case .shorterNeighborAtStart: ([100, 107, 2], [2, 0], [[0, 20, 2], [2, 23, 7]], 9)
+            case .trimAtStart: ([100, 107, 5], [5, 0], [[2, 20, 3], [5, 23, 7]], 12)
             case .neighborAtEnd: ([100, 107, 0], [0, 3], [[0, 20, 7], [7, 27, 3]], 10)
             case .partOfNeighborAtEnd, .longerNeighborAtEnd: ([100, 105, 0], [0, 3], [[0, 20, 5], [5, 27, 3]], 8)
             case .shorterNeighborAtEnd: ([100, 107, 0], [0, 2], [[0, 20, 7], [7, 28, 2]], 9)
+            case .trimAtEnd: ([100, 107, 0], [0, 5], [[0, 20, 7], [7, 27, 3]], 12)
             }
         }
 
@@ -37,6 +40,10 @@ extension UnplacedFramesTests {
             case .shorterNeighborAtStart:
                 try session.trim("Z", to: 100..<102)
                 range = 100..<103
+            case .trimAtStart:
+                try session.place(second, on: "t")
+                try ripple(&session, edge: .start, by: -2)
+                range = 100..<105
             case .neighborAtEnd: range = 107..<110
             case .partOfNeighborAtEnd: range = 105..<109
             case .longerNeighborAtEnd:
@@ -45,14 +52,23 @@ extension UnplacedFramesTests {
             case .shorterNeighborAtEnd:
                 try session.trim("Z", to: 108..<110)
                 range = 107..<110
+            case .trimAtEnd:
+                try session.place(second, on: "t")
+                try ripple(&session, edge: .end, by: 2)
+                range = 107..<112
             }
             try session.rippleDelete(range, on: ["t", "u"], naming: [])
+        }
+
+        private func ripple(_ session: inout Session, edge: Fades.Edge, by delta: Frames) throws {
+            let clip = try #require(ReadingUseTests.clips(session, linked: true).first)
+            try session.rippleTrim(clip.id, edge: edge, by: delta, on: ["t", "u"], naming: [])
         }
     }
 
     /// A delete cuts the frames that the last swap placed or that have no cover. The other frames come back when the
     /// audio beside the passage goes. Controls: a delete cuts the full range, only the visible range, or only the
-    /// placed frames.
+    /// placed frames, and a ripple trim under a neighbor changes no count.
     @Test(arguments: Delete.allCases) func aRippleDeleteKeepsTheUnplacedFramesUnderANeighbor(delete: Delete) throws {
         var session = try Self.session()
         try Self.cover(delete.isAtEnd ? 107..<110 : 100..<103, in: &session)

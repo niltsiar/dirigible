@@ -61,6 +61,27 @@ extension StudioPreRollTests {
         await studio.settle()
     }
 
+    /// The writer misses the stop limit, so the retry completes the cancelled take.
+    @Test func aRetryOfACancelledTakeHasNoRangeReport() async throws {
+        let studio = try await studio()
+        studio.environment.stopLimit = .milliseconds(300)
+        let gate = Gate()
+        defer { gate.open() }
+        try await start(studio, range: true)
+        await input(from: -900_000_000, seconds: 0.5)
+        hal.holdNextDetach(in: gate)
+        await #expect(throws: StudioError.writerDidNotStop(Self.mic.name)) { try await studio.stopRecording() }
+        try #require(studio.pendingTake?.take == 1 && studio.rangeReports == [])
+
+        gate.open()
+        studio.environment.stopLimit = .seconds(20)
+        try await studio.retryFinalize()
+
+        #expect(studio.pendingTake == nil && studio.session.files["take1-1-1"] != nil)
+        #expect(studio.rangeReports == [], "the cancelled take reports a fault")
+        await studio.settle()
+    }
+
     /// The automatic level can add a step of its own. The range take ends before the end of its range, which is a fact
     /// of its report.
     @Test(arguments: [true, false]) func aStopAfterTMakesOneUndoStep(range: Bool) async throws {

@@ -50,13 +50,12 @@ extension Studio {
     /// `complete` with `take finalized` (the ms, the gap, the dropped frames, and the no-signal fact of each
     /// arm, and from a stop the WAV bytes and the take seconds), or `take finalize-failed`.
     func completeLogged(
-        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false, isCancelled: Bool = false,
-        wav: Int64? = nil, seconds: Double? = nil
+        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false, wav: Int64? = nil, seconds: Double? = nil
     ) async throws(StudioError) {
         let arms = session.recording?.armedTracks ?? []
         let start = ContinuousClock.now
         do throws(StudioError) {
-            try await complete(take, leavingUnreadable: leavingUnreadable, level: level, isCancelled: isCancelled)
+            try await complete(take, leavingUnreadable: leavingUnreadable, level: level)
         } catch {
             environment.log.note(.take, "finalize-failed", level: .error, ["error": .text(error.journalName)])
             throw error

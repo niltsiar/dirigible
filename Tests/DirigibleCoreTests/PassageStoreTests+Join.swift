@@ -134,7 +134,8 @@ extension PassageStoreTests {
         #expect(after.clip("B")?.clip.link?.passage == "q")
     }
 
-    /// Frames 107 to 109 of "p" and 108 to 110 of "q" are only in the list, in one gap.
+    /// Frames 107 to 109 of "p" and 108 to 110 of "q" are only in the list, in one gap. So the take reaches "q" only
+    /// through "p".
     @Test func eachUnplacedFrameOfOneGapIsInTheReadingOneTime() throws {
         var session = try Self.passages()
         try session.clear(110..<120, on: ["t"])
@@ -146,7 +147,7 @@ extension PassageStoreTests {
         let second = try #require(session.tracks[0].clips.first { $0.link?.passage == "q" })
         try session.move(second.id, to: "t", start: 111)
 
-        let after = try Self.take(session, over: 109..<110)
+        let after = try Self.take(session, over: 103..<104)
 
         let passage = try #require(after.passages.first { $0.id == "p" })
         #expect(passage.readings.map(\.number) == [1, 2, 3, 4, 6])

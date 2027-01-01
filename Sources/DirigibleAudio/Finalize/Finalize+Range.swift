@@ -39,7 +39,8 @@ struct RangeJoin: Sendable {
 
 /// The session of a take of free length: each whole clip at its recorded time, where the later audio of all tracks and
 /// the later markers moved by `move`, the change of the length (decision 0037). Nil for a fixed length, and when the
-/// move would cut another voice or break the sync of a take. Then `fixed` is the result.
+/// move would cut another voice, break the sync of a take, or move a point that a swap back to the old audio would not
+/// put back. Then `fixed` is the result.
 ///
 /// A passage that the take joins gets its length from its new reading. On a track of `lost` there is none, so the ripple
 /// changes it (decision 0090 **A ripple**).
@@ -50,6 +51,7 @@ private func freeRangeTake(_ join: RangeJoin, losing lost: Set<TrackID>) -> (ses
     let tracks = join.wholeClips.map(\.track)
     guard before.otherVoice(in: replaced, besides: Set(tracks)) == nil, !rippleBlocked(in: join.package)(join.fixed)
     else { return nil }
+    let move = end - range.end
     var keeping = Set(before.passages.map(\.id))
     for track in lost { keeping.subtract(before.joinedPassages(over: replaced, on: track)) }
     var free = before
@@ -58,15 +60,16 @@ private func freeRangeTake(_ join: RangeJoin, losing lost: Set<TrackID>) -> (ses
         for file in join.fixed.files.values { try free.addFile(file) }
         let kept = before.markers.values.filter { join.takeMarkers.contains($0.id) }
         for marker in kept { try free.removeMarker(marker.id) }
+        for track in tracks where free.pointToLose(inTakeOver: replaced, movedBy: move, on: track) != nil { return nil }
         try free.changeLength(
-            of: replaced, by: end - range.end, on: before.tracks.map(\.id), naming: tracks, keeping: keeping)
+            of: replaced, by: move, on: before.tracks.map(\.id), naming: tracks, keeping: keeping)
         for marker in kept { try free.setMarker(marker) }
         try free.clear(playhead..<end, on: tracks)
         for (track, clip) in join.wholeClips { try free.place(clip, on: track) }
     } catch {
         return nil
     }
-    return (free, end - range.end)
+    return (free, move)
 }
 
 /// Joins the new clips of a take over a range to the audio around them on each armed track (decision 0004 **Timing**).

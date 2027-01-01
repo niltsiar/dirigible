@@ -14,13 +14,14 @@ extension PassageFinalizeTests {
         ]
         for (index, next) in sentences.enumerated() {
             try fixture.next(
-                index + 2, after: finalizeTake(of: fixture.package.read(), in: fixture.package.url), from: next.start,
+                index + 2, after: finalizeTake(of: fixture.package.read(), in: fixture.package.url).session,
+                from: next.start,
                 over: Recording.Range(end: next.end, length: .fixed))
             try fixture.segment(take: index + 2, at: 0, seconds: next.seconds)
         }
         #expect(try fixture.package.read().passages.map(\.id) == ["take-1-1", "take-2-1"])
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(session.passages.map(\.id) == ["take-1-1"])
         #expect(session.passages.first?.playing == 5)

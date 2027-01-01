@@ -23,7 +23,7 @@ struct PlaceSegmentTests {
 
     init() throws {
         package = try .twoTracks()
-        var session = try finalizeTake(of: package.read(), in: package.url)
+        var session = try finalizeTake(of: package.read(), in: package.url).session
         try #require(session.track("t1")?.clips.map { $0 } == [Self.recorded])
         try session.clear(.zero..<Frames.limit, on: ["t1"])
         try session.removeFile("take1-1-1")

@@ -21,7 +21,7 @@ struct FinalizeTests {
         let samples = sine(seconds: 2, rate: 48_000)
         try package.segment(samples: samples)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.recording == nil)
         // 96000 + 10 ms at 48 kHz - 48 frames of latency.
@@ -51,7 +51,7 @@ struct FinalizeTests {
         samples[22_050] = 1
         try package.segment(header: TakePackage.header(rate: 44_100), samples: samples)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.captures["take1-1-1"]?.resampledFromRate == 44_100)
         let wav = try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples
@@ -67,7 +67,7 @@ struct FinalizeTests {
         samples[24_000] = 0.5
         try package.segment(header: TakePackage.header(rate: 48_000), samples: samples)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.captures["take1-1-1"]?.resampledFromRate == nil)
         let wav = try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples
@@ -79,7 +79,7 @@ struct FinalizeTests {
     @Test func aHeaderWithNoCheckpointIsPlacedAtTheHeaderRateWithAWarning() throws {
         try package.segment(samples: sine(seconds: 2, rate: 48_000), checkpoints: [])
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(try clip(session).start == 96_432)
         #expect(session.captures["take1-1-1"]?.driftCorrected == false)
@@ -90,7 +90,7 @@ struct FinalizeTests {
         try package.segment(samples: sine(seconds: 1, rate: 48_000))
         try FileManager.default.removeItem(at: package.capture.appending(path: "take1-1-1.sidecar"))
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.recording == nil)
         #expect(session.files.isEmpty)
@@ -105,7 +105,7 @@ struct FinalizeTests {
         try FileManager.default.createDirectory(at: package.capture, withIntermediateDirectories: false)
         let before = try package.read()
 
-        let session = try finalizeTake(of: before, in: package.url)
+        let session = try finalizeTake(of: before, in: package.url).session
 
         var expected = before
         try expected.setRecording(nil)
@@ -117,7 +117,7 @@ struct FinalizeTests {
         try package.segment(
             header: TakePackage.header(latency: 48, firstHost: takeStart), samples: sine(seconds: 1, rate: 48_000))
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(try clip(session) == Clip(id: "take1-1-1", file: "take1-1-1", start: 0, offset: 48, length: 47_952))
     }
@@ -126,11 +126,11 @@ struct FinalizeTests {
         try package.segment(samples: sine(seconds: 2, rate: 48_000))
         let wav = package.url.appending(path: "Clips/take1-1-1.wav")
 
-        let first = try finalizeTake(of: package.read(), in: package.url)
+        let first = try finalizeTake(of: package.read(), in: package.url).session
         let bytes = try Data(contentsOf: wav)
         // A crash in the first run left half the WAV.
         try bytes.prefix(bytes.count / 2).write(to: wav)
-        let second = try finalizeTake(of: package.read(), in: package.url)
+        let second = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(second == first)
         #expect(try Data(contentsOf: wav) == bytes)
@@ -139,7 +139,7 @@ struct FinalizeTests {
     @Test func aSegmentAt24kHzIsRuleOneAndGetsTwiceItsFrames() throws {
         try package.segment(header: TakePackage.header(rate: 24_000), samples: sine(seconds: 1, rate: 24_000))
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let capture = try #require(session.captures["take1-1-1"])
         #expect(capture.resampledFromRate == 24_000)
@@ -153,7 +153,7 @@ struct FinalizeTests {
         let checkpoints = TakePackage.checkpoints(frames: 48_000, header: header, realRate: 44_100)
         try package.segment(header: header, samples: sine(seconds: 1, rate: 48_000), checkpoints: checkpoints)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let capture = try #require(session.captures["take1-1-1"])
         #expect(capture.driftCorrected == false)
@@ -170,7 +170,7 @@ struct FinalizeTests {
         try package.segment(
             header: header, samples: [Float](repeating: 0, count: frames), checkpoints: checkpoints)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let capture = try #require(session.captures["take1-1-1"])
         #expect(capture.driftCorrected)
@@ -215,7 +215,7 @@ struct FinalizeTests {
         let samples = sine(seconds: 2, rate: 48_000).map { $0 * 3 }
         try package.segment(samples: samples)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let gain = try clip(session).gain.dB
         #expect(abs(gain - 3.5218) < 0.001)
@@ -234,7 +234,8 @@ struct FinalizeTests {
 
         let session = try finalizeTake(
             of: package.read(), in: package.url,
-            readFault: ReadFault(stem: "take1-1-1", block: 0) { _ = reads.next() })
+            readFault: ReadFault(stem: "take1-1-1", block: 0) { _ = reads.next() }
+        ).session
 
         #expect(abs(try clip(session).gain.dB - 20 * log10(1.0001)) < 1e-5)
         #expect(reads.calls == 2)
@@ -249,7 +250,7 @@ struct FinalizeTests {
         let square = (0..<44_100).map { Float(($0 / 220) % 2 == 0 ? 1.5 : -1.5) }
         try package.segment(header: TakePackage.header(rate: 44_100), samples: square)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         #expect(session.captures["take1-1-1"]?.resampledFromRate == 44_100)
         let wav = try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples
@@ -267,7 +268,7 @@ struct FinalizeTests {
         let interleaved = left.flatMap { [$0, $0 * 3] }
         try package.segment(header: TakePackage.header(channels: 2), samples: interleaved)
 
-        let session = try finalizeTake(of: package.read(), in: package.url)
+        let session = try finalizeTake(of: package.read(), in: package.url).session
 
         let gain = try #require(session.track("t1")?.clips.first).gain.dB
         #expect(abs(gain - 3.5218) < 0.001)

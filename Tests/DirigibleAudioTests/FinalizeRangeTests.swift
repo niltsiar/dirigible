@@ -114,7 +114,7 @@ struct FinalizeRangeTests {
         let fixture = try RangeTake()
         try fixture.segment(at: -48_000, seconds: 5)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(
             RangeTake.lane(session) == [
@@ -129,7 +129,7 @@ struct FinalizeRangeTests {
         let fixture = try RangeTake()
         try fixture.segment(at: 0, seconds: 1)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         #expect(
             RangeTake.lane(session) == [
@@ -176,7 +176,7 @@ struct FinalizeRangeTests {
         try fixture.segment(at: 0, seconds: 0.5)
         try fixture.segment(2, at: 72_000, seconds: 2)
 
-        let lane = RangeTake.lane(try finalizeTake(of: fixture.package.read(), in: fixture.package.url))
+        let lane = RangeTake.lane(try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session)
 
         #expect(lane.map(\.file) == ["old", "take1-1-1", "old", "take1-1-2", "old"])
         #expect(
@@ -193,7 +193,7 @@ struct FinalizeRangeTests {
         // 300 ms.
         try fixture.segment(arm: 2, at: 0, seconds: 3, latency: 14_400)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         for (track, take) in [
             ("t1", RangeTake.take(length: 96_000, crossfades: Self.atEnd)),

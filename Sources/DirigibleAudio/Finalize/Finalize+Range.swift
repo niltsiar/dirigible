@@ -37,51 +37,67 @@ func freeRangeTake(
     return (free, end - range.end)
 }
 
-/// Joins the new clips of a take over a range on `track` to the audio around them (decision 0004 **Timing**).
-/// `result` has the clips of each segment, and `before` is the session without them. `move` is that of a take that
-/// moved the later audio (`freeRangeTake`), else nil. The stored reading comes after the gain, because it has the gain
-/// too. The crossfades come last: the lane drops one whose join an edit breaks. A step that cannot do its work changes
-/// nothing, so the take never stays pending for it. It calls `lostReading` when no reading can keep the old audio.
+/// A take, or one segment of it, with its clips on the timeline: the result of the finalize and of a placement.
+struct FinalizedTake: Sendable {
+    var session: Session
+    /// The frames that a take over a range replaced on each armed track with a clip of the take, in the session before
+    /// the take. The stored reading and the target of the level both come from it.
+    var replaced: [TrackID: Range<Frames>] = [:]
+    /// The tracks where no reading holds the audio that the take replaced (decision 0090).
+    var lostReadings: Set<TrackID> = []
+}
+
+/// Joins the new clips of a take over a range to the audio around them on each track of `arms` (decision 0004
+/// **Timing**). `placed` has the clips of each segment, and `before` is the session without them. `move` is that of a
+/// take that moved the later audio (`freeRangeTake`), else nil. The stored reading comes after the gain, because it has
+/// the gain too. The crossfades come last: the lane drops one whose join an edit breaks. A step that cannot do its work
+/// changes nothing, so the take never stays pending for it.
 func joinRangeTake(
-    _ recording: Recording, arm: Int, on track: TrackID, of result: Session, before: Session, move: Frames?,
-    in package: URL, lostReading: (TrackID) -> Void
-) -> Session {
-    guard let range = recording.range, let index = result.tracks.firstIndex(where: { $0.id == track }) else {
-        return result
-    }
+    _ recording: Recording, arms: [(arm: Int, track: TrackID)], of placed: Session, before: Session, move: Frames?,
+    in package: URL
+) -> FinalizedTake {
+    var take = FinalizedTake(session: placed)
+    guard let range = recording.range else { return take }
     let isNew = { (clip: Clip) in before.files[clip.file] == nil }
-    var joined = result
 
-    if let left = before.tracks[index].clips.last(where: { $0.start < recording.playheadFrame }) {
-        let copied = gainWithoutCorrections(of: left, in: before, package: package)
-        var gains: [ClipID: Gain] = [:]
-        for clip in joined.tracks[index].clips where isNew(clip) {
-            gains[clip.id] = Gain(dB: min(max(copied + clip.gain.dB, -Gain.levelLimit), Gain.levelLimit))
+    for (arm, track) in arms {
+        guard let clips = placed.track(track)?.clips.filter(isNew), let last = clips.last else { continue }
+
+        if let left = before.track(track)?.clips.last(where: { $0.start < recording.playheadFrame }) {
+            let copied = gainWithoutCorrections(of: left, in: before, package: package)
+            var gains: [ClipID: Gain] = [:]
+            for clip in clips {
+                gains[clip.id] = Gain(dB: min(max(copied + clip.gain.dB, -Gain.levelLimit), Gain.levelLimit))
+            }
+            // Each clip is in the session, so the edit cannot throw.
+            try? take.session.setGains(gains)
         }
-        // Each clip is in `joined`, so the edit cannot throw.
-        try? joined.setGains(gains)
-    }
 
-    if let last = joined.tracks[index].clips.last(where: isNew) {
         // A take of fixed length that ends early replaces only the audio up to its end.
-        let end = move == nil ? min(range.end, last.end) : range.end
+        let replaced = recording.playheadFrame..<(move == nil ? min(range.end, last.end) : range.end)
+        take.replaced[track] = replaced
         do {
-            try joined.storeReading(
-                of: before, replaced: recording.playheadFrame..<end, movedBy: move ?? .zero, on: track,
+            try take.session.storeReading(
+                of: before, replaced: replaced, movedBy: move ?? .zero, on: track,
                 id: PassageID("take-\(recording.take)-\(arm)"))
         } catch {
-            lostReading(track)
+            take.lostReadings.insert(track)
         }
+        crossfadeEdges(of: track, in: &take.session, isNew: isNew)
     }
+    return take
+}
 
-    for left in joined.tracks[index].clips.indices.dropLast() {
-        let lane = joined.tracks[index].clips
+/// Gives each join of a new clip and an old one on `track` its automatic crossfade.
+private func crossfadeEdges(of track: TrackID, in session: inout Session, isNew: (Clip) -> Bool) {
+    guard let index = session.tracks.firstIndex(where: { $0.id == track }) else { return }
+    for left in session.tracks[index].clips.indices.dropLast() {
+        let lane = session.tracks[index].clips
         guard isNew(lane[left]) != isNew(lane[left + 1]) else { continue }
-        let length = joined.edgeCrossfade(after: left, in: lane)
+        let length = session.edgeCrossfade(after: left, in: lane)
         // `edgeCrossfade` gives a length that the join holds.
-        if length != .zero { try? joined.setCrossfades(lanes: [index: [(index: left, length: length)]]) }
+        if length != .zero { try? session.setCrossfades(lanes: [index: [(index: left, length: length)]]) }
     }
-    return joined
 }
 
 /// The gain of `clip` in dB without the gains that only give back the level of a file that a conversion or a

@@ -5,26 +5,20 @@ import Foundation
 private let speechFloor = 15.0
 
 /// Levels the new clips of a take over a range to the passage that they replace (decision 0031 **At stop**).
-/// `before` is the session with the pending take, and `finalized` the one of its finalize. The new clips of one track
+/// `before` is the session with the pending take, and `take` is the result of its finalize. The new clips of one track
 /// get one delta. A track whose old passage has no speech keeps its gains. It reads the files as `autoLevel`.
-/// `replaced` is the range of a take that moved the later audio (`finalizeTake`). Nil for any other take: it replaces
-/// the old audio up to its own end.
-func levelRangeTake(of finalized: Session, before: Session, in package: URL, replaced: Range<Frames>?) -> Session {
-    guard let recording = before.recording, let range = recording.range else { return finalized }
+func levelRangeTake(_ take: FinalizedTake, before: Session, in package: URL) -> Session {
     var clips: Set<ClipID> = []
     var targets: [TrackID: Double] = [:]
-    for id in recording.armedTracks {
-        guard let old = before.track(id),
-            let new = finalized.track(id)?.clips.filter({ before.files[$0.file] == nil }), let last = new.last
-        else { continue }
-        let oldRange = replaced ?? recording.playheadFrame..<min(range.end, last.end)
-        guard let passage = playedLoudness(oldRange, of: old, in: before, package: package),
+    for (id, range) in take.replaced {
+        guard let old = before.track(id), let new = take.session.track(id)?.clips,
+            let passage = playedLoudness(range, of: old, in: before, package: package),
             passage.value >= clipTarget(old.layout) - speechFloor
         else { continue }
         targets[id] = passage.value
-        clips.formUnion(new.map(\.id))
+        clips.formUnion(new.filter { before.files[$0.file] == nil }.map(\.id))
     }
-    return autoLevel(clips, .equallyPerTrack, targets: targets, of: finalized, in: package).session
+    return autoLevel(clips, .equallyPerTrack, targets: targets, of: take.session, in: package).session
 }
 
 /// The loudness of the clips of `track` inside `range`, with the gain, the envelope, and the ride of each. Nil with

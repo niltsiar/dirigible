@@ -26,7 +26,7 @@ extension FinalizeRangeTests {
         let frames = edges.before + 96_000 + edges.after
         try fixture.segment(at: -edges.before, seconds: Double(frames) / Double(edges.rate))
 
-        let lane = RangeTake.lane(try finalizeTake(of: fixture.package.read(), in: fixture.package.url))
+        let lane = RangeTake.lane(try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session)
 
         #expect(lane.map(\.range) == [0..<96_000, 96_000..<192_000, 192_000..<480_000])
         #expect(lane.map(\.crossfades.start) == [0, edges.start, edges.end])
@@ -38,7 +38,7 @@ extension FinalizeRangeTests {
         let fixture = try RangeTake(tracks: ["t1", "t2"])
         for arm in 1...2 { try fixture.segment(arm: arm, at: -4_800, seconds: 3) }
         let before = try fixture.package.read()
-        let after = try finalizeTake(of: before, in: fixture.package.url)
+        let after = try finalizeTake(of: before, in: fixture.package.url).session
 
         for track in ["t1", "t2"] as [TrackID] {
             func render(_ session: Session) throws -> [Float] {
@@ -72,7 +72,7 @@ extension FinalizeRangeTests {
         }
         try fixture.segment(at: 0, seconds: 3)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         let expected: Double =
             switch before {
@@ -138,7 +138,7 @@ extension FinalizeRangeTests {
         }
         try fixture.segment(at: 0, seconds: 3, dBFS: 9)
 
-        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
 
         let sidecar = try Sidecar.decode(Data(contentsOf: capture.appending(path: "take1-1-1.sidecar")))
         let own = try #require(sidecar?.finalized?.conversionGain.dB)

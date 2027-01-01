@@ -18,7 +18,7 @@ struct PassagePlacementTests {
         let fixture = try RangeTake()
         try fixture.segment(at: -4_800, seconds: 3)
         if start != .noPassage {
-            var session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+            var session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
             if start == .afterASwap { try session.useReading(1, of: "take-1-1") }
             if start == .partOfIt {
                 try fixture.next(
@@ -28,7 +28,7 @@ struct PassagePlacementTests {
             }
             try fixture.segment(take: 2, at: -4_800, seconds: 3)
         }
-        let finalized = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let finalized = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
         try fixture.edit { try $0.setRecording(nil) }
         let studio = try await Studio.open(fixture.package.url)
         studio.environment = .test(TestHAL([]))
@@ -46,7 +46,7 @@ struct PassagePlacementTests {
     @Test @MainActor func aPlacementOfALeftOutSegmentJoinsThePassageOfItsTake() async throws {
         let fixture = try RangeTake()
         try fixture.segment(2, at: 72_000, seconds: 2)
-        let take = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+        let take = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
         try take.write(to: fixture.package.url)
         try fixture.segment(at: 0, seconds: 0.5)
         let studio = try await Studio.open(fixture.package.url)

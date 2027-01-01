@@ -152,26 +152,23 @@ nonisolated func completeTake(
     } catch {
         return TakeOutcome(session: session, error: .file(error), segmentsWithAudio: [], package: nil)
     }
-    var lost: Set<TrackID> = []
     func outcome(
-        _ session: Session, _ error: StudioError?, noClip: [SegmentName] = [], beforeLevel: Session? = nil
+        _ session: Session, _ error: StudioError?, noClip: [SegmentName] = [], lostReadings: Set<TrackID> = [],
+        beforeLevel: Session? = nil
     ) -> TakeOutcome {
         let identity = packageIdentity(package)
         recordings?.set(identity, active: session.recording != nil, previous: previous)
         let scan = scanSegments(in: package)
         return TakeOutcome(
             session: session, error: error, segmentsWithAudio: scan.withAudio, notAudioSegments: scan.notAudio,
-            segmentsWithNoClip: noClip, lostReadings: error == nil ? lost : [], package: identity,
+            segmentsWithNoClip: noClip, lostReadings: lostReadings, package: identity,
             missingMedia: try? checkMedia(session, package: package), beforeLevel: beforeLevel,
             backups: Backup.all(in: package), takeAnchors: TakeAnchors.result(package))
     }
-    var finalized: Session
-    var replaced: Range<Frames>?
+    var take: FinalizedTake
     do {
-        finalized = try finalizeTake(
-            of: session, in: package, leavingUnreadable: leavingUnreadable, takeMarkers: takeMarkers,
-            replaced: { replaced = $0 }, lostReading: { lost.insert($0) }
-        ).withoutEmptyPassages
+        take = try finalizeTake(
+            of: session, in: package, leavingUnreadable: leavingUnreadable, takeMarkers: takeMarkers)
     } catch {
         unlink(marker(in: package).path)
         return outcome(session, .finalize(error))
@@ -180,44 +177,50 @@ nonisolated func completeTake(
     // to run again.
     unlink(marker(in: package).path)
     do {
-        finalized = try writeTake(finalized, before: session, lost: &lost, write: write)
+        take = try writeTake(take, before: session, write: write)
     } catch {
         return outcome(session, .file(error))
     }
+    let finalized = take.session
     let noClip = segmentsWithNoClip(of: finalized, before: session)
-    guard level else { return outcome(finalized, nil, noClip: noClip) }
+    func ended(_ session: Session, beforeLevel: Session? = nil) -> TakeOutcome {
+        outcome(session, nil, noClip: noClip, lostReadings: take.lostReadings, beforeLevel: beforeLevel)
+    }
+    guard level else { return ended(finalized) }
     let leveled: Session
     if session.recording?.range != nil {
-        leveled = levelRangeTake(of: finalized, before: session, in: package, replaced: replaced)
+        leveled = levelRangeTake(take, before: session, in: package)
     } else {
-        let take = takeClips(of: finalized, before: session).map(\.id)
-        leveled = autoLevel(Set(take), .equallyPerTrack, of: finalized, in: package).session
+        let clips = takeClips(of: finalized, before: session).map(\.id)
+        leveled = autoLevel(Set(clips), .equallyPerTrack, of: finalized, in: package).session
     }
-    guard leveled != finalized else { return outcome(finalized, nil, noClip: noClip) }
+    guard leveled != finalized else { return ended(finalized) }
     do {
         try write(leveled)
     } catch {
-        return outcome(finalized, nil, noClip: noClip, beforeLevel: finalized)
+        return ended(finalized, beforeLevel: finalized)
     }
-    return outcome(leveled, nil, noClip: noClip, beforeLevel: finalized)
+    return ended(leveled, beforeLevel: finalized)
 }
 
-/// Writes the session of a take or of a placement, and returns the session that it wrote. When a new reading does not
-/// read back, it writes the session with no passage that the take made or changed, and adds the tracks to `lost`
-/// (decision 0090). `before` is the session before the take. Each other fault throws.
+/// Writes the session of a take or of a placement with no empty passage, and returns the take that it wrote. When a new
+/// reading does not read back, it writes the session with no passage that the take made or changed, and adds the tracks
+/// to `lostReadings` (decision 0090). `before` is the session before the take. Each other fault throws.
 private func writeTake(
-    _ finalized: Session, before: Session, lost: inout Set<TrackID>, write: (Session) throws(SessionFileError) -> Void
-) throws(SessionFileError) -> Session {
+    _ take: FinalizedTake, before: Session, write: (Session) throws(SessionFileError) -> Void
+) throws(SessionFileError) -> FinalizedTake {
+    var take = take
+    take.session = take.session.withoutEmptyPassages
     do throws(SessionFileError) {
-        try write(finalized)
-        return finalized
+        try write(take.session)
     } catch {
-        let bare = finalized.withoutReadings(since: before)
+        let bare = take.session.withoutReadings(since: before)
         guard case .wouldNotReadBack = error, !bare.tracks.isEmpty else { throw error }
         try write(bare.session)
-        lost.formUnion(bare.tracks)
-        return bare.session
+        take.session = bare.session
+        take.lostReadings.formUnion(bare.tracks)
     }
+    return take
 }
 
 /// The clips of a take (decision 0031): the clips of `finalized` whose file is not in the pool of
@@ -253,14 +256,13 @@ private func segmentsWithNoClip(of finalized: Session, before: Session) -> [Segm
     } catch {
         return TakeOutcome(session: session, error: .file(error), segmentsWithAudio: [], package: nil)
     }
-    var lost: Set<TrackID> = []
-    func outcome(_ session: Session, _ error: StudioError?) -> TakeOutcome {
+    func outcome(_ session: Session, _ error: StudioError?, lostReadings: Set<TrackID> = []) -> TakeOutcome {
         let identity = packageIdentity(package)
         if identity != previous { recordings?.set(identity, active: session.recording != nil, previous: previous) }
         let scan = scanSegments(in: package)
         return TakeOutcome(
             session: session, error: error, segmentsWithAudio: scan.withAudio, notAudioSegments: scan.notAudio,
-            lostReadings: error == nil ? lost : [], package: identity,
+            lostReadings: lostReadings, package: identity,
             missingMedia: try? checkMedia(session, package: package), backups: Backup.all(in: package),
             takeAnchors: TakeAnchors.result(package))
     }
@@ -268,7 +270,7 @@ private func segmentsWithNoClip(of finalized: Session, before: Session) -> [Segm
     let needed = wavBytes(of: [name], in: package, sampleRate: session.sampleRate) + diskMargin
     let free = environment.freeSpace(lock)
     guard free >= needed else { return outcome(session, .placementSpace(needed: needed, free: free)) }
-    var placed: Session
+    var placed: FinalizedTake
     do throws(FinalizeError) {
         // Only a placement that needs the anchor reads it (decision 0024).
         var anchor: Recording?
@@ -282,22 +284,19 @@ private func segmentsWithNoClip(of finalized: Session, before: Session) -> [Segm
         guard let target = Target(name, track: track, start: start, anchor: anchor) else {
             return outcome(session, .segment(name, .noAlignment))
         }
-        switch try placeSegment(
-            name, to: target, of: session, in: package, readFault: environment.placeRead,
-            lostReading: { lost.insert($0) })
-        {
-        case .success(let session): placed = session.withoutEmptyPassages
+        switch try placeSegment(name, to: target, of: session, in: package, readFault: environment.placeRead) {
+        case .success(let take): placed = take
         case .failure(let fault): return outcome(session, .segment(name, fault))
         }
     } catch {
         return outcome(session, .finalize(error))
     }
     do {
-        placed = try writeTake(placed, before: session, lost: &lost) { session throws(SessionFileError) in
+        placed = try writeTake(placed, before: session) { session throws(SessionFileError) in
             try write(session, lock)
         }
     } catch {
         return outcome(session, .file(error))
     }
-    return outcome(placed, nil)
+    return outcome(placed.session, nil, lostReadings: placed.lostReadings)
 }

@@ -25,7 +25,7 @@ struct StudioBatchEditTests {
         package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
         try package.segment(arm: 1, samples: sine(seconds: 1, rate: 48_000))
         try package.segment(arm: 2, samples: sine(seconds: 1, rate: 48_000, frequency: 500))
-        var session = try finalizeTake(of: package.read(), in: package.url)
+        var session = try finalizeTake(of: package.read(), in: package.url).session
         secondFile = try #require(session.files.first { $0.value.capture == CaptureID("take1-2-1") }?.key)
         try session.removeClips(session.tracks.flatMap(\.clips).filter { $0.file == secondFile }.map(\.id))
         try session.write(to: package.url)

@@ -20,6 +20,9 @@ extension Session {
     public mutating func setRecording(_ recording: Recording?) throws(SessionError) {
         if let recording, !Recording.takes.contains(recording.take) { throw .takeOutOfRange(recording.take) }
         if let recording, !recording.playheadFrame.isInRange { throw .frameOutOfRange }
+        if let recording, let end = recording.range?.end, !end.isInRange || end <= recording.playheadFrame {
+            throw .frameOutOfRange
+        }
         if let missing = recording?.armedTracks.first(where: { track($0) == nil }) {
             throw .unknownTrack(missing)
         }

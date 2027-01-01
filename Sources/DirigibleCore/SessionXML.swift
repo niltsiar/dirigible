@@ -171,6 +171,10 @@ extension Session {
                 "recording", ("take", String(recording.take)), ("playheadFrame", recording.playheadFrame.description),
                 ("takeStartHostTimeNanos", String(recording.takeStartHostTimeNanos)))
             if recording.isPreRoll { add(("preRoll", "true"), to: node) }
+            if let range = recording.range {
+                add(("rangeEnd", range.end.description), to: node)
+                add(("rangeLength", range.length.rawValue), to: node)
+            }
             for track in recording.armedTracks { node.addChild(element("arm", ("track", track.rawValue))) }
             root.addChild(node)
         }

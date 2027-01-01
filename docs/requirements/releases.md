@@ -300,9 +300,9 @@ Goal: record a passage again with no change to the audio around it, correct a wr
 | Requirement | What Release 11 gives |
 |---|---|
 | R3 | Part: arm keys, and a clip mark on a track (F144, F148). |
-| R7 | Part: record over a selection, correct a word in all its places, and a restore point (F07, F180, F179). |
+| R7 | Part: record over a selection, keep each reading, correct a word in all its places, and a restore point (F07, F91, F180, F179). |
 
-1. **Record over a range, on the command line (F07 landing 1).** A take replaces the audio of its tracks only between a start frame and an end frame, and it stops alone. The clips around the range keep their place and their sound, with a crossfade of 10 ms at each edge. A stop before the end keeps the rest of the old audio, and a recovery after a crash gives the same clips. The session keeps each old reading, and one command swaps the reading that plays. `dirigible record` and the tool `record` get the end of the range (0011, CLI parity). It changes the session format.
+1. **Record over a range, on the command line (F07 landing 1, F91).** A take replaces the audio of its tracks only between a start frame and an end frame, and it stops alone. The clips around the range keep their place and their sound, with a crossfade of 10 ms at each edge. A stop before the end keeps the rest of the old audio, and a recovery after a crash gives the same clips. The session keeps each old reading, and one command swaps the reading that plays. `dirigible record` and the tool `record` get the end of the range (0011, CLI parity). It changes the session format.
 2. **Record over a selection, in the app (F07 landing 2).** The user selects a passage and chooses one command with one key. The pre-roll plays, the user reads, the old audio comes back, and the take ends. Only the tracks of the selection record.
 3. **Record and replace a selection (F07 landing 3).** The new reading can have any length, and the later audio moves by the difference. The command refuses when a clip of another voice or music is in the range, and it names the track.
 4. **Correct a word in all its places (F180).** Find shows each match, and one command corrects all of them as one undo step. The times stay the same. `dirigible transcript correct` and the tool `transcript_correct` get the same option.

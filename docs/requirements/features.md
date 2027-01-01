@@ -26,7 +26,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F04 | Captured audio survives a crash, unplug, or full disk | Logic Pro | done, Release 1 run 2 | R6 |
 | F05 | Record audio from other apps to its own track | Hindenburg PRO | done, Release 2 run 6 | R12 |
 | F06 | Call recording preset: local mic and remote app on two tracks | Hindenburg PRO | done, Release 2 run 6 and Release 9 run 8 (run 8: Add Call Tracks turns Input Levels on, so macOS asks before the take; a microphone with only zeros shows No signal; a line after the take names each call track with no sound) | R12 |
-| F07 | Punch-in recording | Hindenburg PRO, Logic Pro | Release 11 (record over a selection; record at the playhead is done, Release 1 run 4a) | R7 |
+| F07 | Punch-in recording | Hindenburg PRO, Logic Pro | done, Release 1 run 4a and Release 11 run 2 (run 4a: record at the playhead; run 2: record over a range with `dirigible record --until` and `until` of the tool `record`); Later: record over a selection, in the app | R7 |
 | F08 | Pre-roll, record at the playhead | Hindenburg PRO | done, Release 6 runs 2 and 3 | R7 |
 | F09 | Retroactive capture of a take | Logic Pro | Later | - |
 | F10 | Transport: play, stop, go to start or end | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4a and Release 9 run 8 (run 8: Space at the session end plays from the start); Later: Stop when stopped goes to the start, as in Logic | R7 |
@@ -102,7 +102,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F88 | Session alternatives | Logic Pro | Later | R5 |
 | F89 | Render a range through an effect | Logic Pro | done, Release 4 run 19 (the clip render; a range cut at the range edges stays Later) | R8, R10 |
 | F90 | Lock a track | GarageBand | Later | R7 |
-| F91 | Take folders and comps for punch-in | Logic Pro | Later | R7 |
+| F91 | Take folders and comps for punch-in | Logic Pro | done, Release 11 run 2 (the session keeps each reading of a passage, and `dirigible reading` and the tools `reading_list`, `reading_use`, and `reading_remove` change the one that plays); Later: take lanes, and a choice of parts from several readings | R7 |
 | F92 | Time display format and a large time window | Logic Pro | Later (also: the selection length in the time display, as in Hindenburg, and a click on the time to type a time) | R7 |
 | F93 | Customizable toolbar | Logic Pro | done, Release 2 run 1a | R1 |
 | F94 | A track volume fader in the track header | Hindenburg PRO | done, Release 3 run 2 (v0.3.4) | R7 |

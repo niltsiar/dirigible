@@ -83,6 +83,8 @@ extension PassageStoreTests {
 
     struct Runs: CustomTestStringConvertible {
         let range: Range<Frames>
+        /// The start of a clip of 2 frames that covers an end of "p".
+        var cover: Frames = 148
         /// The number and the length of each reading of "p" after the take.
         let readings: [Int: Frames]
         /// The passages that the take does not join.
@@ -90,11 +92,11 @@ extension PassageStoreTests {
         /// The linked clips of "p" after the take.
         let linked: [Range<Frames>]
         let stored: [Stored]
-        var testDescription: String { "\(range)" }
+        var testDescription: String { "\(range) with a cover at \(cover)" }
     }
 
-    /// The last half of "p" is at 145 to 150, and a clip covers its last 2 frames. "q" and "r" are between the halves. A
-    /// neighbor cuts an old reading only at the end of the passage.
+    /// The last half of "p" is at 145 to 150, and a clip covers the first or the last 2 frames of "p". "q" and "r" are
+    /// between the halves. A neighbor cuts an old reading only when the take joins the half that it covers.
     @Test(arguments: [
         Runs(
             range: 100..<103, readings: [1: 10, 2: 5, 3: 5], others: ["r", "q"], linked: [100..<103, 103..<105],
@@ -106,13 +108,16 @@ extension PassageStoreTests {
             range: 146..<147, readings: [1: 8, 2: 3, 3: 3], others: ["r", "q"],
             linked: [145..<146, 146..<147, 147..<148], stored: []),
         Runs(
+            range: 146..<147, cover: 100, readings: [1: 10, 2: 5, 3: 5], others: ["r", "q"],
+            linked: [145..<146, 146..<147, 147..<150], stored: []),
+        Runs(
             range: 103..<146, readings: [1: 8, 2: 48, 3: 46, 5: 48, 6: 48, 8: 48], others: [],
             linked: [100..<103, 103..<146, 146..<148], stored: [("q", 1, 3), ("q", 3, 5), ("r", 1, 6)]),
     ])
     func aTakeJoinsOnlyTheRunsThatItReaches(runs: Runs) throws {
         var session = try Self.passages()
         try session.move(session.split("A", at: 105), to: "t", start: 145)
-        try session.place(Clip(id: "Z", file: "g", start: 148, offset: 200, length: 2), on: "t")
+        try session.place(Clip(id: "Z", file: "g", start: runs.cover, offset: 200, length: 2), on: "t")
 
         let after = try Self.take(session, over: runs.range)
 

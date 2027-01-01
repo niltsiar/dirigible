@@ -513,7 +513,7 @@
 "take.range.speech" = "Spoor '%@' heeft spraak na het bereik. Speel het einde af en neem zo nodig opnieuw op.";
 "take.range.no.clip" = "Een deel van take %1$lld op '%2$@' heeft geen audio in het bereik. Neem het bereik opnieuw op.";
 "take.range.lost" = "De oude audio van '%@' is niet bewaard. Haal die uit een reservekopie in Archief > Vorige versie.";
-"take.range.short" = "Na de nieuwe take staat nog oude audio. Speel die plek af en verwijder wat je niet wilt.";
+"take.range.short" = "Na de take staat nog oude audio, van %1$@ tot %2$@. Speel die af en verwijder wat je niet wilt.";
 "take.recovered" = "Take %lld is hersteld.";
 "take.unplaced" = "Audio die op geen enkel spoor staat:";
 "take.unplaced.redo" = "Kies Wijzig > Opnieuw om deze audio terug te halen.";

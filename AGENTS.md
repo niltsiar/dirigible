@@ -13,18 +13,18 @@ The toolchain is Xcode 26 with Swift 6.2, with no Xcode project (decision 0001).
 
 | Command | What it does |
 |---|---|
-| `make setup` | Enables the git hooks. Run once per clone. |
+| `make setup` | Enables the git hooks, once per clone. |
 | `make build` | Debug build. |
-| `make test` | All tests except `AppBundleTests` and `DiskImageTests`, in shards after one build. Only the push check runs it; a bare call refuses unless `DIRIGIBLE_FULL_SUITE=1`. A slice runs `make check-changed FILTER=...`. A bare `swift test` fails these two. |
-| `make lint` | `swift format lint --strict`. |
-| `make format` | Formats the Swift files in place. |
+| `make typecheck` | Type check: `WITH_LOCK_NO_CAP=1 scripts/with-lock.sh make typecheck`. |
+| `make test` | All tests except `AppBundleTests` and `DiskImageTests`. Only the push check runs it; a bare call refuses unless `DIRIGIBLE_FULL_SUITE=1`. A slice runs `make check-changed FILTER=...`. A bare `swift test` fails these two. |
+| `make lint` | `swift format lint --strict`. `make format` fixes the files. |
 | `make check-docs` | Checks the docs, this table, and the links. |
 | `make check-fast` | `make check` with no Swift test. A bare call refuses: run `make check-changed`. |
 | `make check-changed` | Runs the targets of `scripts/check-changed.sh` (decision 0028): a docs-only change gets `check-docs` and the tests that read the doc. `BASE=<ref>` gives the targets before the push. `FILTER='<name> <name>'` swaps `test` for `test-filter`. |
 | `make test-filter FILTER='<name> <name>'` | Only the tests that match a name. A name with no test fails. |
 | `make check` | `lint`, `check-docs`, `check-slow-gates`, `check-warnings`, `check-sizes`, `test`, `test-hooks`, and `test-app`. |
 
-More targets are in the `Makefile`: read its comments.
+Read the `Makefile` comments for more targets.
 
 Run each build, test, and bench as `scripts/with-lock.sh <command>`: each `swift` command, `scripts/land.sh`, and each `make` target except `check-docs`, `check-fast`, `lint`, and `format`. `scripts/swift-test.sh`, `scripts/test-shards.sh`, `scripts/bench.sh`, `scripts/bench-pairs.sh`, `scripts/flake-monitor/loop.sh`, `scripts/sanitize.sh`, and `scripts/test-stress.sh` take the lock themselves. In a probe, put it first: `scripts/with-lock.sh scripts/probe.sh <folder> <command>`. A probe that only runs a built binary and times nothing takes no lock: `WITH_LOCK_RUN_ONLY=1 scripts/with-lock.sh scripts/probe.sh <folder> <absolute path of the binary> <argument>...`. The path is absolute because probe.sh runs the command in its folder. A wait over its limit exits 75 (run it again), a hold exits 124. After a second exit 75, or for a push check, a land, `make dmg`, a loop, or a step over 10 min, the lead only: run `scripts/detach.sh <log> scripts/with-lock.sh <command>` and a Monitor on the wait line that it prints, re-armed at each expiry (hand-back files: deliver Phase 7). Never take or remove the build lock by hand.
 

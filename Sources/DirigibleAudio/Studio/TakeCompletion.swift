@@ -176,8 +176,13 @@ nonisolated func completeTake(
     }
     let noClip = segmentsWithNoClip(of: finalized, before: session)
     guard level else { return outcome(finalized, nil, noClip: noClip) }
-    let take = takeClips(of: finalized, before: session).map(\.id)
-    let leveled = autoLevel(Set(take), .equallyPerTrack, of: finalized, in: package).session
+    let leveled: Session
+    if session.recording?.range != nil {
+        leveled = levelRangeTake(of: finalized, before: session, in: package)
+    } else {
+        let take = takeClips(of: finalized, before: session).map(\.id)
+        leveled = autoLevel(Set(take), .equallyPerTrack, of: finalized, in: package).session
+    }
     guard leveled != finalized else { return outcome(finalized, nil, noClip: noClip) }
     do {
         try write(leveled)

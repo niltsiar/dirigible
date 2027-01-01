@@ -30,11 +30,15 @@ private let occurrences = Param.required(
     "occurrences", "The word occurrences to cut: the first column of transcript_words. Give all in one call.",
     .strings(minItems: 1))
 
-private let correctOccurrences = Param.required(
+private let correctOccurrences = Param<[String]?>.optional(
     "occurrences",
     "The word occurrences to correct: the first column of transcript_words. The words are next to each other on one "
-        + "track. Give the words of one place in one call.",
+        + "track. Give the words of one place in one call. Give occurrences or match.",
     .strings(minItems: 1))
+private let correctMatch = Param<String?>.optional(
+    "match",
+    "Correct each place of these whole words, on all tracks. Case does not count. Accents and marks such as # count. "
+        + "Read the places first: transcript_words with match lists the same words or more.", .string)
 private let correctText = Param.required(
     "text", "The new text of these words. An empty string removes them.", .string)
 
@@ -149,14 +153,16 @@ let transcriptTools = [
             + "share their time when their count changes. Give the rows of all words in their place, as "
             + "transcript_words, also the unchanged ones. An empty text removes the words and keeps the audio: the "
             + "text is then \"Removed <n> words.\". After a joined, a split, or an added word, a transcript_cut over "
-            + "it can leave the pause beside it.",
-        [correctOccurrences, correctText], batch: .alone
+            + "it can leave the pause beside it. With match, correct a wrong name in all its places: each place keeps "
+            + "its marks and its capital, and the text is \"Corrected <n> places.\", then a line with the reason for "
+            + "each place that stays.",
+        [correctOccurrences, correctMatch, correctText], batch: .alone
     ) { a throws(ToolError) in
-        let occurrences = try a[correctOccurrences]
-        let text = try a[correctText]
-        let words = try TranscriptWork.occurrences(occurrences)
+        let (occurrences, match, text) = (try a[correctOccurrences], try a[correctMatch], try a[correctText])
+        let correction = try TranscriptWork.correction(occurrences ?? [], match: match, spelling: .tool)
         return .edit(ripple: false) { session throws(SessionError) in
-            try TranscriptWork.correct(&session, words, to: text)
+            let result = try TranscriptWork.correct(&session, correction, to: text)
+            return result.lines + result.staying
         }
     },
     Tool(

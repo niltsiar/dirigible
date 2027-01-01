@@ -60,7 +60,7 @@ struct TranscriptCorrectCommandTests {
         let bad = try await package.run("transcript", "correct", "PKG", "1.1@H", "--text", "a")
         #expect(bad.status == 64 && bad.stderr.contains("1.1@H is not a word"), "\(bad)")
         let none = try await package.run("transcript", "correct", "PKG", "--text", "a")
-        #expect(none.status == 64 && none.stderr.contains("Missing expected argument '<occurrences> ...'"), "\(none)")
+        #expect(none.status == 64 && none.stderr.contains("Give the occurrences or --match."), "\(none)")
         let noText = try await package.run("transcript", "correct", "PKG", Self.words[0])
         #expect(noText.status == 64 && noText.stderr.contains("--text"), "\(noText)")
 

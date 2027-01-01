@@ -54,6 +54,7 @@ struct ParityTests {
         "addTranscript": ["transcribe"],
         "cutWords": ["transcript cut"],
         "correctWords": ["transcript correct"],
+        "correctAll": ["transcript correct"],
         "editSilences": ["silence-edit"],
         "importChapters": ["chapters import"],
         "heal": ["clip heal"],

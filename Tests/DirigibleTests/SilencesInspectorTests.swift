@@ -205,4 +205,13 @@ import Testing
                 == "Silence at 0:06, 2.0 seconds, Mark, Sound on a track outside the scan")
         await model.close()
     }
+
+    /// The same length reads the same in the Silences tab and in a label of the timeline, as in the other fields.
+    @Test(arguments: ["en_US", "de_DE"]) func aLengthHasNoGroupingMark(_ identifier: String) {
+        let locale = Locale(identifier: identifier)
+        for (ms, text) in [(1_000, "1000"), (30_000, "30000")] {
+            #expect(SilenceReview.plain(Double(ms), locale: locale) == text)
+            #expect(ReadoutLayer.milliseconds(Frames(ms * 48), rate: 48_000, locale: locale) == text)
+        }
+    }
 }

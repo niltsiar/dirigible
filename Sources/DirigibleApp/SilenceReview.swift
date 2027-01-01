@@ -160,7 +160,7 @@ struct SilenceReview {
 
     /// A setting with a decimal only when it has one: "1", "-40", "-37.5".
     static func plain(_ value: Double, locale: Locale = .current) -> String {
-        value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+        value.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(locale))
     }
 
     static func number(_ value: Double, locale: Locale = .current) -> String {

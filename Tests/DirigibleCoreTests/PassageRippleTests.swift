@@ -146,37 +146,26 @@ struct PassageRippleTests {
         #expect(isBack, "one Undo")
     }
 
-    /// The passage "q" is on `track`. On "t", a roll puts its first 2 frames under "A". On "u", it is silent for its
-    /// first 20 frames, and the end of "p" is in them. Control: the swap ripples the passages of "t" too.
-    @Test(arguments: ["t", "u"] as [TrackID]) func aSwapChangesOnlyThePassagesOfOtherTracks(track: TrackID) throws {
+    /// A roll puts the first 2 frames of the passage "q" under "A". Control: the swap ripples the passages of its own
+    /// track too.
+    @Test func aSwapKeepsThePassageBesideIt() throws {
         var short = ReadingUseTests.old
         short.length = 6
         var session = try ReadingUseTests.session(old: [short], length: 6)
-        let isBeside = track == "t"
-        let silence: Frames = isBeside ? 0 : 20
-        let new = Clip(id: "Q", file: "g", start: silence, offset: 700, length: 10)
+        let new = Clip(id: "Q", file: "g", start: 0, offset: 700, length: 10)
         var placed = new
-        placed.start = isBeside ? 110 : 120
-        placed.link = PassageLink(passage: "q", position: silence)
-        try session.place(placed, on: track)
-        let old = Clip(id: "q", file: "h", start: 0, offset: 300, length: 10)
+        placed.start = 110
+        placed.link = PassageLink(passage: "q", position: 0)
+        try session.place(placed, on: "t")
+        let readings = [1, 2].map { Reading(number: $0, length: 10, clips: [new]) }
         session.passages.append(
-            try Passage(
-                id: "q", layout: .mono, playing: 2,
-                readings: [
-                    Reading(number: 1, length: silence + 10, clips: [old]),
-                    Reading(number: 2, length: silence + 10, clips: [new]),
-                ], files: session.files))
-        if isBeside { try session.roll("A", by: 2) }
+            try Passage(id: "q", layout: .mono, playing: 2, readings: readings, files: session.files))
+        try session.roll("A", by: 2)
         let before = session
 
         try session.useReading(1, of: "p")
-        let (linked, parts, length): ([[Frames]], [[Frames]], Frames) =
-            isBeside ? ([[106, 114, 2]], [[0, 700, 10]], 10) : ([[116, 126, 16]], [[16, 700, 10]], 26)
-        let reading = try Self.listed(session, "q")
-        #expect(Self.linked(session, "q") == linked)
-        #expect(Self.parts(reading) == parts)
-        #expect(reading.length == length)
+        #expect(Self.linked(session, "q") == [[106, 114, 2]])
+        #expect(session.passages.last == before.passages.last)
         try session.useReading(2, of: "p")
         #expect(session.tracks == before.tracks)
         #expect(session.passages.last == before.passages.last)

@@ -107,7 +107,8 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - The passage does not have the reading.
 - `swapRange(of:)` refuses the passage, for parts on two tracks or for a foreign clip inside.
 - The other reading has no audio in the frames that are not covered.
-- Audio moves, and a clip of another track is in the visible range, because the ripple would cut the other voice. A follow track is no reason to refuse (0073).
+- Audio moves, and another voice is in the visible range: a clip of another track, or the visible range of a passage of another track, also where it is silent. The ripple would cut it. A follow track is no other voice (0073). `Session.otherVoice(in:besides:)` is the rule.
+- Audio moves, and a point is in the last frames of the visible range. A point is a marker, or the start of a clip on a follow track other than the track of the swap. A shorter reading puts each point of the removed frames on one frame, and the swap back then moves it to the end of the range. So these frames are the removed ones, and the unplaced frames at the end, where the swap before removed its frames. The first one of them counts too.
 
 `Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. The counts of the unplaced frames stay. When only the reading that plays is left, the passage goes, and its clips stay with no link.
 
@@ -119,7 +120,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - Several ranges in one ripple delete change the passage one time.
 - These passages do not change: one on a follow track that the edit does not name (0073), because no clip of it is cut; one with parts on two tracks; one with no clip left, because it goes at the end of the edit.
 - A shuffle is a move that is made of two ripples. So `shuffleClose` and `shuffleDrop` give the passage of the moved clip to `keeping`: its readings, its length in the list, and its positions stay. Each other passage of the two tracks follows the ripples. Between the two ripples, a passage of one clip has no clip, and it stays in the session.
-- The track of a swap moves as one piece. So a swap gives the passages of that track to `keeping`, and they do not change. The passages of the other tracks follow the ripple.
+- A swap gives each passage of the session to `keeping`. The track of the swap moves as one piece, and on the other tracks no clip is cut. So each other passage keeps its length, also one whose silent end is in the range behind a clip.
 
 **A passage with no clip.** No command can put its readings on the timeline, so a passage goes when no clip of a track names it. One Undo brings back the clip and the passage. Cut and Paste of a whole passage removes its readings, because the new clips have no link. `Session.withoutEmptyPassages` is the rule. The file and the session in memory lose the passage together, because each of these applies it:
 

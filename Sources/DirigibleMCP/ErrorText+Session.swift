@@ -148,8 +148,11 @@ extension SessionError {
         case .readingRefused(let id, .covered(let number)):
             "other clips cover all audio of reading \(number) of passage \"\(id)\"."
         case .readingRefused(let id, .otherVoice(let track)):
-            "track \"\(track)\" has a clip in the range of passage \"\(id)\", and the reading has another length, so "
-                + "its later audio cannot move."
+            "track \"\(track)\" has a clip or a passage in the range of passage \"\(id)\", and the reading has another "
+                + "length, so its later audio cannot move."
+        case .readingRefused(let id, .startWouldMove(let frame)):
+            "a marker or a clip of a follow track starts at frame \(frame), in the range of passage \"\(id)\". The "
+                + "reading has another length, and a swap back would not put it back. Move it first."
         case .deessCornerTooHigh(let hertz, let limit):
             limit >= DeEss.hertzRange.lowerBound
                 ? "a de-ess at \(hertz) Hz is refused: the session rate takes a filter corner of \(limit) Hz at most."

@@ -159,8 +159,8 @@ extension ConsentTests {
         #expect(studio.transport == .idle && model.consent == nil)
         let text = try replyText(value, isError: true)
         #expect(
-            text == "A track route changed, a track got audio after the start, or the window grant ended, before "
-                + "the take started. Ask again: the sheet shows.")
+            text == "A track route changed, a track got audio that the take would replace, or the window grant ended, "
+                + "before the take started. Ask again: the sheet shows.")
         await model.close()
     }
 

@@ -28,7 +28,7 @@ struct ConsentGrant {
     }
 
     /// True when the request can get a grant (C1): it has a connection, each track has a device
-    /// route, no track has a clip after the start, and the length is 2 h or less.
+    /// route, the take replaces no audio, and the length is 2 h or less.
     static func offered(tracks: [Track], over: [Track], seconds: Double, connection: AgentConnection?) -> Bool {
         guard connection != nil, over.isEmpty, seconds <= RecordRequest.grantTakeSeconds else { return false }
         return tracks.allSatisfy { if case .device = $0.route { true } else { false } }

@@ -141,7 +141,7 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 
 ### Record a sentence again
 
-`dirigible record --until` puts a new reading in place of a sentence and keeps the audio before and after it. The app has no menu command for it.
+`dirigible record --until` puts a new reading in place of a sentence and keeps the audio before and after it. The app has no menu command for it. An agent can do it in an open session, after you click Record: see [Let an agent record](#let-an-agent-record).
 
 1. Put on headphones. The session plays before and after the sentence, and your microphone must not record that sound.
 2. Close the session in Dirigible.
@@ -1588,7 +1588,7 @@ By default, an agent edits only sessions that are closed in the app. To let an a
 
 ### Let an agent record
 
-An agent can ask to record. A take starts only when you click Record, or while a window grant that you gave lasts. The `record` tool takes the tracks (`arm`), the length in seconds (`seconds`; a take after your click can be up to 24 hours long), the start (`playhead`, by default the playhead of the window), and a pre-roll (`pre_roll`, 0 to 10 seconds, by default 0). The session must be open, and Let agents edit open sessions must be on.
+An agent can ask to record. A take starts only when you click Record, or while a window grant that you gave lasts. The `record` tool takes the tracks (`arm`), the length in seconds (`seconds`; a take after your click can be up to 24 hours long), the start (`playhead`, by default the playhead of the window), and a pre-roll (`pre_roll`, 0 to 10 seconds, by default 0). To [record a sentence again](#record-a-sentence-again), the agent gives the end of the sentence (`until`) in place of the length, and its start (`playhead`). Then the pre-roll is 3 seconds by default. The session must be open, and Let agents edit open sessions must be on.
 
 ![The sheet "Allow an AI agent to record?" on the session window: the name that the agent gives, the take of 30 seconds on Host, the checkbox Don't ask again until I close this window with its help line, and the buttons Don't Record and Record.](images/screenshot-consent.png)
 
@@ -1621,7 +1621,7 @@ More rules:
 - The app refuses a request at once while the window shows an alert, a sheet, or a panel, during a take, while a take is pending, when the window is minimized, while another request waits, and while macOS asks for the microphone access of another take. It also refuses a request when the disk of the session has room for less than the take. A window takes 3 requests in 1 minute at most.
 - While the sheet shows, the agent cannot edit the session.
 - VoiceOver and Full Keyboard Access can press Record: that is your consent. An app that you gave Accessibility permission in System Settings can also press Record for you, for example a terminal that runs the agent. Give that permission only to apps that you trust.
-- The agent gets the take number when the take starts. To find the end, it reads `session_info`: `recording` goes when the take ends.
+- The agent gets the take number when the take starts. To find the end, it reads `session_info`: `recording` goes when the take ends. Then `takeWarnings` has the warnings that the window shows for the take, until the next take.
 - Each end of a request adds one line to `agent-log.tsv` in the session package: the time, the event (`click`, `grant`, `declined`, `no-answer`, or `refused`), the take, the agent name, the connection number, the tracks, the seconds, and the reason of a refusal or of a take that stopped with its call. Undo and a backup revert do not change the file.
 
 #### Make your agent ask first
@@ -1696,6 +1696,7 @@ The manual follows the order of the work: prepare, record, edit, produce, and ex
 
 - "Record the host from the USB microphone, channel 1, and the guest from Zoom." The agent lists the devices and the apps, and routes the tracks.
 - "Rename Track 1 to Ana and Track 2 to Ben."
+- "Let me say the sentence about the budget again." The agent finds its first and last frame in the transcript and asks with the `record` tool. Put on headphones, then click Record in the app.
 - "Record 10 seconds on the host track." The agent asks with the `record` tool, and you click Record in the app.
 - "Cut 0:30 to 0:40, and keep the host and the guest in sync."
 - "Transcribe all tracks in Spanish." The agent runs `transcribe` with no track, on this Mac. For a session that is open in the app, a missing model downloads first.

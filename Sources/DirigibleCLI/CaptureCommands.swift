@@ -216,9 +216,8 @@ private func recordTake(
         guard let take = studio.lastTake else {
             throw fail(error.message(package: package.path), code: refusedCode(error))
         }
-        let message = "\(error.message(package: package.path)) The take is still pending."
         await endTake(
-            failedTakeLines(message, take: take, armed: armed), code: packageError,
+            failedTakeLines(pendingWarning(error, package: package.path), take: take, armed: armed), code: packageError,
             copyEnded: studio.secondCopyEnded, wait: { await studio.waitForSecondCopies() })
         throw ExitCode(packageError)
     }
@@ -249,7 +248,7 @@ func endTake(
 /// track with a gap, then the error `message`. The second copy lines come after the copy wait
 /// (`endTake`); the copy is the good one when the session finalize failed.
 func failedTakeLines(_ message: String, take: TakeResult, armed: [TrackID]) -> [String] {
-    gapLines(take.gaps, armed: armed).map { "Warning: \($0)" } + ["Error: \(message)"]
+    gapWarnings(take.gaps, order: armed).map { "Warning: \($0)" } + ["Error: \(message)"]
 }
 
 /// The stderr lines of a take with a second copy: the package path when there is one, then a
@@ -260,17 +259,7 @@ private func secondCopyLines(_ outcome: SecondCopyOutcome?) -> [String] {
     case .complete(let package): ["Second copy: \(package.path)"]
     case .incomplete(let package, let cause):
         (package.map { ["Second copy: \($0.path)"] } ?? [])
-            + ["Warning: the second copy is not complete: \(secondCopyCauseText(cause))."]
-    }
-}
-
-private func secondCopyCauseText(_ cause: SecondCopyCause) -> String {
-    switch cause {
-    case .notAvailable: "its folder or disk is not there"
-    case .full: "its disk is full"
-    case .writeFailed(let status): "a write error (status \(status))"
-    case .tooSlow: "its disk is too slow, so frames were dropped"
-    case .unfinished: "it did not end by the stop deadline"
+            + ["Warning: \(secondCopyWarning(cause))"]
     }
 }
 
@@ -301,34 +290,23 @@ private func refusedCode(_ error: StudioError) -> Int32 {
 }
 
 /// The end of `record` and `take finalize` (decision 0013): the clip IDs of take `take` on
-/// stdout, then one warning line for each unplaced segment, a disk-low stop, each armed track
-/// with a gap, each silent armed track, each armed track with a late start, each fact of the range
-/// reports, and each armed track with no clip of the take. Returns the lowest code that applies of 3, 4, and 5, else 0.
+/// stdout, then one warning line for each unplaced segment, each line of `takeWarnings`, and each armed track with no
+/// clip of the take. Returns the lowest code that applies of 3, 4, and 5, else 0.
 @MainActor
 func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResult?) -> Int32 {
     var codes: [Int32] = []
     let clips = take.map { studio.clipIDs(ofTake: $0) } ?? []
     for id in clips { print(id) }
     for segment in studio.unplacedSegments {
-        let newer = newerSidecarVersion(of: segment, in: studio.url).map {
-            ": its sidecar was made by a newer version of Dirigible (version \($0))"
-        }
-        warn("\(captureFolderName)/\(segment.cafName) is not on the timeline\(newer ?? "").")
+        warn(unplacedWarning(segment, newer: newerSidecarVersion(of: segment, in: studio.url)))
         codes.append(unplacedAudio)
     }
-    if result?.end == .diskLow {
-        warn("the take stopped early because the disk is almost full.")
-        codes.append(diskLowStop)
+    for line in takeWarnings(result, studio.rangeReports, order: armed, sampleRate: studio.session.sampleRate) {
+        warn(line)
     }
-    let gaps = result?.gaps ?? [:]
-    for line in gapLines(gaps, armed: armed) { warn(line) }
-    if !gaps.isEmpty { codes.append(trackGap) }
-    // The track has a clip, so a silence line adds no exit code (A9).
-    for line in silenceWarnings(result?.silent ?? [:], armed: armed) { warn(line) }
-    for line in noSignalWarnings(result?.noSignal ?? [], armed: armed) { warn(line) }
-    let reports = studio.rangeReports
-    for line in lateStartWarnings(result?.lateStarts(besides: reports) ?? [], armed: armed) { warn(line) }
-    for line in rangeWarnings(reports, order: armed, sampleRate: studio.session.sampleRate) { warn(line) }
+    // The other facts add no exit code: the track has a clip (A9).
+    if result?.end == .diskLow { codes.append(diskLowStop) }
+    if !(result?.gaps ?? [:]).isEmpty { codes.append(trackGap) }
     if let take {
         for track in armed where !(studio.session.track(track)?.clips.contains { clips.contains($0.id) } ?? false) {
             warn("track \"\(track)\" has no clip from take \(take).")
@@ -336,37 +314,6 @@ func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResu
         }
     }
     return codes.min() ?? 0
-}
-
-private func gapLines(_ gaps: [TrackID: TakeResult.Gap], armed: [TrackID]) -> [String] {
-    armed.compactMap { track in
-        switch gaps[track] {
-        case .deviceLost: "track \"\(track)\" lost its device during the take."
-        case .writeFailed: "track \"\(track)\" had a write error during the take."
-        case nil: nil
-        }
-    }
-}
-
-/// A9: one line for each silent app track, in arm order.
-func silenceWarnings(_ silent: [TrackID: String], armed: [TrackID]) -> [String] {
-    armed.compactMap { track in
-        silent[track].map {
-            "track \"\(track)\" got only silence from \($0); check System Audio Recording in Privacy & Security."
-        }
-    }
-}
-
-/// One line for each device track that got no signal in the take, in arm order.
-func noSignalWarnings(_ tracks: Set<TrackID>, armed: [TrackID]) -> [String] {
-    armed.filter(tracks.contains).map { "track \"\($0)\" got no signal; check the microphone." }
-}
-
-/// P17: one line for each armed track with a late start of a pre-roll take, in arm order.
-func lateStartWarnings(_ late: Set<TrackID>, armed: [TrackID]) -> [String] {
-    armed.filter(late.contains).map {
-        "track \"\($0)\" started recording late, so the start of the take is missing from it."
-    }
 }
 
 private func warn(_ message: String) {

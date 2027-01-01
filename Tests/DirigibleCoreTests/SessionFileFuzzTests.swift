@@ -89,6 +89,9 @@ import Testing
                     Reading(number: 1, length: 4_000, clips: [old]), Reading(number: 2, length: 3_500, clips: [new]),
                 ], unplacedAtStart: 5, unplacedAtEnd: 4, files: session.files)
         ]
+        var take = try #require(session.recording)
+        take.range = Recording.Range(end: 9_600_000, length: .free)
+        try session.setRecording(take)
         session.archive = .flac
         #expect(session.fileVersion == sessionVersion, "the corpus has each versioned feature")
         return session

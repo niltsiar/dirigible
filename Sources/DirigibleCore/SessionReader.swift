@@ -341,6 +341,20 @@ extension Recording {
         self.init(
             take: try node.value("take"), playheadFrame: try node.frames("playheadFrame"),
             takeStartHostTimeNanos: try node.value("takeStartHostTimeNanos"), armedTracks: armed,
-            isPreRoll: preRoll != nil)
+            isPreRoll: preRoll != nil, range: try Range(node, version: version))
+    }
+}
+
+extension Recording.Range {
+    /// `rangeEnd` and `rangeLength`, from `rangeSessionVersion` on. Nil with neither.
+    fileprivate init?(_ node: XMLElement, version: Int) throws(SessionFileError) {
+        guard node.optionalString("rangeEnd") != nil || node.optionalString("rangeLength") != nil else { return nil }
+        guard version >= rangeSessionVersion else {
+            throw .invalidValue(element: "recording", attribute: "rangeEnd")
+        }
+        guard let length = Length(rawValue: try node.string("rangeLength")) else {
+            throw .invalidValue(element: "recording", attribute: "rangeLength")
+        }
+        self.init(end: try node.frames("rangeEnd"), length: length)
     }
 }

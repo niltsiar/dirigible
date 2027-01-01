@@ -88,9 +88,10 @@ package func summary(
     if let recording = session.recording {
         let armed = recording.armedTracks.map(\.rawValue).joined(separator: ",")
         let preRoll = recording.isPreRoll ? " pre-roll" : ""
+        let range = recording.range.map { " range end \($0.end) \($0.length.rawValue)" } ?? ""
         lines.append(
             "recording take \(recording.take) at \(recording.playheadFrame) "
-                + "host time \(recording.takeStartHostTimeNanos) armed \(armed)\(preRoll)")
+                + "host time \(recording.takeStartHostTimeNanos) armed \(armed)\(preRoll)\(range)")
     }
     lines += TakeWork.syncLines(takeMap.map.sync, sampleRate: session.sampleRate)
     lines += takeMap.faults.map { TakeWork.faultLine($0.error) }

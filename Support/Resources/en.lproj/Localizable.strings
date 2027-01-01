@@ -861,6 +861,7 @@
 "error.correct.busy" = "The session is busy. Press Return again when it's ready.";
 "transcript.correct.all" = "Correct All %lld Places\U2026";
 "sheet.correct.all.title" = "Correct \U201C%1$@\U201D to \U201C%2$@\U201D";
+"sheet.correct.all.change" = "\U201C%1$@\U201D becomes \U201C%2$@\U201D";
 "sheet.correct.all.apply" = "Correct %lld Places";
 "sheet.correct.all.apply.one" = "Correct 1 Place";
 "announce.correct.all" = "Corrected %lld places.";

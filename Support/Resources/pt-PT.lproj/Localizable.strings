@@ -861,6 +861,7 @@
 "error.correct.busy" = "A sessão está ocupada. Prima Return novamente quando terminar.";
 "transcript.correct.all" = "Corrigir todas as %lld ocorrências\U2026";
 "sheet.correct.all.title" = "Corrigir \U201C%1$@\U201D para \U201C%2$@\U201D";
+"sheet.correct.all.change" = "\U201C%1$@\U201D passa a ser \U201C%2$@\U201D";
 "sheet.correct.all.apply" = "Corrigir %lld ocorrências";
 "sheet.correct.all.apply.one" = "Corrigir 1 ocorrência";
 "announce.correct.all" = "%lld ocorrências corrigidas.";

@@ -154,8 +154,9 @@ let transcriptTools = [
             + "transcript_words, also the unchanged ones. An empty text removes the words and keeps the audio: the "
             + "text is then \"Removed <n> words.\". After a joined, a split, or an added word, a transcript_cut over "
             + "it can leave the pause beside it. With match, correct a wrong name in all its places: each place keeps "
-            + "its marks and its capital, and the text is \"Corrected <n> places.\", then a line with the reason for "
-            + "each place that stays.",
+            + "its marks, and the text is \"Corrected <n> places.\", then a line with the reason for "
+            + "each place that stays. Capitals are as typed, but a place with a capital keeps it when match and text "
+            + "are in lower case.",
         [correctOccurrences, correctMatch, correctText], batch: .alone
     ) { a throws(ToolError) in
         let (occurrences, match, text) = (try a[correctOccurrences], try a[correctMatch], try a[correctText])

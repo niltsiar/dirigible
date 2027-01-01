@@ -96,9 +96,25 @@ import Testing
         let list = try await loaded(studio, "pod cast", to: "podcast")
 
         #expect(list.rows.map(\.reason) == [nil, .correctionCrossesBorder])
+        #expect(list.rows.map(\.newPlace) == ["podcast", nil], "a place that stays shows new words")
         #expect(list.on == [list.rows[0].id])
         #expect(list.apply(in: studio) == 1)
         #expect(texts(studio) == ["A podcast and a pod", "cast, that is all"])
+        await studio.settle()
+    }
+
+    /// "their" gets a capital only from a new word with one, and each place keeps its marks.
+    @Test(arguments: [
+        ("Their", "There", ["There", "There,", "(There)"]), ("their", "there", ["There", "there,", "(there)"]),
+    ])
+    func aRowHasTheNewWordsOfItsOwnPlace(phrase: String, text: String, want: [String]) async throws {
+        let studio = try await open([(1, 1.5, "Their"), (2, 2.5, "their,"), (3, 3.5, "(their)")])
+        let list = try await loaded(studio, phrase, to: text)
+
+        #expect(list.rows.map(\.place) == ["Their", "their,", "(their)"])
+        #expect(list.rows.map(\.newPlace) == want)
+
+        #expect(list.apply(in: studio) == 3 && texts(studio) == want, "the rows differ from the result")
         await studio.settle()
     }
 

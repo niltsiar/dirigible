@@ -46,6 +46,7 @@ import Testing
         let open = try await open()
         var said: [String] = []
         open.model.transcriptFind.announce = { said.append($0) }
+        open.list.strings = englishText
         open.list.set(open.list.rows[1].id, on: false)
         await until("the default button is on") {
             open.sheet.contentView?.layoutSubtreeIfNeeded()
@@ -56,7 +57,7 @@ import Testing
 
         #expect(open.texts == ["Claude,", "one", "cloud", "two", "my", "Claude."])
         #expect(open.studio.undoName == .correctAllPlaces && open.model.transcriptCorrection == nil)
-        #expect(said == [L10n.announceCorrectAll.text])
+        #expect(said == ["Corrected 2 places."])
         await until("the text of the pane takes the focus") {
             open.window.attachedSheet == nil && open.window.firstResponder === open.pane
         }
@@ -179,13 +180,14 @@ import Testing
         await open.model.close()
     }
 
+    /// The old and the new words are a sentence, and a place that stays has none.
     @Test func voiceOverReadsTheWholeRow() async throws {
         let (model, studio, _, _) = try await find.open([(1, 3, "A pod cast and a pod"), (3, 5, "cast, that is all")])
         let list = try CorrectAllList("pod cast", to: "podcast")
         await list.load(studio)
         #expect(
-            list.rows.map(\.label) == [
-                "A pod cast and a pod cast, that is all, 0:01, Host",
+            list.rows.map { $0.label(englishText) } == [
+                "A pod cast and a pod cast, that is all, \u{201C}pod cast\u{201D} becomes \u{201C}podcast\u{201D}, 0:01, Host",
                 "A pod cast and a pod cast, that is all, 0:01, Host, \(L10n.errorCorrectBorder.text)",
             ])
         await model.close()

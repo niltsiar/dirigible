@@ -861,6 +861,7 @@
 "error.correct.busy" = "De sessie is bezig. Druk opnieuw op Return als die klaar is.";
 "transcript.correct.all" = "Corrigeer alle %lld plaatsen\U2026";
 "sheet.correct.all.title" = "Corrigeer '%1$@' naar '%2$@'";
+"sheet.correct.all.change" = "'%1$@' wordt '%2$@'";
 "sheet.correct.all.apply" = "Corrigeer %lld plaatsen";
 "sheet.correct.all.apply.one" = "Corrigeer 1 plaats";
 "announce.correct.all" = "%lld plaatsen gecorrigeerd.";

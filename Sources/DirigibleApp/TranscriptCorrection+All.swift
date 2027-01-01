@@ -84,7 +84,8 @@ extension SessionWindow {
             return beep()
         }
         endCorrection()
-        transcriptFind.announce(L10n.counted(count, one: .announceCorrectAllOne, many: .announceCorrectAll))
+        transcriptFind.announce(
+            L10n.counted(count, one: .announceCorrectAllOne, many: .announceCorrectAll, text: list.strings))
     }
 
     /// Cancel or Esc in the list.

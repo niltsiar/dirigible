@@ -296,6 +296,28 @@ struct UnplacedFramesTests {
         #expect([use.coveredAtStart, use.coveredAtEnd, use.moved] == [3, 0, -2])
     }
 
+    /// The clip is 2 frames away from the neighbor, and a ripple trim gives it 1 of them. So 1 listed frame has no cover
+    /// after the trim. Control: the trim changes no count of 0.
+    @Test(arguments: [.start, .end] as [Fades.Edge])
+    func aRippleTrimKeepsAFrameThatLosesItsCover(edge: Fades.Edge) throws {
+        let isAtStart = edge == .start
+        var session = try Self.session()
+        try Self.cover(isAtStart ? 100..<103 : 107..<110, in: &session)
+        try session.trim("A", to: isAtStart ? 105..<110 : 100..<105)
+        try session.rippleTrim("A", edge: edge, by: isAtStart ? -1 : 1, on: ["t", "u"], naming: [])
+        let parts: [[Frames]] = isAtStart ? [[1, 500, 3], [5, 504, 6]] : [[0, 500, 6], [7, 507, 3]]
+        #expect(Self.counts(session) == (isAtStart ? [4, 0] : [0, 4]))
+        #expect(try PassageRippleTests.parts(PassageRippleTests.listed(session)) == parts)
+
+        try session.useReading(1, of: "p")
+        try session.useReading(2, of: "p")
+        let (clip, uncovered) =
+            isAtStart
+            ? (Self.frames(at: 105..<111, from: 504), [[103, 502]])
+            : (Self.frames(at: 100..<106, from: 500), [[107, 507]])
+        #expect(Self.placed(session) == (isAtStart ? uncovered + clip : clip + uncovered))
+    }
+
     /// Reading 1 is two parts of one file, and some frames are in both of them. The second part starts at the frame
     /// `offset` of the file.
     static func copied(first: Frames, offset: Frames, second: Frames) -> [Clip] {

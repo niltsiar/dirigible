@@ -87,7 +87,7 @@ import Testing
 
         #expect(
             model.timeline.selection
-                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"], trackSource: .pasted)))
+                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"], records: .armed)))
         await until("the playhead is at the in point") { studio.playhead == 96_000 }
         #expect(studio.session.tracks.map { $0.clips.last?.end } == [Frames(384_000), 384_000, 384_000])
         try studio.undo()
@@ -110,7 +110,7 @@ import Testing
         b.timeline.marks = Marks(inPoint: 0, outPoint: 96_000, tracks: ["t3"])
         await run(b, .replace)
         #expect(
-            b.timeline.selection == .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t3"], trackSource: .pasted)))
+            b.timeline.selection == .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t3"], records: .armed)))
         #expect(other.session.files["f1 2"] != nil && b.alert == nil, "the file came from the other package")
         await a.close()
         await b.close()

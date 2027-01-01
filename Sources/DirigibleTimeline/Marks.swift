@@ -52,64 +52,67 @@ public struct Marks: Hashable, Sendable {
     public var inPoint: Frames?
     public var outPoint: Frames?
     public var tracks: Set<TrackID> = []
-    public var trackSource = TrackSource.chosen
+    /// All tracks, with no choice of the user: a ruler drag, I and O, or Select All with no selected track, or a
+    /// silence row. A ripple then names no track, so each follow track follows (decision 0073).
+    public var tracksByDefault = false
+    public var records = RecordTracks.armed
 
-    /// Who chose `tracks`. Only `chosen` and `words` name tracks that the user picked.
-    public enum TrackSource: Hashable, Sendable {
-        case chosen
-        /// All tracks, with no choice of the user: a ruler drag, I and O, or Select All with no selected
-        /// track, or a silence row. A ripple then names no track, so each follow track follows
-        /// (decision 0073).
-        case byDefault
-        /// A word selection, with the tracks of its words. `tracks` has each track that its Cut ripples.
+    /// The tracks that a take over these Marks records. They are apart from `tracks`, which an edit ripples.
+    public enum RecordTracks: Hashable, Sendable {
+        /// The user named no track.
+        case armed
+        /// The user named no track and took one out with a Command-click: the armed ones in `tracks`.
+        case armedSelected
+        /// Named by a lane, a header, or a clip.
+        case named(Set<TrackID>)
+        /// Named by a word of the transcript.
         case words(Set<TrackID>)
-        /// Tracks that the user did not pick, which a ripple names: those that a paste, a duplicate, or an import of a
-        /// session wrote, or all tracks after a Shift-drag on the ruler from a clip set.
-        case pasted
+
+        /// The tracks that the user named.
+        var tracks: Set<TrackID> {
+            switch self {
+            case .armed, .armedSelected: []
+            case .named(let tracks), .words(let tracks): tracks
+            }
+        }
     }
 
-    public var tracksByDefault: Bool { trackSource == .byDefault }
-
+    /// With no `records`, the user named `tracks`, or no track when they are by default.
     public init(
-        inPoint: Frames? = nil, outPoint: Frames? = nil, tracks: Set<TrackID> = [], trackSource: TrackSource = .chosen
+        inPoint: Frames? = nil, outPoint: Frames? = nil, tracks: Set<TrackID> = [], tracksByDefault: Bool = false,
+        records: RecordTracks? = nil
     ) {
         self.inPoint = inPoint
         self.outPoint = outPoint
         self.tracks = tracks
-        self.trackSource = trackSource
-    }
-
-    public init(
-        inPoint: Frames? = nil, outPoint: Frames? = nil, tracks: Set<TrackID> = [], tracksByDefault: Bool
-    ) {
-        self.init(
-            inPoint: inPoint, outPoint: outPoint, tracks: tracks, trackSource: tracksByDefault ? .byDefault : .chosen)
+        self.tracksByDefault = tracksByDefault
+        self.records = records ?? (tracksByDefault || tracks.isEmpty ? .armed : .named(tracks))
     }
 
     /// The tracks that a click with Command or Shift starts from: after a word selection, those of the words.
     var pickedTracks: Set<TrackID> {
-        if case .words(let words) = trackSource { words } else { tracks }
+        if case .words(let words) = records { words } else { tracks }
+    }
+
+    private var range: Range<Frames>? {
+        guard let inPoint, let outPoint, inPoint < outPoint else { return nil }
+        return inPoint..<outPoint
     }
 
     /// The one read of the selection: nil unless in < out and at least one selected track exists
     /// in `session`. The tracks are in session order, so a track that an undo removed drops out.
     public func selection(in session: Session) -> (range: Range<Frames>, tracks: [TrackID])? {
-        guard let inPoint, let outPoint, inPoint < outPoint else { return nil }
+        guard let range else { return nil }
         let kept = session.tracks.map(\.id).filter(tracks.contains)
-        return kept.isEmpty ? nil : (inPoint..<outPoint, kept)
+        return kept.isEmpty ? nil : (range, kept)
     }
 
     /// These Marks with only the tracks that `session` still has. With none left, no track is selected.
-    /// The points stay.
+    /// The points stay. `records` keeps a track that is gone, so that no armed track takes its place.
     public func live(in session: Session) -> Marks {
-        let ids = session.tracks.map(\.id)
         var marks = self
-        marks.tracks.formIntersection(ids)
-        if marks.tracks.isEmpty {
-            marks.trackSource = .chosen
-        } else if case .words(let words) = trackSource {
-            marks.trackSource = .words(words.intersection(ids))
-        }
+        marks.tracks.formIntersection(session.tracks.map(\.id))
+        if marks.tracks.isEmpty { (marks.tracksByDefault, marks.records) = (false, .armed) }
         return marks
     }
 
@@ -128,44 +131,45 @@ public struct Marks: Hashable, Sendable {
         Marks(inPoint: min(from, to), outPoint: max(from, to), tracks: tracks)
     }
 
-    /// Shift-click: the range from the playhead to the click, and the lane joins the tracks. A lane
-    /// that is new to the tracks is a choice of the user, so the tracks are no longer by default. After a
-    /// word selection each lane is a choice.
+    /// Shift-click: the range from the playhead to the click, and the lane joins the tracks and the named
+    /// tracks. With a lane that is new to them, the tracks are no longer by default.
     public func extended(to frame: Frames, lane: TrackID, playhead: Frames) -> Marks {
-        let keeps = tracks.contains(lane) && (trackSource == .byDefault || trackSource == .pasted)
-        return Marks(
+        Marks(
             inPoint: min(frame, playhead), outPoint: max(frame, playhead), tracks: pickedTracks.union([lane]),
-            trackSource: keeps ? trackSource : .chosen)
+            tracksByDefault: tracksByDefault && tracks.contains(lane), records: .named(records.tracks.union([lane])))
     }
 
     /// A Shift-drag on the ruler, or a Shift-Command drag on the lanes (mouse-edits criterion 10): the
-    /// hull of the set points of both Marks, on the union of the tracks. A drag on the ruler has the
-    /// source of these Marks, so the source stays. From a clip set it adds all tracks, which is no choice
-    /// of the user. A drag on the lanes is one.
+    /// hull of the set points of both Marks, on the union of the tracks. The lanes of a drag join the named
+    /// tracks. A drag on the ruler names no track, so the named ones stay.
     public func extended(by other: Marks) -> Marks {
         let points = [inPoint, outPoint, other.inPoint, other.outPoint].compactMap { $0 }
-        var marks = Marks(inPoint: points.min(), outPoint: points.max())
-        if tracks.isEmpty || other.trackSource == trackSource {
-            (marks.tracks, marks.trackSource) = (tracks.union(other.tracks), other.trackSource)
-        } else {
+        var marks = Marks(
+            inPoint: points.min(), outPoint: points.max(), tracks: tracks.union(other.tracks),
+            tracksByDefault: other.tracksByDefault && (tracks.isEmpty || tracksByDefault), records: records)
+        if !other.records.tracks.isEmpty {
             marks.tracks = pickedTracks.union(other.tracks)
-            if other.tracksByDefault { marks.trackSource = .pasted }
+            marks.records = .named(records.tracks.union(other.records.tracks))
         }
         return marks
     }
 
     /// Command-click: the lane goes into or out of the tracks. With no tracks left, no Marks. After a
     /// word selection, a click on a track that is selected and has none of the words leaves the tracks
-    /// of the words.
+    /// of the words. A lane that goes in is named. One that goes out names no other.
     public func toggled(_ track: TrackID) -> Marks {
         var marks = self
-        marks.trackSource = .chosen
+        marks.tracksByDefault = false
         marks.tracks = pickedTracks
+        var named = records.tracks
         if pickedTracks.contains(track) {
             marks.tracks.remove(track)
+            named.remove(track)
         } else if !tracks.contains(track) {
             marks.tracks.insert(track)
+            named.insert(track)
         }
+        marks.records = named.isEmpty ? .armedSelected : .named(named)
         return marks.tracks.isEmpty ? Marks() : marks
     }
 
@@ -174,7 +178,7 @@ public struct Marks: Hashable, Sendable {
         var marks = withTracks(of: session)
         marks.inPoint = playhead
         if let out = outPoint, out <= playhead { marks.outPoint = nil }
-        return marks
+        return marks.changed(from: self)
     }
 
     /// O: out at the playhead; an in at or after it goes. With no tracks, all tracks.
@@ -182,12 +186,21 @@ public struct Marks: Hashable, Sendable {
         var marks = withTracks(of: session)
         marks.outPoint = playhead
         if let point = inPoint, point >= playhead { marks.inPoint = nil }
-        return marks
+        return marks.changed(from: self)
     }
 
     private func withTracks(of session: Session) -> Marks {
         var marks = self
-        if marks.tracks.isEmpty { (marks.tracks, marks.trackSource) = (Set(session.tracks.map(\.id)), .byDefault) }
+        if marks.tracks.isEmpty { (marks.tracks, marks.tracksByDefault) = (Set(session.tracks.map(\.id)), true) }
+        return marks
+    }
+
+    /// These Marks with no named words when their range has no frame of the range of `old`.
+    private func changed(from old: Marks) -> Marks {
+        guard case .words = records else { return self }
+        if let range, let before = old.range, range.overlaps(before) { return self }
+        var marks = self
+        marks.records = .armed
         return marks
     }
 
@@ -231,8 +244,8 @@ public struct Marks: Hashable, Sendable {
         guard offset != .zero else { return nil }
         let marks = Marks(
             inPoint: max(.zero, range.lowerBound + offset), outPoint: range.upperBound + offset, tracks: tracks,
-            trackSource: trackSource)
-        return (clips.map(\.id), offset, marks)
+            tracksByDefault: tracksByDefault, records: records)
+        return (clips.map(\.id), offset, marks.changed(from: self))
     }
 
     /// Each clip on a selected track that the selection holds whole, in session order, with its
@@ -261,8 +274,6 @@ public struct Marks: Hashable, Sendable {
     /// as I and O do. Nil only with no range and no track; a selected track that is gone gives no
     /// clip.
     public func clipsToLevel(in session: Session) -> Set<ClipID>? {
-        var range: Range<Frames>?
-        if let inPoint, let outPoint, inPoint < outPoint { range = inPoint..<outPoint }
         guard range != nil || !tracks.isEmpty else { return nil }
         let lanes = session.tracks.filter { tracks.isEmpty || tracks.contains($0.id) }.map(\.clips)
         return Set(lanes.flatMap { $0.filter { range?.overlaps($0.range) ?? true }.map(\.id) })

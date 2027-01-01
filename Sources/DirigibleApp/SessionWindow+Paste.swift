@@ -72,7 +72,7 @@ extension SessionWindow {
             let start = range.lowerBound
             timeline.selection = .range(
                 Marks(
-                    inPoint: start, outPoint: start + excerpt.length, tracks: Set(pasted.tracks), trackSource: .pasted))
+                    inPoint: start, outPoint: start + excerpt.length, tracks: Set(pasted.tracks), records: .armed))
             Task { await studio.perform(.seek(.frame(start))) }
             chrome?.announce(Self.replacedText(clipboard: excerpt.length, rate: rate), .high)
         case .fill(let range):

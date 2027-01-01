@@ -33,7 +33,7 @@ extension TranscriptTextView {
         let tracks = session.cuttingTracks(session.tracks.map(\.id), naming: units.map(\.track))
         let marks = Marks(
             inPoint: frames.lowerBound, outPoint: frames.upperBound, tracks: Set(tracks),
-            trackSource: .words(Set(units.map(\.track))))
+            records: .words(Set(units.map(\.track))))
         writeRange(.range(marks))
         guard !stillSelecting else { return }
         let words = Dictionary(grouping: units, by: \.track).mapValues { Set($0.map(\.occurrence.word)) }

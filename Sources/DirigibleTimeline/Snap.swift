@@ -169,13 +169,18 @@ extension TimelineGesture {
         return [.selection(.range(press.shift ? shiftBase(press).extended(by: drag) : drag))]
     }
 
-    /// A time-area range drag: on the header tracks of the selection at the down with their source, else
-    /// on all tracks by default (decision 0073).
+    /// A time-area range drag: on the header tracks of the selection at the down, else on all tracks by
+    /// default (decision 0073). It is a new range, so the words of that selection name no track in it.
     private func timeDrag(_ press: Press, to end: Frames) -> Marks {
         let selected = press.selection.headerTracks(in: press.base)
         var marks = Marks.drag(
             from: press.frame, to: end, tracks: Set(selected.isEmpty ? press.base.tracks.map(\.id) : selected))
-        marks.trackSource = selected.isEmpty ? .byDefault : press.marks.trackSource
+        if selected.isEmpty {
+            (marks.tracksByDefault, marks.records) = (true, .armed)
+        } else {
+            (marks.tracksByDefault, marks.records) = (press.marks.tracksByDefault, press.marks.records)
+            if case .words = marks.records { marks.records = .armed }
+        }
         return marks
     }
 
@@ -183,8 +188,6 @@ extension TimelineGesture {
     /// or the span of a clip set on its tracks.
     private func shiftBase(_ press: Press) -> Marks {
         guard case .clips = press.selection, let span = press.selection.span(in: press.base) else { return press.marks }
-        return Marks(
-            inPoint: span.lowerBound, outPoint: span.upperBound, tracks: press.marks.tracks,
-            trackSource: press.marks.trackSource)
+        return Marks(inPoint: span.lowerBound, outPoint: span.upperBound, tracks: press.marks.tracks)
     }
 }

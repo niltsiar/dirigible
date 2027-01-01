@@ -40,9 +40,9 @@ extension SessionWindow {
         transcriptFollow.pane?.showWords(in: scope.range, on: scope.tracks)
     }
 
-    /// When the take lands, also by a retry in this window, selects its range on the tracks that recorded. The old
-    /// selection names words or clips that the take replaced. A take with no clip, and a selection that is no longer
-    /// `selection`, change nothing.
+    /// When the take lands, also by a retry in this window, selects its range on the tracks that recorded, in place of
+    /// words or clips, which the take replaced. Another range stays, so the next press reads the armed tracks again. A
+    /// take with no clip, and a selection that is no longer `selection`, change nothing.
     private func followRangeTake(_ studio: Studio, take: Int, of scope: RecordScope, from selection: Selection) {
         guard self.studio === studio else { return }
         guard studio.transport == .idle, studio.pendingTake == nil else {
@@ -59,6 +59,7 @@ extension SessionWindow {
         guard !studio.clipIDs(ofTake: take).isEmpty else { return }
         timeline.rangeTake = take
         guard timeline.selection == selection else { return }
+        if let marks = selection.marks { guard case .words = marks.records else { return } }
         timeline.selection = .range(
             Marks(inPoint: scope.range.lowerBound, outPoint: scope.range.upperBound, tracks: Set(scope.tracks)))
     }

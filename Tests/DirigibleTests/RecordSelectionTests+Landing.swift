@@ -105,6 +105,25 @@ extension RecordSelectionTests {
         await model.close()
     }
 
+    /// Host and Guest are armed for the first take, and only Guest for the second one.
+    @Test func aRangeByDefaultReadsTheArmedTracksAgain() async throws {
+        let (model, studio, _, _) = try await open()
+        let range = Selection.range(
+            Marks(inPoint: 288_000, outPoint: 336_000, tracks: Self.all, tracksByDefault: true))
+        model.timeline.selection = range
+
+        try await startPastT(model, studio)
+        #expect(studio.session.recording?.armedTracks == ["t1", "t2"])
+        await feed()
+        await stop(model, studio)
+        await until("the take lands") { model.timeline.rangeTake == 1 }
+
+        #expect(model.timeline.selection == range)
+        model.armed = ["t2"]
+        expect(await press(model, studio), 288_000..<336_000, ["t2"], "after the disarm")
+        await model.close()
+    }
+
     @Test func aSelectionOfTheUserStays() async throws {
         let (model, studio, _, _) = try await open()
         model.timeline.selection = Self.second

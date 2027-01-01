@@ -22,6 +22,18 @@ struct PassageRippleTests {
     /// The start, the file frame, and the length of each clip of a reading.
     static func parts(_ reading: Reading) -> [[Frames]] { reading.clips.map { [$0.start, $0.offset, $0.length] } }
 
+    /// The passage "q" has the clip "Q" at 110 to 120 on `track`, and its two readings are equal.
+    static func addPassage(on track: TrackID, to session: inout Session) throws {
+        let clip = Clip(id: "Q", file: "g", start: 0, offset: 700, length: 10)
+        var placed = clip
+        placed.start = 110
+        placed.link = PassageLink(passage: "q", position: 0)
+        try session.place(placed, on: track)
+        let readings = [1, 2].map { Reading(number: $0, length: 10, clips: [clip]) }
+        session.passages.append(
+            try Passage(id: "q", layout: .mono, playing: 2, readings: readings, files: session.files))
+    }
+
     enum Edit: CaseIterable {
         case trimEnd, trimStart, trimEndOut, trimStartOut, trimNeighbor
         case deleteOverStart, deleteOverEnd, deleteInside, deleteTwoRanges, deleteUnderNeighbor
@@ -146,20 +158,28 @@ struct PassageRippleTests {
         #expect(isBack, "one Undo")
     }
 
+    /// The delete takes the last 2 frames of "p" and the first 2 frames of "q". Controls: only the first passage of a
+    /// track changes, and only a passage of the first track.
+    @Test(arguments: ["t", "u"] as [TrackID]) func aRippleDeleteChangesEachPassageThatItCuts(track: TrackID) throws {
+        var session = try ReadingUseTests.session()
+        try Self.addPassage(on: track, to: &session)
+        try session.rippleDelete(108..<112, on: ["t", "u"], naming: [])
+        #expect(Self.linked(session, "p") == [[100, 108, 0]])
+        #expect(Self.linked(session, "q") == [[108, 116, 0]])
+        let (first, second) = try (Self.listed(session, "p"), Self.listed(session, "q"))
+        #expect(Self.parts(first) == [[0, 500, 8]])
+        #expect(Self.parts(second) == [[0, 702, 8]])
+        #expect([first.length, second.length] == [8, 8])
+        _ = try session.checkedData()
+    }
+
     /// A roll puts the first 2 frames of the passage "q" under "A". Control: the swap ripples the passages of its own
     /// track too.
     @Test func aSwapKeepsThePassageBesideIt() throws {
         var short = ReadingUseTests.old
         short.length = 6
         var session = try ReadingUseTests.session(old: [short], length: 6)
-        let new = Clip(id: "Q", file: "g", start: 0, offset: 700, length: 10)
-        var placed = new
-        placed.start = 110
-        placed.link = PassageLink(passage: "q", position: 0)
-        try session.place(placed, on: "t")
-        let readings = [1, 2].map { Reading(number: $0, length: 10, clips: [new]) }
-        session.passages.append(
-            try Passage(id: "q", layout: .mono, playing: 2, readings: readings, files: session.files))
+        try Self.addPassage(on: "t", to: &session)
         try session.roll("A", by: 2)
         let before = session
 

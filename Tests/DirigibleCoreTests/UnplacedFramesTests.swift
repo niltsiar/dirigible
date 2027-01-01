@@ -18,22 +18,23 @@ struct UnplacedFramesTests {
         return session
     }
 
-    static func cover(_ range: Range<Frames>, in session: inout Session) throws {
+    static func cover(_ range: Range<Frames>, on track: TrackID = "t", in session: inout Session) throws {
         let length = range.upperBound - range.lowerBound
-        try session.place(Clip(id: "Z", file: "g", start: range.lowerBound, offset: 200, length: length), on: "t")
+        try session.place(Clip(id: "Z", file: "g", start: range.lowerBound, offset: 200, length: length), on: track)
     }
 
-    /// Reading 1 plays, and the neighbor that covered the frames of `range` at the swap is gone.
-    static func uncovered(_ range: Range<Frames>) throws -> Session {
+    /// Reading 1 plays on `track`, and the neighbor that covered the frames of `range` at the swap is gone.
+    static func uncovered(_ range: Range<Frames>, on track: TrackID = "t") throws -> Session {
         var session = try Self.session()
-        try cover(range, in: &session)
+        try session.move("A", to: track, start: 100)
+        try cover(range, on: track, in: &session)
         try session.useReading(1, of: "p")
         try session.removeClips(["Z"])
         return session
     }
 
     static func counts(_ session: Session) -> [Frames] {
-        [session.passages[0].unplacedAtStart, session.passages[0].unplacedAtEnd]
+        session.passages.first.map { [$0.unplacedAtStart, $0.unplacedAtEnd] } ?? []
     }
 
     /// The place and the file frame of each frame of `clips`. Reading 1 plays the file frames 20 to 29.
@@ -71,12 +72,19 @@ struct UnplacedFramesTests {
         #expect(Self.placed(session) == Self.frames(at: 100..<110, from: 20))
     }
 
-    /// The passage stays with one reading when a neighbor covers a part of it, and after the neighbor goes. Control: the
-    /// passage goes with the last other reading.
-    @Test(arguments: [100..<103, 107..<110] as [Range<Frames>], [true, false])
-    func aRemovalKeepsTheFramesThatOnlyTheListHas(cover: Range<Frames>, isCovered: Bool) throws {
-        var session = try isCovered ? Self.session() : Self.uncovered(cover)
-        if isCovered { try Self.cover(cover, in: &session) }
+    /// The passage stays with one reading when a neighbor covers a part of it, and after the neighbor goes. Controls:
+    /// the passage goes with the last other reading, and only the listed frames of the first track count.
+    @Test(
+        arguments: [
+            (100..<103, "t", true), (107..<110, "t", true), (100..<103, "t", false), (107..<110, "t", false),
+            (100..<103, "u", true), (107..<110, "u", false),
+        ] as [(Range<Frames>, TrackID, Bool)])
+    func aRemovalKeepsTheFramesThatOnlyTheListHas(cover: Range<Frames>, track: TrackID, isCovered: Bool) throws {
+        var session = try isCovered ? Self.session() : Self.uncovered(cover, on: track)
+        if isCovered {
+            try session.move("A", to: track, start: 100)
+            try Self.cover(cover, on: track, in: &session)
+        }
         let before = session
         let reading = try PassageRippleTests.listed(session)
         for number in 1...3 where number != reading.number { try session.removeReading(number, of: "p") }
@@ -169,10 +177,13 @@ struct UnplacedFramesTests {
         case deleteAtStart, insertAtStart, insertAfterStart, deleteAtEnd, insertAtEnd, insertBeforeEnd
         case trimStartOut, trimStartPast, trimStartOutAndIn, trimStartOverCut, trimStartOverSilence, trimLaterPart
         case trimEndOut, trimEndPast, trimEndOfFirstPart, deleteAfterTrim, slipAndTrimStartOut
+        case trimLaterPartPastFirst, trimFirstPartPastLater
 
         var isAtEnd: Bool {
-            [.deleteAtEnd, .insertAtEnd, .insertBeforeEnd, .trimEndOut, .trimEndPast, .trimEndOfFirstPart].contains(
-                self)
+            [
+                .deleteAtEnd, .insertAtEnd, .insertBeforeEnd, .trimEndOut, .trimEndPast, .trimEndOfFirstPart,
+                .trimFirstPartPastLater,
+            ].contains(self)
         }
 
         /// The counts after the ripple, the start, the end, and the position of each clip, and the clips and the length
@@ -198,6 +209,10 @@ struct UnplacedFramesTests {
                 ([0, 3], [[100, 105, 0], [105, 108, 5]], [[0, 20, 5], [5, 24, 3], [8, 27, 3]], 11)
             case .deleteAfterTrim: ([5, 0], [[105, 113, 5]], [[4, 20, 1], [5, 22, 8]], 13)
             case .slipAndTrimStartOut: ([3, 0], [[103, 112, 3]], [[0, 20, 3], [3, 24, 9]], 12)
+            case .trimLaterPartPastFirst:
+                ([3, 0], [[103, 105, 3], [105, 113, 5]], [[1, 20, 2], [3, 23, 2], [5, 22, 8]], 13)
+            case .trimFirstPartPastLater:
+                ([0, 3], [[100, 108, 0], [108, 111, 8]], [[0, 20, 8], [8, 24, 3], [11, 28, 2]], 14)
             }
         }
 
@@ -237,13 +252,20 @@ struct UnplacedFramesTests {
                 try session.rippleInsert(4, at: 102, on: both, naming: [])
                 try session.trim(clip, to: 105..<114)
                 try session.rippleDelete(105..<106, on: both, naming: [])
+            case .trimLaterPartPastFirst:
+                let later = try session.split(clip, at: 105)
+                try session.rippleTrim(later, edge: .start, by: -3, on: both, naming: [])
+            case .trimFirstPartPastLater:
+                try session.split(clip, at: 104)
+                try session.rippleTrim(clip, edge: .end, by: 4, on: both, naming: [])
             }
         }
     }
 
     /// A deleted frame is a cut of the user. Silence in the unplaced frames goes outside the listed clips. Listed clips
     /// that go on into a longer clip stay next to it, without the frames that it plays. Controls: a ripple keeps the
-    /// counts, an insert puts its silence between the listed clips, and the listed clips stay when a clip gets longer.
+    /// counts, an insert puts its silence between the listed clips, the listed clips stay when a clip gets longer, and
+    /// the frames that a clip plays over another part leave the list too.
     @Test(arguments: Ripple.allCases) func aRippleChangesTheUnplacedFrames(ripple: Ripple) throws {
         var session = try Self.uncovered(ripple.isAtEnd ? 107..<110 : 100..<103)
         try ripple.apply(to: &session)
@@ -261,25 +283,6 @@ struct UnplacedFramesTests {
         try session.useReading(1, of: "p")
         #expect(Self.placed(session) == Self.frames(reading.clips).map { [100 + $0[0], $0[1]] })
         #expect(session.clip("Y")?.clip.start == later)
-    }
-
-    /// Reading 1 has 2 frames of "h" and 8 of "g", and its first 3 frames are unplaced. The clip of "g" gets 2 frames,
-    /// and one of them is in the list. The two files have the same frame numbers. Control: no look at the file.
-    @Test func aListedFrameOfAnotherFileStays() throws {
-        let parts = [
-            Clip(id: "old", file: "h", start: 0, offset: 20, length: 2),
-            Clip(id: "other", file: "g", start: 2, offset: 22, length: 8),
-        ]
-        var session = try ReadingUseTests.session(old: parts)
-        try Self.cover(100..<103, in: &session)
-        try session.useReading(1, of: "p")
-        try session.removeClips(["Z"])
-        let clip = try #require(ReadingUseTests.clips(session, linked: true).first)
-
-        try session.rippleTrim(clip.id, edge: .start, by: -2, on: ["t", "u"], naming: [])
-        #expect(Self.counts(session) == [3, 0])
-        #expect(PassageRippleTests.linked(session) == [[103, 112, 3]])
-        #expect(try PassageRippleTests.parts(PassageRippleTests.listed(session)) == [[0, 20, 2], [3, 21, 9]])
     }
 
     /// The neighbor covers the first 3 frames of the reading that plays, and no swap counted them. Control: only

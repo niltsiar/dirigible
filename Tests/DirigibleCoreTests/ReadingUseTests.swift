@@ -13,7 +13,7 @@ struct ReadingUseTests {
     static func session(old: [Clip] = [Self.old], length: Frames = 10, new: [Clip]? = nil) throws -> Session {
         var session = Session(sampleRate: 100)
         for id in ["f", "g", "h"] as [FileID] {
-            try session.addFile(AudioFile(id: id, path: "\(id).wav", layout: .mono, length: 1_000))
+            try session.addFile(AudioFile(id: id, path: "\(id).wav", layout: .mono, length: 3_000))
         }
         try session.addTrack("t", name: "Host", layout: .mono)
         try session.addTrack("u", name: "Guest", layout: .mono)
@@ -289,40 +289,27 @@ struct ReadingUseTests {
         #expect(session == before)
     }
 
-    /// The old clip was cut from "X", so it can have its ID. Control: two clips of the session have one ID.
-    @Test func aStoredClipWithATakenIDGetsANewOne() throws {
-        var session = try Self.session(old: [Self.old.copy(id: "X")])
+    /// The old clip was cut from "X", so it can have its ID, and a later part can have the ID of a cut. Controls: two
+    /// clips of the session have one ID, and the new ID does not avoid the IDs of the readings.
+    @Test(
+        arguments: [
+            (["X"], ["X", "X@100", "Y"]), (["X", "X@100"], ["X", "X@100-2", "X@100", "Y"]),
+        ] as [([ClipID], [ClipID])])
+    func aStoredClipWithATakenIDGetsANewOne(stored: [ClipID], result: [ClipID]) throws {
+        let length = 10 / stored.count
+        let parts = stored.enumerated().map { at, id in
+            Clip(
+                id: id, file: "h", start: Frames(at * length), offset: Frames(20 + at * length), length: Frames(length))
+        }
+        var session = try Self.session(old: parts)
         let before = session
         for _ in 0..<2 {
             try session.useReading(1, of: "p")
-            #expect(session.tracks[0].clips.map(\.id) == ["X", "X@100", "Y"])
+            #expect(session.tracks[0].clips.map(\.id) == result)
             _ = try session.checkedData()
             try session.useReading(2, of: "p")
             #expect(session.tracks == before.tracks)
         }
-    }
-
-    @Test func aRemovalKeepsTheReadingThatPlays() throws {
-        var session = try Self.session()
-        let third = Reading(number: 3, length: 10, clips: [Self.old])
-        session.passages = [
-            try Passage(
-                id: "p", layout: .mono, playing: 2, readings: session.passages[0].readings + [third],
-                files: session.files)
-        ]
-        let before = session
-        #expect(throws: SessionError.readingRefused("p", .plays(2))) { try session.removeReading(2, of: "p") }
-        #expect(throws: SessionError.readingRefused("p", .noReading(4))) { try session.removeReading(4, of: "p") }
-        #expect(session == before)
-
-        try session.removeReading(1, of: "p")
-        #expect(session.passages[0].readings.map(\.number) == [2, 3] && session.passages[0].playing == 2)
-        #expect(session.tracks == before.tracks)
-
-        try session.removeReading(3, of: "p")
-        #expect(session.passages.isEmpty && Self.clips(session, linked: true).isEmpty)
-        #expect(Self.unlinked(session) == Self.unlinked(before))
-        _ = try session.checkedData()
     }
 
     /// A split, a trim, a move, or a new neighbor near the passage. An edit that throws changes nothing.

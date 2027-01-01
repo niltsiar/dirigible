@@ -36,6 +36,7 @@ func serverStopMessage(_ work: ToolWork) -> String {
         "Dirigible stopped its agent server, so the transcription stopped. "
             + (work.keepsFinishedTracks ? keptWords : "No words were added.")
     case .chapters, .transcriptExport, .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins,
+        .readings,
         .revert, .episode, .marker,
         .episodeInfo,
         .prune, .archive, .record, .transport,

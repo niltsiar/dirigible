@@ -10,7 +10,7 @@ extension Tool {
     static let all =
         sessionTools + trackTools + matchTools + eqTools + deessTools + noiseGateTools + compressorTools + presetTools
         + binTools + markerTools + episodeTools + poolTools + clipTools + debleedTools + rideTools
-        + syncTools
+        + syncTools + readingTools
         + timelineEditTools
         + envelopeTools + rippleTools
         + transcriptTools + takeTools

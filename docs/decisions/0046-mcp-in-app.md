@@ -11,6 +11,7 @@
 - Amended: 2026-10-26, run `2026-10-26-agent-transport` (see 0016). The tools `transport_play`, `transport_stop`, and `transport_locate` run in the app through `liveTransport`, a second async live call. Each reply comes from the `TransportOutcome` of the Studio call. On package files they refuse with no package read. `Tool.run` is the one place that decides where a call runs, the app or the files, for `dirigible mcp` and for the `dirigible transport` commands.
 - Amended: 2026-10-26, run `2026-10-26-agent-batch` (see 0063). A `batch` call on an open package is one `Studio.edit(agent:refused:_:)`: one undo entry of the agent and one autosave. The busy check runs once, before the first step. The ripple rule runs before each ripple step. A failed step changes nothing.
 - Amended: 2026-12-29, run `2026-12-29-agent-takes`. A call that ended before its turn runs no edit (**Life cycle**). A reply tells the agent that the last save failed (**Live tools**). The target of a call has the path and the identity of its package (**Owners**).
+- Amended: 2027-01-01, run `2026-12-31-record-over-range` (see 0090 Commands). `reading_list` reads the session of the open window. `reading_use` and `reading_remove` are one undo step each, and a use asks for the ripple rule of the window only when it moves audio.
 - Amends: 0041 (the library target `DirigibleMCP`; a call on a package that the app has open runs in the app; the tool description text about undo), 0002 (a new library target and test target).
 
 ## Context

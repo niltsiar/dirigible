@@ -177,7 +177,8 @@ package struct BatchWork: Sendable {
                 episode.edit(&session)
                 return ["OK"]
             }
-        case .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .revert, .episodeInfo, .words, .prune,
+        case .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .readings, .revert, .episodeInfo, .words,
+            .prune,
             .archive, .record,
             .transport, .loudness, .export, .stems, .level, .duck, .ride, .sync, .matchVoice, .importFile, .splitStereo,
             .importSession, .clipRender,
@@ -219,15 +220,21 @@ package struct BatchWork: Sendable {
 
     /// The one files entry, for the tool and the command: one `editPackageCore`, the steps, and the
     /// take sync note once. The result lines on success. `scan` gives the ripple rule of the package,
-    /// once under the lock: a step cannot change `Capture/`.
+    /// once under the lock, at the first step that ripples: a step cannot change `Capture/`.
     package func runOnFiles(
         _ package: URL, log: () -> DiagnosticLog, scan: (URL) -> (Session) -> Bool = rippleBlocked(in:)
     ) throws(EditFailure<Failure>) -> [String] {
         let (results, note) = try editPackageCore(package, ripple: false, touchesClips: false, log: log) {
             session, _ throws(Failure) in
-            let blocked = steps.contains { $0.ripple.isNeeded(session) } ? scan(package) : { _ in false }
+            var rule: ((Session) -> Bool)?
             return try TakeWork.noted(&session, package: package) { session throws(Failure) in
-                try run(&session, canRipple: { !blocked($0) })
+                try run(
+                    &session,
+                    canRipple: { session in
+                        let blocked = rule ?? scan(package)
+                        rule = blocked
+                        return !blocked(session)
+                    })
             }
         }
         return lines(results) + note

@@ -65,6 +65,14 @@ extension Session {
         return PassageRange(of: passage, linked: lane.indices.filter { lane[$0].link?.passage == id }, in: lane)
     }
 
+    /// Each track with a clip of the passage, for the text of a list: the frames that the passage has there, from
+    /// its first to its last one that no neighbor covers, and its present length with the covered ones.
+    package func passageParts(_ id: PassageID) -> [(track: TrackID, range: Range<Frames>, length: Frames)] {
+        tracks.compactMap { track in
+            passageRange(id, on: track.id).map { (track.id, $0.visible, $0.length) }
+        }
+    }
+
     /// The track and the range that a swap of readings replaces. A neighbor over an end is no reason to refuse.
     func swapRange(of id: PassageID) throws(PassageRange.Refusal) -> (track: TrackID, range: PassageRange) {
         let holders = tracks.filter { $0.clips.contains { $0.link?.passage == id } }

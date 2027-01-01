@@ -86,6 +86,8 @@ struct ParityTests {
         "shuffle": ["clip shuffle"],
         "sync": ["clip sync"],
         "correctDrift": ["clip sync"],
+        "useReading": ["reading use"],
+        "removeReading": ["reading remove"],
     ]
 
     static let exemptions: [String: String] = [

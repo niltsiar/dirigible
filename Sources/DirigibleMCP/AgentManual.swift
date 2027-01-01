@@ -319,6 +319,8 @@ package enum AgentManual {
 
             \(binLine)
 
+            \(readingLine)
+
             \(sessionImportLine)
 
             \(archiveLine)

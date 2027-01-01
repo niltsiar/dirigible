@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0004 and 0021 (a take over a range and its placement keep the audio that they replace), 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0043 (a save that loses a reading keeps a backup), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0011 and 0041 (the `reading` commands and tools), 0046 (the live calls), 0004 and 0021 (a take over a range and its placement keep the audio that they replace), 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0043 (a save that loses a reading keeps a backup), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -118,6 +118,14 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - Audio moves, and a point is in the last frames of the visible range. A point is a marker, or the start of a clip on a follow track other than the track of the swap. A shorter reading puts each point of the removed frames on one frame, and the swap back then moves it to the end of the range. So these frames are the removed ones, and the unplaced frames at the end, where the swap before removed its frames. The first one of them counts too.
 
 `Session.removeReading(_:of:)` removes a reading that does not play, and its files stay in the pool. The counts of the unplaced frames stay. When only the reading that plays is left, the passage goes, and its clips stay with no link. But it stays with this one reading while the list has audio of it that no clip plays, because no other place has it.
+
+**Commands.** `dirigible reading list`, `use`, and `remove`, and the tools `reading_list`, `reading_use`, and `reading_remove` are the way back to an old reading (0011, 0041). `ReadingWork` owns their text.
+
+- The help says what a passage and a reading are, because no other text of the program does.
+- A use says which reading plays, how far the later audio moved or that none moved, and how much of the reading a clip at each end covers.
+- A use is a ripple (0037) only when it moves audio: then a split take refuses it, and a use that moves none runs.
+- The refusals for another voice and for a point name `--keep-time` and `keep_time`. A normal swap does not change to the other form on its own, because the two leave another session.
+- A removal leaves the file of the reading in the package. Remove Unused Files (0047) lists it when no clip, reading, or backup uses it, and the save of the removal can make a backup that uses it.
 
 **A ripple.** A ripple edit (0037) changes the length of a passage, and a neighbor only covers it. So the frames of the ripple leave the reading that plays, or come into it, in the list and on the timeline. The other readings stay whole, and a swap moves the later audio by the difference. `Session.settlePassages` is the rule. It runs one time for each track that a ripple cuts: in the ripple delete, in the ripple insert, and on the own track of a ripple trim.
 

@@ -88,24 +88,31 @@ extension Session {
                 if frame <= unplaced { (back, unplaced) = (back.moved(by: length), unplaced + length) }
                 end = end + length
                 if let (clip, edge) = longer, let link = clip.link, link.passage == passage.id {
-                    // The frames that the clip plays over another part of the passage do not count in `move`.
+                    // The frames that the clip plays over another part of the passage do not count in `move`. Only the
+                    // counts keep a listed frame that no neighbor covers after the trim.
                     switch edge {
                     case .start:
                         let place = start + link.position
                         let move = length - max(.zero, place - first)
                         let count = before.joined(front.reversed(), to: clip, at: place)
                         guard move > .zero, count > 0 else { break }
-                        let near = front.suffix(count).parts(in: start..<max(start, first - move))
-                        front = front.dropLast(count) + near.moved(by: move)
+                        let near = front.suffix(count).parts(in: start..<max(start, first - move)).moved(by: move)
+                        front = front.dropLast(count) + near
                         if placed > start { placed = min(placed + move, first) }
+                        if let clip = near.last, clip.end > start + range.coveredAtStart {
+                            placed = max(placed, clip.end)
+                        }
                     case .end:
                         let place = end - passage.playingReading.length + link.position
                         let move = length - max(.zero, last - (place + clip.length))
                         let count = before.joined(back, to: clip, at: place)
                         guard move > .zero, count > 0 else { break }
-                        let near = back.prefix(count).parts(in: min(end, last + move)..<end)
-                        back = near.moved(by: .zero - move) + back.dropFirst(count)
+                        let near = back.prefix(count).parts(in: min(end, last + move)..<end).moved(by: .zero - move)
+                        back = near + back.dropFirst(count)
                         if unplaced < end { unplaced = max(unplaced - move, last) }
+                        if let clip = near.first, clip.start < end - range.coveredAtEnd {
+                            unplaced = min(unplaced, clip.start)
+                        }
                     }
                 }
                 listed = front + back

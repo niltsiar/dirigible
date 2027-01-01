@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-31
 - Feature: F07, F91 (R7).
-- Amends: 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
+- Amends: 0004 and 0021 (a take over a range and its placement keep the audio that they replace), 0003 (`<passages>`, and `passage` and `at` on `<clip>`), 0024 (version 30), 0036 (a roll moves a position, a heal needs links that join, and the edge of a recorded range), 0037 (a change of a length, a ripple changes the length of a passage, and a shuffle does not), 0053 (a split clip has no link), 0060 (a clip of a reading finds its ride list by value), 0047 and 0071 (a clip of a reading uses its file), 0079 (a new episode has no passage).
 
 ## Context
 
@@ -96,7 +96,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 4. Each edge with a join gets the automatic crossfade (0036).
 
 - **Covered frames.** They stay covered: the other reading loses the same frames at each end. The covered part of the reading that plays is in no clip of the timeline, so the list keeps it from before. When the neighbor goes, a swap and a swap back bring the part back as a clip of its own.
-- **Unplaced frames.** The swap stores the covered frames at each end as the new counts of the passage. When the neighbor goes, these frames are silent and no clip has them, so the next swap takes them from the list too. Each frame of a reading is on the timeline or in the list, unless an edit of the user cut it. Only a swap and a ripple write the counts.
+- **Unplaced frames.** The swap stores the covered frames at each end as the new counts of the passage. When the neighbor goes, these frames are silent and no clip has them, so the next swap takes them from the list too. Each frame of a reading is on the timeline or in the list, unless an edit of the user cut it. Only a swap, a ripple, and a take write the counts.
 - **Level of a part from the list.** It gets the gain, the envelope, and the ride of the linked clip beside it when both play one file. When an effect gave that clip another file, the part keeps its file and gets the gain without the added gain of the effect (0057). When the two files come from different recordings, it keeps its level. A drift-corrected file counts as another recording.
 - **Clip IDs.** A stored clip whose ID a clip of a track has gets a new one, "<id>@<frame>".
 - **The edges.** The list has no crossfade at an edge, so a swap back does not bring back a crossfade with another length, or a hard cut. An edge with a fade keeps the fade. The automatic crossfade is shorter, or 0, when the fade at the other edge of one of the two clips leaves less room, so a swap changes no fade.
@@ -121,6 +121,7 @@ The reader refuses what needs the whole file: a second `<passages>`, two passage
 - Several ranges in one ripple delete change the passage one time.
 - These passages do not change: one on a follow track that the edit does not name (0073), because no clip of it is cut; one with parts on two tracks; one with no clip left, because it goes at the end of the edit.
 - A shuffle is a move that is made of two ripples. So `shuffleClose` and `shuffleDrop` give the passage of the moved clip to `keeping`: its readings, its length in the list, and its positions stay. Each other passage of the two tracks follows the ripples. Between the two ripples, a passage of one clip has no clip, and it stays in the session.
+- The finalize of a take of free length gives each passage to `keeping`, because **A take** writes the passages that the range joins. Each other one only moves.
 - A swap gives each passage of the session to `keeping`. The track of the swap moves as one piece, and on the other tracks no clip is cut. So each other passage keeps its length, also one whose silent end is in the range behind a clip.
 
 **A take.** The finalize of a take over a range (0004 **Timing**) keeps the audio that it replaces on each armed track. `Session.storeReading` is the rule. It reads the session before the take and the session with the clips of the take.

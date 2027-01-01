@@ -80,7 +80,8 @@ import Testing
         #expect(t1 == [0..<48_000, 48_000..<60_000, 60_000..<108_000, 108_000..<144_000, 144_000..<2_928_000])
         let t2 = studio.session.track("t2").map { $0.clips.map(\.range) } ?? []
         #expect(t2 == [0..<48_000, 48_000..<60_000, 108_000..<144_000, 144_000..<2_928_000], "silence on t2")
-        #expect(model.timeline.marks == Marks(inPoint: 60_000, outPoint: 108_000, tracks: ["t1"]))
+        #expect(
+            model.timeline.marks == Marks(inPoint: 60_000, outPoint: 108_000, tracks: ["t1"], trackSource: .pasted))
         await model.close()
     }
 

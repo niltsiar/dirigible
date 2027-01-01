@@ -52,18 +52,42 @@ public struct Marks: Hashable, Sendable {
     public var inPoint: Frames?
     public var outPoint: Frames?
     public var tracks: Set<TrackID> = []
-    /// True when `tracks` are all tracks by default, not a choice of the user: a ruler drag, I and O,
-    /// or Select All with no selected track, or a silence row. A ripple then names no track, so each
-    /// follow track follows (decision 0073).
-    public var tracksByDefault = false
+    public var trackSource = TrackSource.chosen
+
+    /// Who chose `tracks`. Only `chosen` and `words` name tracks that the user picked.
+    public enum TrackSource: Hashable, Sendable {
+        case chosen
+        /// All tracks, with no choice of the user: a ruler drag, I and O, or Select All with no selected
+        /// track, or a silence row. A ripple then names no track, so each follow track follows
+        /// (decision 0073).
+        case byDefault
+        /// A word selection, with the tracks of its words. `tracks` has each track that its Cut ripples.
+        case words(Set<TrackID>)
+        /// The tracks that a paste, a duplicate, or an import of a session wrote.
+        case pasted
+    }
+
+    public var tracksByDefault: Bool { trackSource == .byDefault }
 
     public init(
-        inPoint: Frames? = nil, outPoint: Frames? = nil, tracks: Set<TrackID> = [], tracksByDefault: Bool = false
+        inPoint: Frames? = nil, outPoint: Frames? = nil, tracks: Set<TrackID> = [], trackSource: TrackSource = .chosen
     ) {
         self.inPoint = inPoint
         self.outPoint = outPoint
         self.tracks = tracks
-        self.tracksByDefault = tracksByDefault
+        self.trackSource = trackSource
+    }
+
+    public init(
+        inPoint: Frames? = nil, outPoint: Frames? = nil, tracks: Set<TrackID> = [], tracksByDefault: Bool
+    ) {
+        self.init(
+            inPoint: inPoint, outPoint: outPoint, tracks: tracks, trackSource: tracksByDefault ? .byDefault : .chosen)
+    }
+
+    /// The tracks that a click with Command or Shift starts from: after a word selection, those of the words.
+    var pickedTracks: Set<TrackID> {
+        if case .words(let words) = trackSource { words } else { tracks }
     }
 
     /// The one read of the selection: nil unless in < out and at least one selected track exists
@@ -77,9 +101,14 @@ public struct Marks: Hashable, Sendable {
     /// These Marks with only the tracks that `session` still has. With none left, no track is selected.
     /// The points stay.
     public func live(in session: Session) -> Marks {
+        let ids = session.tracks.map(\.id)
         var marks = self
-        marks.tracks.formIntersection(session.tracks.map(\.id))
-        if marks.tracks.isEmpty { marks.tracksByDefault = false }
+        marks.tracks.formIntersection(ids)
+        if marks.tracks.isEmpty {
+            marks.trackSource = .chosen
+        } else if case .words(let words) = trackSource {
+            marks.trackSource = .words(words.intersection(ids))
+        }
         return marks
     }
 
@@ -99,30 +128,41 @@ public struct Marks: Hashable, Sendable {
     }
 
     /// Shift-click: the range from the playhead to the click, and the lane joins the tracks. A lane
-    /// that is new to the tracks is a choice of the user, so the tracks are no longer by default.
+    /// that is new to the tracks is a choice of the user, so the tracks are no longer by default. After a
+    /// word selection each lane is a choice.
     public func extended(to frame: Frames, lane: TrackID, playhead: Frames) -> Marks {
-        Marks(
-            inPoint: min(frame, playhead), outPoint: max(frame, playhead), tracks: tracks.union([lane]),
-            tracksByDefault: tracksByDefault && tracks.contains(lane))
+        let keeps = tracks.contains(lane) && (trackSource == .byDefault || trackSource == .pasted)
+        return Marks(
+            inPoint: min(frame, playhead), outPoint: max(frame, playhead), tracks: pickedTracks.union([lane]),
+            trackSource: keeps ? trackSource : .chosen)
     }
 
     /// A Shift-drag on the ruler, or a Shift-Command drag on the lanes (mouse-edits criterion 10): the
-    /// hull of the set points of both Marks, on the union of the tracks.
+    /// hull of the set points of both Marks, on the union of the tracks. A drag on the ruler has the
+    /// source of these Marks, so the source stays. A drag on the lanes is a choice of the user.
     public func extended(by other: Marks) -> Marks {
         let points = [inPoint, outPoint, other.inPoint, other.outPoint].compactMap { $0 }
-        let byDefault =
-            (tracksByDefault || tracks.isEmpty) && (other.tracksByDefault || other.tracks.isEmpty)
-            && !(tracks.isEmpty && other.tracks.isEmpty)
-        return Marks(
-            inPoint: points.min(), outPoint: points.max(), tracks: tracks.union(other.tracks),
-            tracksByDefault: byDefault)
+        var marks = Marks(inPoint: points.min(), outPoint: points.max())
+        if tracks.isEmpty || other.trackSource == trackSource {
+            (marks.tracks, marks.trackSource) = (tracks.union(other.tracks), other.trackSource)
+        } else {
+            marks.tracks = pickedTracks.union(other.tracks)
+        }
+        return marks
     }
 
-    /// Command-click: the lane goes into or out of the tracks. With no tracks left, no Marks.
+    /// Command-click: the lane goes into or out of the tracks. With no tracks left, no Marks. After a
+    /// word selection, a click on a track that is selected and has none of the words leaves the tracks
+    /// of the words.
     public func toggled(_ track: TrackID) -> Marks {
         var marks = self
-        if marks.tracks.remove(track) == nil { marks.tracks.insert(track) }
-        marks.tracksByDefault = false
+        marks.trackSource = .chosen
+        marks.tracks = pickedTracks
+        if pickedTracks.contains(track) {
+            marks.tracks.remove(track)
+        } else if !tracks.contains(track) {
+            marks.tracks.insert(track)
+        }
         return marks.tracks.isEmpty ? Marks() : marks
     }
 
@@ -144,7 +184,7 @@ public struct Marks: Hashable, Sendable {
 
     private func withTracks(of session: Session) -> Marks {
         var marks = self
-        if marks.tracks.isEmpty { (marks.tracks, marks.tracksByDefault) = (Set(session.tracks.map(\.id)), true) }
+        if marks.tracks.isEmpty { (marks.tracks, marks.trackSource) = (Set(session.tracks.map(\.id)), .byDefault) }
         return marks
     }
 
@@ -188,7 +228,7 @@ public struct Marks: Hashable, Sendable {
         guard offset != .zero else { return nil }
         let marks = Marks(
             inPoint: max(.zero, range.lowerBound + offset), outPoint: range.upperBound + offset, tracks: tracks,
-            tracksByDefault: tracksByDefault)
+            trackSource: trackSource)
         return (clips.map(\.id), offset, marks)
     }
 

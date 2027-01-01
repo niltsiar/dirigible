@@ -55,7 +55,9 @@ import Testing
         #expect(names(b) == ["f1 2.wav", "f1.wav"], "the copy of a's f1")
         let pasted = studio.session.clip("c1@96000")
         #expect(pasted?.track == "t2" && pasted?.clip.file == "f1 2" && pasted?.clip.length == 48_000)
-        #expect(second.timeline.selection == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"])))
+        #expect(
+            second.timeline.selection
+                == .range(Marks(inPoint: 96_000, outPoint: 144_000, tracks: ["t2"], trackSource: .pasted)))
         #expect(studio.playhead == 96_000 && window.firstResponder === second.timelineView?.lanes, "C20")
         await second.close()
     }
@@ -106,7 +108,9 @@ import Testing
         await pasteAndWait(second)
 
         #expect(studio.session.clip("half@0")?.clip.length == 24_000, "the clip scales to 0.5 s at 48 kHz")
-        #expect(second.timeline.selection == .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t2"])))
+        #expect(
+            second.timeline.selection
+                == .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t2"], trackSource: .pasted)))
         await first.close()
         await second.close()
     }

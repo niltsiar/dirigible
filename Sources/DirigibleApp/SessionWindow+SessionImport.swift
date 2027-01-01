@@ -90,7 +90,8 @@ extension SessionWindow {
         let clips = imported.tracks.flatMap { session.track($0).map { Array($0.clips) } ?? [] }
         let start = clips.map(\.start).min()
         timeline.selection = .range(
-            Marks(inPoint: start, outPoint: clips.map(\.end).max(), tracks: Set(imported.tracks)))
+            Marks(
+                inPoint: start, outPoint: clips.map(\.end).max(), tracks: Set(imported.tracks), trackSource: .pasted))
         if let first = imported.tracks.first, let lane = session.tracks.firstIndex(where: { $0.id == first }) {
             timelineView?.reveal(frame: start ?? .zero, lane: lane)
         }

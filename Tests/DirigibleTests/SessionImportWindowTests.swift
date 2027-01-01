@@ -73,6 +73,7 @@ import Testing
         #expect(ids.count == 5 && studio.session.tracks.map(\.name).prefix(2) == ["T1", "T2"])
         let new = Array(ids.suffix(3))
         #expect(model.timeline.selection.headerTracks(in: studio.session) == new, "\(model.timeline.selection)")
+        #expect(model.timeline.selection.marks?.trackSource == .pasted, "the import chose them, not the user")
         let clips = Set(new.flatMap { studio.session.track($0)?.clips.map(\.id) ?? [] })
         let selected = Set(model.timeline.selection.selectedClips(in: studio.session).map(\.clip.id))
         #expect(clips.count == 3 && selected == clips, "\(selected)")

@@ -6,7 +6,7 @@ import Foundation
 /// finalize has no optional value and no index that can trap.
 enum Target: Hashable, Sendable {
     /// At the recorded time of `recording` (the playhead, the host times, and the latency), on
-    /// `track`.
+    /// `track`. The clip ends at the end of the range of `recording`.
     case aligned(Recording, track: TrackID)
     /// The whole segment at `start` on `track`.
     case fixed(track: TrackID, start: Frames)
@@ -49,8 +49,8 @@ struct SegmentFinalize {
     var wav: String { "\(clipsFolderName)/\(wavName)" }
 
     /// The session with the capture, the file, and the clip of the segment added, or the fault of
-    /// the segment that keeps it unplaced. A segment with no frame after the floor (the playhead
-    /// of an aligned target, 0 for a fixed one) gets no clip.
+    /// the segment that keeps it unplaced. A segment with no frame from the floor (the playhead
+    /// of an aligned target, 0 for a fixed one) to the ceiling (the end of a range) gets no clip.
     func place(on session: Session) throws(FinalizeError) -> Result<Session, SegmentFault> {
         // Held open, so a read error with no errno can be checked on the same file.
         // A listed CAF that is gone is take-wide: the package moved during the finalize.
@@ -171,18 +171,19 @@ struct SegmentFinalize {
             nominalSampleRate: choice.nominal, measuredSampleRate: choice.measured, latency: header.latency,
             resampledFromRate: source == Double(session.sampleRate) ? nil : source,
             driftCorrected: choice.driftCorrected)
-        let (anchor, floor): (Int, Int)
+        let (anchor, floor, ceiling): (Int, Int, Int)
         switch target {
         case .aligned(let recording, _):
             guard let aligned = capture.alignedStart(in: recording, sampleRate: session.sampleRate) else {
                 return .failure(.badAudio)
             }
-            (anchor, floor) = (aligned, recording.playheadFrame.count)
+            (anchor, floor, ceiling) = (aligned, recording.playheadFrame.count, recording.range?.end.count ?? .max)
         case .fixed(_, let start):
-            (anchor, floor) = (start.count, 0)
+            (anchor, floor, ceiling) = (start.count, 0, .max)
         }
         // A start before the floor moves into the file offset.
         let offset = max(0, floor - anchor)
+        let clipLength = min(length - offset, ceiling - (anchor + offset))
 
         var copy = session
         do throws(SessionError) {
@@ -191,11 +192,11 @@ struct SegmentFinalize {
                 AudioFile(
                     id: FileID(id), path: "\(id).wav", layout: ChannelLayout(channelCount: header.channelCount)!,
                     length: Frames(length), capture: CaptureID(id)))
-            if length > offset {
+            if clipLength > 0 {
                 try copy.place(
                     Clip(
                         id: ClipID(id), file: FileID(id), start: Frames(anchor + offset), offset: Frames(offset),
-                        length: Frames(length - offset), gain: gain),
+                        length: Frames(clipLength), gain: gain),
                     on: target.track)
             }
         } catch {

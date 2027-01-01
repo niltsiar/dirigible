@@ -8,7 +8,8 @@ extension Studio {
     /// actor, then starts each device writer on the environment HAL. A throw changes nothing, but
     /// a running export of this studio or of another studio ends before the save.
     func startTake(
-        armed: [TrackID], devices: [InputDevice], playhead: Frames? = nil, hostTimeNanos: UInt64
+        armed: [TrackID], devices: [InputDevice], playhead: Frames? = nil, range: Recording.Range? = nil,
+        hostTimeNanos: UInt64
     ) async throws(StudioError) -> [String: DeviceWriter] {
         try checkIdle()
         guard pendingTake == nil else { throw .busy }
@@ -26,8 +27,8 @@ extension Studio {
             do throws(StudioError) {
                 begin(
                     try await saveTestTakeStart(
-                        session, lock: lock, routes: routes, playhead: playhead, hostTimeNanos: hostTimeNanos,
-                        environment: environment))
+                        session, lock: lock, routes: routes, playhead: playhead, range: range,
+                        hostTimeNanos: hostTimeNanos, environment: environment))
             } catch {
                 return error
             }

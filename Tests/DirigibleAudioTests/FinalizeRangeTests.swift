@@ -1,0 +1,197 @@
+import Foundation
+import Testing
+
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// A pending take over 96,000..<192,000 of each track. Each track has one old clip of 10 s at frame 0.
+/// The segments have a latency of 0, so the take frame 0 is at 96,000.
+struct RangeTake {
+    static let range = Recording.Range(end: 192_000, length: .fixed)
+    let package: TakePackage
+
+    /// `pending: false` gives the session of before the take.
+    init(tracks: [TrackID] = ["t1"], range: Recording.Range = RangeTake.range, pending: Bool = true) throws {
+        package = try TakePackage(tracks: tracks.map { ($0, .mono) })
+        let folder = package.url.appending(path: "Clips")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try writeSource(
+            folder.appending(path: "old.wav"), .wav16, rate: 48_000, channels: tone([(10, -20)], layout: .mono))
+        var session = try package.read()
+        try session.setRecording(nil)
+        try session.addFile(AudioFile(id: "old", path: "old.wav", layout: .mono, length: 480_000))
+        for track in tracks { try session.place(Self.old(0..<480_000, on: track), on: track) }
+        try session.setRoute(.device(uid: usbMic.uid, channels: .mono(1)), track: "t1")
+        if pending {
+            try session.setRecording(
+                Recording(
+                    take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: tracks,
+                    range: range))
+        }
+        try session.write(to: package.url)
+    }
+
+    /// Writes a segment whose first sample arrives `frame` frames after the take start.
+    func segment(_ number: Int = 1, arm: Int = 1, at frame: Int, seconds: Double, latency: Int = 0) throws {
+        let nanos = Int64((Double(frame) * 1e9 / 48_000).rounded())
+        try package.segment(
+            arm: arm, segment: number,
+            header: TakePackage.header(latency: latency, firstHost: UInt64(Int64(takeStart) + nanos)),
+            samples: tone([(seconds, -30)], layout: .mono)[0])
+    }
+
+    /// The part of the old clip of `track` at `range`, as a cut leaves it.
+    static func old(_ range: Range<Int>, on track: TrackID = "t1") -> Clip {
+        let id = range.lowerBound == 0 ? "old-\(track)" : "old-\(track)@\(range.lowerBound)"
+        return Clip(
+            id: ClipID(id), file: "old", start: Frames(range.lowerBound), offset: Frames(range.lowerBound),
+            length: Frames(range.count))
+    }
+
+    /// The clip of segment 1 of `arm`.
+    static func take(arm: Int = 1, start: Frames = 96_000, offset: Frames = 0, length: Frames) -> Clip {
+        let id = "take1-\(arm)-1"
+        return Clip(id: ClipID(id), file: FileID(id), start: start, offset: offset, length: length)
+    }
+
+    static func lane(_ session: Session, _ track: TrackID = "t1") -> [Clip] {
+        session.track(track).map { Array($0.clips) } ?? []
+    }
+}
+
+/// The end of the range of a take (decision 0004 **Timing**).
+struct FinalizeRangeTests {
+    @Test func aTakeOverARangeEndsAtItsEnd() throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: -48_000, seconds: 5)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        #expect(
+            RangeTake.lane(session) == [
+                RangeTake.old(0..<96_000), RangeTake.take(offset: 48_000, length: 96_000),
+                RangeTake.old(192_000..<480_000),
+            ])
+        #expect(session.files["take1-1-1"]?.length == 240_000, "the file keeps the frames after the end")
+    }
+
+    @Test func aStopBeforeTheEndKeepsTheOldAudioAfterIt() throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: 0, seconds: 1)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        #expect(
+            RangeTake.lane(session) == [
+                RangeTake.old(0..<96_000), RangeTake.take(length: 48_000), RangeTake.old(144_000..<480_000),
+            ])
+    }
+
+    @Test func aSegmentOneFrameBeforeTheEndHasAClipOfOneFrame() async throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: 95_999, seconds: 1)
+
+        let outcome = try await completeTake(
+            of: fixture.package.read(), lock: PackageLock(fixture.package.url))
+
+        #expect(outcome.error == nil)
+        #expect(
+            RangeTake.lane(outcome.session) == [
+                RangeTake.old(0..<191_999), RangeTake.take(start: 191_999, length: 1),
+                RangeTake.old(192_000..<480_000),
+            ])
+        #expect(outcome.segmentsWithNoClip == [])
+    }
+
+    /// The cases are take frames: a segment of 1 s before the playhead, at the end of the range, and 1 s after it.
+    @Test(arguments: [-96_000, 96_000, 144_000])
+    func aSegmentOutOfTheRangeIsAPoolFileThatTheOutcomeNames(frame: Int) async throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: frame, seconds: 1)
+
+        let outcome = try await completeTake(
+            of: fixture.package.read(), lock: PackageLock(fixture.package.url))
+
+        #expect(outcome.error == nil)
+        #expect(outcome.segmentsWithNoClip.map(\.stem) == ["take1-1-1"])
+        #expect(RangeTake.lane(outcome.session) == [RangeTake.old(0..<480_000)])
+        #expect(outcome.session.files["take1-1-1"]?.length == 48_000)
+        let wav = fixture.package.url.appending(path: "Clips/take1-1-1.wav")
+        #expect(FileManager.default.fileExists(atPath: wav.path))
+    }
+
+    @Test func theOldAudioStaysInAHoleBetweenTwoSegments() throws {
+        let fixture = try RangeTake()
+        try fixture.segment(at: 0, seconds: 0.5)
+        try fixture.segment(2, at: 72_000, seconds: 2)
+
+        let lane = RangeTake.lane(try finalizeTake(of: fixture.package.read(), in: fixture.package.url))
+
+        #expect(lane.map(\.file) == ["old", "take1-1-1", "old", "take1-1-2", "old"])
+        #expect(
+            lane.map(\.range) == [
+                0..<96_000, 96_000..<120_000, 120_000..<168_000, 168_000..<192_000, 192_000..<480_000,
+            ])
+        #expect(lane.map(\.offset) == [0, 0, 120_000, 0, 192_000])
+    }
+
+    @Test func eachArmEndsAtTheEndWithItsOwnLatency() throws {
+        let fixture = try RangeTake(tracks: ["t1", "t2"])
+        try fixture.segment(arm: 1, at: 0, seconds: 3)
+        // 300 ms.
+        try fixture.segment(arm: 2, at: 0, seconds: 3, latency: 14_400)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url)
+
+        for (track, take) in [
+            ("t1", RangeTake.take(length: 96_000)), ("t2", RangeTake.take(arm: 2, offset: 14_400, length: 96_000)),
+        ] as [(TrackID, Clip)] {
+            #expect(
+                RangeTake.lane(session, track) == [
+                    RangeTake.old(0..<96_000, on: track), take, RangeTake.old(192_000..<480_000, on: track),
+                ])
+        }
+    }
+
+    /// The studio after an Undo of a take with one segment from 1 s before the playhead to 2 s after the end: the
+    /// WAV and the anchor are there, and the segment is not in the pool.
+    @MainActor private func studioAfterUndo(_ fixture: RangeTake) async throws -> Studio {
+        try fixture.segment(at: -48_000, seconds: 5)
+        var session = try fixture.package.read()
+        _ = try finalizeTake(of: session, in: fixture.package.url)
+        try session.setRecording(nil)
+        try session.write(to: fixture.package.url)
+        let studio = try await Studio.open(fixture.package.url)
+        studio.environment = .test(TestHAL([]), free: FreeBytes())
+        return studio
+    }
+
+    @Test(arguments: [Recording.Range.Length.fixed, .free])
+    @MainActor func aPlacementAtTheRecordedTimeEndsAtTheEnd(length: Recording.Range.Length) async throws {
+        let fixture = try RangeTake(range: Recording.Range(end: 192_000, length: length))
+        let studio = try await studioAfterUndo(fixture)
+
+        let placed = try await studio.place(SegmentName(take: 1, arm: 1, segment: 1))
+
+        #expect(placed == "take1-1-1")
+        #expect(
+            clips(studio, "t1") == [
+                RangeTake.old(0..<96_000), RangeTake.take(offset: 48_000, length: 96_000),
+                RangeTake.old(192_000..<480_000),
+            ])
+        #expect(try fixture.package.read() == studio.session)
+    }
+
+    @Test @MainActor func aPlacementAtAGivenStartHasTheWholeFile() async throws {
+        let fixture = try RangeTake()
+        let studio = try await studioAfterUndo(fixture)
+
+        _ = try await studio.place(SegmentName(take: 1, arm: 1, segment: 1), on: "t1", at: 0)
+
+        #expect(
+            clips(studio, "t1") == [
+                RangeTake.take(start: 0, length: 240_000), RangeTake.old(240_000..<480_000).copy(id: "old-t1"),
+            ])
+        #expect(try fixture.package.read() == studio.session)
+    }
+}

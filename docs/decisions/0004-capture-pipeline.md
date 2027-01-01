@@ -16,6 +16,7 @@
 - Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). A take with a second-copy folder gives each device writer a second-copy writer on its own serial queue, with a bounded buffer. The drain hands each record to it before the session write, so a write error of the session disk does not stop the copy, and a hang of the session disk stops both.
 - Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. The 5 s flush also checks the path of each segment file and of the package (0014 **A moved package**). A file or a package that is gone is a write error.
 - Amended: 2026-12-17, run `2026-12-17-bleed-removal` (F42, see [0087](0087-bleed-removal.md)). **Echo (R14)**: the offline bleed reduction is decision 0087.
+- Amended: 2027-01-01, run `2026-12-31-record-over-range`. An aligned finalize and an aligned placement of a take with a range end at the end of the range (**Timing**).
 
 ## Context
 
@@ -49,6 +50,7 @@ The plan gate (two rounds) added the rules for rate changes, reconnects, recover
 - The take anchor: timeline start = playhead at record start + (first-frame host time - take start host time) - latency. The end of a take uses the same latency: a writer writes each record that starts before the end + the latency frames at the rate of that record. Host time never crosses a take, because host time is valid for one boot only.
 - A take with no pre-roll gets its first frame a device-dependent time after the take start, so its file holds less than the take length. A pre-roll take (0070) starts the IOProcs before the take start and records before it, for less than max(T - S + 100 ms, 0.5 s) + the output term (0070 **Lead**). The floor starts the clip at the take start, and the clip offset holds those frames plus the input latency. A length criterion counts from the later of the first frame and the take start.
 - The floor: an aligned clip starts at the larger of the timeline start and the playhead at record start, and the frames before the floor go to the clip offset. A segment with no frame after the floor is a pool file with no clip: its WAV is in `Clips/` and its CAF stays. So a take at the playhead keeps the tail of a clip that ends just before it. A placement at an explicit start has the floor 0.
+- The end of a range: an aligned clip of a take with a range ends at or before `rangeEnd` (0003). The file keeps the frames after it, and a stop before it leaves the old audio from the stop on. A segment that starts at or after it is a pool file with no clip, as for the floor. A placement at an explicit start has no such end.
 
 **Segments.** A new segment file starts on any of these events:
 

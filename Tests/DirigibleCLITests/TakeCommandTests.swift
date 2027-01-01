@@ -54,6 +54,27 @@ struct TakeCommandTests {
         #expect(after.take == nil)
     }
 
+    /// The old clip after the range stays.
+    @Test func takeFinalizeEndsAtTheEndOfTheRange() async throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        try session.addFile(AudioFile(id: "old", path: "old.wav", layout: .mono, length: 200_000))
+        try session.place(Clip(id: "old", file: "old", start: 0, offset: 0, length: 200_000), on: "t1")
+        try session.setRecording(
+            Recording(
+                take: 1, playheadFrame: 24_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"],
+                range: Recording.Range(end: 48_000, length: .fixed)))
+        let package = try TemporaryPackage(session)
+        try package.writeSegment(arm: 1)
+
+        let result = try await package.run("take", "finalize", "PKG")
+
+        #expect(result.status == 0, "take finalize: \(result)")
+        let clips = try package.read().tracks.flatMap(\.clips)
+        #expect(clips.map(\.file) == ["old", "take1-1-1", "old"])
+        #expect(clips.map(\.range) == [0..<24_000, 24_000..<48_000, 48_000..<200_000])
+    }
+
     /// Run 8b criterion 9 (M1): `take finalize` does not level. The -30 dBFS sine would get +14 dB.
     @Test func finalizeDoesNotLevel() async throws {
         let tone = (0..<96_000).map { Float(pow(10, -30.0 / 20) * sin(2 * .pi * 1000 * Double($0) / 48_000)) }

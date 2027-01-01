@@ -513,7 +513,7 @@
 "take.range.speech" = "A pista \U201C%@\U201D tem fala depois do intervalo. Ouça o fim e grave de novo se faltarem palavras.";
 "take.range.no.clip" = "Parte da tomada %1$lld em \U201C%2$@\U201D não tem áudio no intervalo. Grave o intervalo novamente.";
 "take.range.lost" = "O áudio antigo de \U201C%@\U201D não foi mantido. Recupere-o de um backup em Arquivo > Reverter Para.";
-"take.range.short" = "Resta áudio antigo depois da tomada, de %1$@ a %2$@. Ouça-o e apague o que não quiser.";
+"take.range.short" = "Resta áudio antigo depois da tomada, a partir de %@. Ouça-o e apague o que não quiser.";
 "take.recovered" = "A tomada %lld foi recuperada.";
 "take.unplaced" = "Áudio que não está em nenhuma pista:";
 "take.unplaced.redo" = "Refazer traz este áudio de volta.";

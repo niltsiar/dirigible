@@ -513,7 +513,7 @@
 "take.range.speech" = "Track \U201C%@\U201D has speech after the range. Play the end, and record again if words are cut.";
 "take.range.no.clip" = "Part of take %1$lld on \U201C%2$@\U201D has no audio in the range. Record the range again.";
 "take.range.lost" = "The old audio of \U201C%@\U201D was not kept. Restore it from a backup in File > Revert To.";
-"take.range.short" = "Old audio is left after the take, from %1$@ to %2$@. Play it, and delete what you don't want.";
+"take.range.short" = "Old audio is left after the take, at %@. Play it, and delete what you don't want.";
 "take.recovered" = "Take %lld was recovered.";
 "take.unplaced" = "Audio that is on no track:";
 "take.unplaced.redo" = "Redo brings this audio back.";

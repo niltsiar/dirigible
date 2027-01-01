@@ -513,7 +513,7 @@
 "take.range.speech" = "La pista \U00AB%@\U00BB tiene voz después del rango. Escucha el final y graba de nuevo si faltan palabras.";
 "take.range.no.clip" = "Parte de la toma %1$lld en \U00AB%2$@\U00BB no tiene audio en el rango. Graba el rango de nuevo.";
 "take.range.lost" = "El audio antiguo de \U00AB%@\U00BB no se conservó. Recupéralo de una copia en Archivo > Volver a.";
-"take.range.short" = "Queda audio antiguo después de la toma, de %1$@ a %2$@. Escúchalo y borra lo que no quieras.";
+"take.range.short" = "Queda audio antiguo después de la toma, desde %@. Escúchalo y borra lo que no quieras.";
 "take.recovered" = "Se recuperó la toma %lld.";
 "take.unplaced" = "Audio que no está en ninguna pista:";
 "take.unplaced.redo" = "Rehacer recupera este audio.";

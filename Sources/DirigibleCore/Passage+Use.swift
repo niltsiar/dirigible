@@ -24,7 +24,7 @@ extension Session {
         let (head, tail) = (range.coveredAtStart, range.coveredAtEnd)
         if number == passage.playing { return ReadingUse(coveredAtStart: head, coveredAtEnd: tail, moved: .zero) }
         // The covered frames can be more than the reading has.
-        let shown = head < reading.length - tail ? reading.parts(in: head..<(reading.length - tail)) : []
+        let shown = head < reading.length - tail ? reading.clips.parts(in: head..<(reading.length - tail)) : []
         guard !shown.isEmpty else { throw .readingRefused(id, .covered(number)) }
         let moved = reading.length - range.length
         if moved != .zero {
@@ -105,8 +105,7 @@ extension Session {
         var taken = takenClipIDs
         let hasListedFrames = tracks.contains { track in
             guard let range = passageRange(id, on: track.id) else { return false }
-            let linked = track.clips.filter { $0.link?.passage == id }
-            return !listedClips(of: passage, on: track, in: range, played: linked, taken: &taken).isEmpty
+            return !listedClips(of: passage, on: track, in: range, taken: &taken).isEmpty
         }
         if readings.count > 1 || hasListedFrames {
             let smaller = try Passage(
@@ -150,7 +149,7 @@ extension Session {
         let linked = track.clips.filter { $0.link?.passage == passage.id }
         var used = Set(linked.map(\.id))
         func listed(_ frames: Range<Frames>, movedBy offset: Frames, beside neighbor: Clip) -> [Clip] {
-            reading.parts(in: frames).map { part in
+            reading.clips.parts(in: frames).map { part in
                 let start = part.start + offset
                 var id = part.id
                 if !used.insert(id).inserted {
@@ -221,9 +220,11 @@ extension Reading {
         lane.insert(sorted: placed.sorted { $0.start < $1.start })
         self.init(number: number, length: range.upperBound - range.lowerBound, clips: Array(lane))
     }
+}
 
-    /// The parts of the clips in `range`, at their places in the reading.
-    fileprivate func parts(in range: Range<Frames>) -> [Clip] {
-        clips.filter { $0.range.overlaps(range) }.map { $0.cut(to: $0.range.clamped(to: range), id: $0.id) }
+extension Sequence<Clip> {
+    /// The parts of the clips in `range`, at their places.
+    func parts(in range: Range<Frames>) -> [Clip] {
+        filter { $0.range.overlaps(range) }.map { $0.cut(to: $0.range.clamped(to: range), id: $0.id) }
     }
 }

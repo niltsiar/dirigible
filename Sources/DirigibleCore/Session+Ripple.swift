@@ -178,7 +178,7 @@ extension Session {
             if listsEveryTrack(tracks + [self.tracks[own].id]) { try copy.joinChapters(from: self) }
         } else {
             try copy.settlePassages(
-                on: own, after: .inserted(span, at: at, longer: clip.link?.passage), of: self, keeping: [],
+                on: own, after: .inserted(span, at: at, longer: (clip: clip, edge: edge)), of: self, keeping: [],
                 taken: &taken)
             try copy.rippleInsert(span, at: at, lanes: others, naming: naming, taken: &taken)
         }

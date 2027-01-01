@@ -341,7 +341,8 @@ struct ReadingUseTests {
         }
     }
 
-    /// The rules `roundTrip`, `laterStays`, `listValid`, and `allHeld` of the model, on edits that no table has.
+    /// The rules `roundTrip`, `laterStays`, `listValid`, and `allHeld` of the model, on edits that no table has. After a
+    /// ripple trim at each edge, reading 1 has each of its frames one time.
     @Test func aSwapBackGivesTheSameAudioAfterRandomEdits() throws {
         var random = SplitMix(seed: 91)
         var (swaps, covered, moves) = (0, 0, 0)
@@ -374,9 +375,20 @@ struct ReadingUseTests {
 
             var open = session
             try open.removeClips(others.map(\.id).filter { $0.rawValue.hasPrefix("n") })
+            var longer = open
             try open.useReading(2, of: "p")
             let isWhole = Self.sound(open.passages[0].readings[0].clips) == Self.sound(parts)
             try #require(isWhole, "case \(step): reading 1 with no neighbor")
+
+            let playing = Self.clips(longer, linked: true).map(\.id)
+            let (first, last) = (try #require(playing.first), try #require(playing.last))
+            let (head, tail) = (Int.random(in: 1...4, using: &random), Int.random(in: 1...4, using: &random))
+            try longer.rippleTrim(first, edge: .start, by: Frames(-head), on: ["t", "u"], naming: [])
+            try longer.rippleTrim(last, edge: .end, by: Frames(tail), on: ["t", "u"], naming: [])
+            try longer.useReading(2, of: "p")
+            let heard = UnplacedFramesTests.media(longer.passages[0].readings[0].clips)
+            try #require(Set(heard).count == heard.count, "case \(step): a frame two times")
+            try #require(Set(heard).isSuperset(of: UnplacedFramesTests.media(parts)), "case \(step): a lost frame")
 
             let back = try session.useReading(2, of: "p")
             try #require(back.moved == .zero - use.moved, "case \(step)")

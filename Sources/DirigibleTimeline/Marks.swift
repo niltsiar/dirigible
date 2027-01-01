@@ -245,7 +245,7 @@ public struct Marks: Hashable, Sendable {
         let marks = Marks(
             inPoint: max(.zero, range.lowerBound + offset), outPoint: range.upperBound + offset, tracks: tracks,
             tracksByDefault: tracksByDefault, records: records)
-        return (clips.map(\.id), offset, marks.changed(from: self))
+        return (clips.map(\.id), offset, marks)
     }
 
     /// Each clip on a selected track that the selection holds whole, in session order, with its

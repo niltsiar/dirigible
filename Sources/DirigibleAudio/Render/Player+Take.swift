@@ -8,9 +8,11 @@ typealias NodeStart = @Sendable (AVAudioPlayerNode, UInt64?) -> Void
 /// The take play of a pre-roll take (decision 0070, **One start path**): `apply` starts it at a
 /// host time that keeps the lead.
 extension Player {
-    /// The take start of a play: the pre-roll span T - S.
+    /// The take start of a play: the pre-roll span T - S, and the least time in nanoseconds from the host
+    /// time read before the start to T.
     struct TakeStart: Sendable {
         let span: Frames
+        var lead = Player.lead
     }
 
     /// The start of a take feed: the host time in nanoseconds that frame `frame` plays at.
@@ -21,7 +23,7 @@ extension Player {
 
     /// The least time from a read of the host clock to the start host time that it picks.
     static let startMargin: UInt64 = 100_000_000
-    /// The least time from the host time read before the start to the take start T.
+    /// The lead of each take start that asks for no longer one.
     static let lead: UInt64 = 500_000_000
     /// A pick that is less than this ahead of the host clock after its schedule is late.
     static let lateMargin: UInt64 = 10_000_000
@@ -34,12 +36,12 @@ extension Player {
     }
 
     /// Starts the take feed of `take` at frame `frame`, after the first refill. The start host time
-    /// is the later of 100 ms after the host time read and the lead of 0.5 s after it less the
+    /// is the later of 100 ms after the host time read and the lead of `take` after it less the
     /// pre-roll span (P18). The paced pull owes its first frame at that host time.
     func startTake(_ take: TakeStart, node: AVAudioPlayerNode, from frame: Frames) -> TakeBase {
         let (host, instant) = (hostNanos(), now())
         let span = UInt64((Double(take.span.count) * 1e9 / Double(session.sampleRate)).rounded())
-        let start = max(host + Self.startMargin, host + Self.lead - min(span, Self.lead))
+        let start = max(host + Self.startMargin, host + take.lead - min(span, take.lead))
         startNode(node, start)
         pacedBase = instant + .nanoseconds(Int64(start) - Int64(host))
         return TakeBase(host: start, frame: frame)

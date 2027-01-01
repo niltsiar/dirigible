@@ -32,14 +32,15 @@ extension Studio {
     }
 
     /// The step of a pre-roll take start after its checks and before its save (**Start order**):
-    /// the take mix, the take play from S = `seconds` (0 to 10) before `playhead`, then H_T. With no
-    /// output term, it stops the Player, keeps the playhead at T, and throws `.outputTermUnavailable`;
-    /// a take play that stopped at its start throws `.preRollStopped` with that stop the same way.
+    /// the take mix, the take play from S = `seconds` (0 to 10) before `playhead`, then H_T. A take over a
+    /// range has the full `seconds` before T, with silence before frame 0. With no output term, it stops
+    /// the Player, keeps the playhead at T, and throws `.outputTermUnavailable`; a take play that stopped
+    /// at its start throws `.preRollStopped` with that stop the same way.
     func startPreRoll(at playhead: Frames, until end: Frames?, seconds: Int, armed: [TrackID])
         async throws(StudioError) -> UInt64
     {
-        let rate = session.sampleRate
-        let start = preRollStart(playhead: playhead, seconds: min(max(seconds, 0), 10), rate: rate)
+        let (rate, seconds) = (session.sampleRate, min(max(seconds, 0), 10))
+        let start = preRollStart(playhead: playhead, seconds: seconds, rate: rate)
         let player = play.player ?? makePlayer()
         play.player = player
         // Awaited with a new revision, so no late plain session replaces the take mix.
@@ -47,7 +48,8 @@ extension Studio {
         play.revision += 1
         await player.update(playerSession, revision: play.revision)
         play.feed += 1
-        let take = Player.TakeStart(span: playhead - start)
+        let least = end == nil ? Player.lead : max(Player.lead, UInt64(seconds) * 1_000_000_000)
+        let take = Player.TakeStart(span: playhead - start, lead: least)
         let span = environment.log.begin(.take, "pre-roll-begin", ["from": .number(Int64(start.count))])
         let shuttle = Shuttle(direction: .forward, rate: .one)
         await player.apply(.play(from: start, shuttle: shuttle, take: take), number: play.feed)

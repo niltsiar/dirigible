@@ -82,6 +82,27 @@ extension StudioPreRollTests {
         await studio.settle()
     }
 
+    /// The save of the start is slow: the host clock is 0.5 s after T when the start returns.
+    @Test func aCancelOfASlowStartEndsTheTakeBeforeT() async throws {
+        let studio = try await studio()
+        let gate = EventGate()
+        defer { gate.open() }
+        studio.environment.beforeTakeSave = { await gate.wait() }
+        let begin = Task { try await start(studio, range: true) }
+        await until("the start waits") { gate.waiting }
+
+        studio.cancelStart()
+        studio.environment.hostNanos = { Self.hostNow + 1_600_000_000 }
+        gate.open()
+        try await begin.value
+
+        await until("the take ends") { studio.isIdle }
+        #expect(studio.lastTake?.take == 1 && studio.lastTake?.isCancelled == true)
+        #expect(takeClip(studio) == nil && studio.rangeReports == [] && !studio.canUndo)
+        #expect(studio.pendingTake == nil && studio.playhead == 96_000)
+        await studio.settle()
+    }
+
     /// The automatic level can add a step of its own. The range take ends before the end of its range, which is a fact
     /// of its report.
     @Test(arguments: [true, false]) func aStopAfterTMakesOneUndoStep(range: Bool) async throws {

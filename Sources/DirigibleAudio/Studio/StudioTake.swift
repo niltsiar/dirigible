@@ -157,18 +157,31 @@ extension Studio {
         }
     }
 
-    func stop(_ end: TakeEnd) async throws(StudioError) {
+    /// Cancels the take whose start runs: when the start returns, the take ends as of this call. Then it has no
+    /// audio, also when the start took longer than the pre-roll. With no start, it does nothing.
+    public func cancelStart() {
+        guard isStarting else { return }
+        let asked = hostNanosNow()
+        Task {
+            await startsQueued()
+            guard case .recording = transport else { return }
+            try? await stop(.requested, cancelledAt: asked)
+        }
+    }
+
+    /// `cancelledAt` is the host time of a cancel that came before the take began.
+    func stop(_ end: TakeEnd, cancelledAt: UInt64? = nil) async throws(StudioError) {
         if case .finalizing = transport { throw .busy }
         guard !isStarting else { throw .busy }
         guard case .recording(let take) = transport else { return }
         environment.log.note(.take, "stop-request", ["take": .number(Int64(take)), "end": .text("\(end)")])
         let (called, mine) = (ContinuousClock.now, generation)
-        let isCancelled = end == .requested && preRollFrame != nil
+        let isCancelled = end == .requested && (cancelledAt != nil || preRollFrame != nil)
         transport = .finalizing(take: take)
         // Before the first await, so a `settle()` during the Player stop waits for the finalize.
         let ticket = writeTicket()
         // E1: the take ends now on every track, also while an app attach waits for the prompt.
-        let now = hostNanosNow()
+        let now = cancelledAt ?? hostNanosNow()
         stopLive()
         diskWatcher?.cancel()
         diskWatcher = nil

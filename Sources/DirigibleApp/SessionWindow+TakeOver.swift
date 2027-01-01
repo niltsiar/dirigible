@@ -44,8 +44,14 @@ extension SessionWindow {
         }
     }
 
-    /// Esc before the start of a pre-roll take ends the take, as Stop does (decision 0070). False with no such take.
+    /// Esc before the start of a pre-roll take ends the take, as Stop does (decision 0070). While a take over a
+    /// selection starts, it cancels the start, also at the microphone prompt. False with no such take.
     func cancelPreRoll() -> Bool {
+        if startsRangeTake, !canStop {
+            agentRecord.start = nil
+            studio?.cancelStart()
+            return true
+        }
         guard studio?.preRollFrame != nil else { return false }
         Task { await stop() }
         return true

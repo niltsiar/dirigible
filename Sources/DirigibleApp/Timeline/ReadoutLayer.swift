@@ -117,8 +117,8 @@ final class ReadoutLayer: CATextLayer {
         // Adding 0 turns the -0 of a small negative move into 0.
         let ms = (Double(length.count) * 1000 / Double(rate)).rounded() + 0
         return ms.formatted(
-            .number.precision(.fractionLength(0)).sign(strategy: signed ? .always(includingZero: false) : .automatic)
-                .locale(locale))
+            .number.precision(.fractionLength(0)).grouping(.never)
+                .sign(strategy: signed ? .always(includingZero: false) : .automatic).locale(locale))
     }
 
     /// A gain or a gain change in dB to 0.1, with its sign: "-6.0", "+4.0", "0.0" (in Spanish "-6,0").

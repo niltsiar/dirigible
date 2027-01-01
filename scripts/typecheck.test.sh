@@ -385,6 +385,35 @@ is 0 "App Audio AudioTests " "a changed header that the other tree has"
 has 'not checked, no Swift code: CShim' "a changed header that the other tree has"
 
 # The line of the header for a hand-back file, in a file with no `set -e`, in the bash of macOS.
+# --patch: each patch is checked alone against the modules of the tree, and the tree keeps its bytes.
+fresh
+patch_of() { # patch_of <file> <line>: a patch that adds one line at the end of a one-line file
+  printf -- '--- a/%s\n+++ b/%s\n@@ -1 +1,2 @@\n %s\n+%s\n' "$1" "$1" "$(cat "$tree/$1")" "$2"
+}
+patch_of Sources/App/App.swift 'body 7 3 a value that is never used' > "$tmp/bad.patch"
+patch_of Sources/Core/Core.swift 'symbol CoreNewer' > "$tmp/good.patch"
+printf -- '--- /dev/null\n+++ b/Sources/App/New.swift\n@@ -0,0 +1 @@\n+fail 1 2 the new file is checked\n' > "$tmp/new.patch"
+bytes() { (cd "$tree" && find . -type f -exec shasum {} + | sort); }
+patches() { out="$(cd "$tmp" && "$py" "$tree/scripts/typecheck.py" --patch "$@" 2>&1)"; code=$?; }
+before="$(bytes)"
+patches bad.patch good.patch new.patch
+[[ $code -eq 1 ]] || fail "--patch with a fault: exit $code: $out"
+[[ "$(grep -E '^[a-z]+\.patch: ' <<< "$out" | tr '\n' ' ')" == 'bad.patch: FAULT good.patch: ok new.patch: FAULT ' ]] ||
+  fail "--patch: no line for each patch: $out"
+has 'Sources/App/App.swift:7:3: error: a value that is never used' "--patch"
+has 'Sources/App/New.swift:1:2: error: the new file is checked' "--patch with a new file"
+[[ "$(grep -c '^Core module' <<< "$out")" == 1 ]] || fail "--patch makes a module file more than one time: $out"
+[[ "$(bytes)" == "$before" ]] || fail "--patch changed the tree"
+patches good.patch
+[[ $code -eq 0 ]] || fail "--patch with no fault: exit $code: $out"
+echo 'other text' > "$tree/Sources/Core/Core.swift"
+patches good.patch
+[[ $code -eq 2 ]] || fail "a patch that does not apply: exit $code: $out"
+patches no.patch
+[[ $code -eq 2 ]] || fail "--patch with no such file: exit $code: $out"
+patches
+[[ $code -eq 2 ]] || fail "--patch with no file name: exit $code: $out"
+
 mkdir -p "$tmp/hand/scripts"
 printf '#!/bin/bash\nexit "$FAKE_CODE"\n' > "$tmp/hand/scripts/with-lock.sh"
 chmod +x "$tmp/hand/scripts/with-lock.sh"

@@ -41,7 +41,7 @@ extension TranscriptPaneTests {
     }
 
     /// Track t2 says "yeah" inside the first paragraph of t1: a reply line, not a header.
-    func addBackchannel(_ studio: Studio) throws {
+    func addReply(_ studio: Studio) throws {
         let json = #"{"words":[{"word":" yeah","start":1.2,"end":1.4}]}"#
         let file = try TranscriptFile(data: Data(json.utf8))
         try studio.edit(ripple: false) { s throws(SessionError) in
@@ -63,10 +63,10 @@ extension TranscriptPaneTests {
         #expect(try rotorRanges(pane, direction: .next) == headers)
         #expect(try rotorRanges(pane, direction: .previous) == headers.reversed())
 
-        try addBackchannel(studio)
+        try addReply(studio)
         await until("the pane shows the reply line") { self.pane(window)?.string.contains("Guest") == true }
         pane = try await waitForPane(window)
-        #expect(pane.shown?.text.backchannels.count == 1, "the text has one reply line")
+        #expect(pane.shown?.text.replies.count == 1, "the text has one reply line")
         #expect(headerRanges(pane).count == 3, "the line is no header")
         #expect(try rotorRanges(pane, direction: .next) == headerRanges(pane), "the line is no rotor item")
         await model.close()
@@ -77,12 +77,12 @@ extension TranscriptPaneTests {
         let (model, studio, window, _) = try await open(try await package(name: "reply"))
         model.showTranscript()
         _ = try await waitForPane(window)
-        try addBackchannel(studio)
+        try addReply(studio)
         await until("the pane shows the reply") {
             self.pane(window)?.string.contains("Hello there\nGuest · 0:00:01: yeah\nHost") == true
         }
         let pane = try await waitForPane(window)
-        let reply = try #require(pane.shown?.text.backchannels.first)
+        let reply = try #require(pane.shown?.text.replies.first)
         let style = pane.textStorage?.attribute(.paragraphStyle, at: reply.line.lowerBound, effectiveRange: nil)
         #expect((style as? NSParagraphStyle)?.firstLineHeadIndent ?? 0 > 0, "the reply has no indent")
 

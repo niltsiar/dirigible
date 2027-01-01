@@ -10,7 +10,7 @@ public struct TranscriptText: Equatable, Sendable {
     }
 
     /// A line "<track name> · h:mm:ss: <text>" for a short reply inside the speech of another track.
-    public struct Backchannel: Equatable, Sendable {
+    public struct Reply: Equatable, Sendable {
         /// The track name and the time.
         public let label: Range<Int>
         /// The label and the words.
@@ -27,7 +27,7 @@ public struct TranscriptText: Equatable, Sendable {
 
     public let string: String
     public let headers: [Header]
-    public let backchannels: [Backchannel]
+    public let replies: [Reply]
     /// In text order.
     public let units: [Unit]
     /// Indexes into `units` in start order, and the largest end among the units up to each one.
@@ -42,7 +42,7 @@ public struct TranscriptText: Equatable, Sendable {
         let names = Dictionary(uniqueKeysWithValues: session.tracks.map { ($0.id, $0.name) })
         var text = Builder()
         var headers: [Header] = []
-        var backchannels: [Backchannel] = []
+        var replies: [Reply] = []
         var units: [Unit] = []
         var lines: [Int] = []
         var speeches: [Int] = []
@@ -77,7 +77,7 @@ public struct TranscriptText: Equatable, Sendable {
                 let range = text.append(label(line.words[0]))
                 text.append(": ")
                 add(line)
-                backchannels.append(Backchannel(label: range, line: range.lowerBound..<text.offset))
+                replies.append(Reply(label: range, line: range.lowerBound..<text.offset))
             }
             text.append("\n")
         }
@@ -86,7 +86,7 @@ public struct TranscriptText: Equatable, Sendable {
         var latest = Frames.zero
         string = text.string
         self.headers = headers
-        self.backchannels = backchannels
+        self.replies = replies
         self.units = units
         self.lines = lines
         self.speeches = speeches

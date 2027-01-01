@@ -24,7 +24,7 @@ extension TranscriptTextTests {
         let right = try #require(text.units.first { Self.slice(text, $0.text) == "right" })
         let again = try #require(text.units.first { Self.slice(text, $0.text) == "again." })
         let header = try #require(text.headers.last)
-        let line = try #require(text.backchannels.first)
+        let line = try #require(text.replies.first)
 
         #expect(
             text.snapped(so.text.lowerBound + 1..<right.text.lowerBound + 1) == so.text

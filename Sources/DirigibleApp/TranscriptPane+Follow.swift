@@ -7,7 +7,7 @@ extension TranscriptTextView {
     /// A click at `point` (view coordinates) puts the playhead at the start of the unit under it, or of the first unit
     /// under a header or a reply label. The space after a line does not seek. The click makes no range.
     func click(at point: NSPoint) {
-        guard let unit = unit(at: point) ?? headerUnit(at: point) else { return }
+        guard let unit = unit(at: point) ?? labelUnit(at: point) else { return }
         clicked = unit.text
         // Else the seek turns the follow on and scrolls to the word of the old playhead.
         model?.transcriptFollow.isOn = true
@@ -24,13 +24,13 @@ extension TranscriptTextView {
     }
 
     /// The first unit after the header or the reply label that has its text at `point`.
-    private func headerUnit(at point: NSPoint) -> TranscriptText.Unit? {
+    private func labelUnit(at point: NSPoint) -> TranscriptText.Unit? {
         guard let text = currentText else { return nil }
         let index = characterIndexForInsertion(at: point) - noticeLength
         guard let label = text.label(atTextLocation: index),
             segmentFrames(of: label).contains(where: { $0.contains(point) })
         else { return nil }
-        return text.headerUnit(atTextLocation: index)
+        return text.labelUnit(atTextLocation: index)
     }
 
     /// The top of the visible text, in the coordinates of the text.
@@ -107,7 +107,7 @@ extension TranscriptTextView {
         let selection = selectedRange()
         guard window?.firstResponder === self, selection.length == 0,
             let text = currentText, selection.location >= noticeLength,
-            let unit = text.headerUnit(atTextLocation: selection.location - noticeLength)
+            let unit = text.labelUnit(atTextLocation: selection.location - noticeLength)
         else { return false }
         model?.transport(.seek(.frame(unit.frames.lowerBound)))
         return true

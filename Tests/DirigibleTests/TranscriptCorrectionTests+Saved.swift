@@ -20,7 +20,7 @@ extension TranscriptCorrectionTests {
     /// The window of the suite. The guest says "yeah" on track t2 inside "Word one".
     func openWithReply() async throws -> (SessionWindow, Studio, NSWindow, TranscriptTextView) {
         let (model, studio, window, pane) = try await openWithExport()
-        try find.base.addBackchannel(studio)
+        try find.base.addReply(studio)
         await until("the pane shows the reply") {
             window.contentView?.layoutSubtreeIfNeeded()
             return pane.string.contains("Word one\nGuest · 0:00:01: yeah\n") && pane.currentText != nil

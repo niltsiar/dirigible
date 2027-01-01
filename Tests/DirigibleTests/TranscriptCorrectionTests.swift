@@ -155,7 +155,7 @@ import Testing
 
     @Test func returnWithWordsOfTwoTracksBeepsAndRenamesNoTrack() async throws {
         let (model, studio, window, pane) = try await find.open()
-        try find.base.addBackchannel(studio)
+        try find.base.addReply(studio)
         await until("the pane shows the words of the second track") {
             window.contentView?.layoutSubtreeIfNeeded()
             return pane.string.contains("yeah") && pane.currentText != nil

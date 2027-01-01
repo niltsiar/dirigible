@@ -6,15 +6,24 @@ enum TrackRipple {
     /// trimmed edge.
     case inserted(Frames, at: Frames, longer: (clip: Clip, edge: Fades.Edge)?)
 
-    /// A removed frame counts also under a neighbor. An insert at an end or at a covered frame is outside, and the
-    /// audio that a ripple trim adds at an edge of the passage is a part of it.
+    /// An insert at an end or at a covered frame is outside, and the audio that a ripple trim adds at an edge of the
+    /// passage is a part of it.
     fileprivate func changes(_ passage: PassageID, in range: PassageRange) -> Bool {
         switch self {
-        case .removed(let ranges): ranges.contains { $0.overlaps(range.full) }
+        case .removed(let ranges): ranges.contains { $0.overlaps(range.deletable) }
         case .inserted(_, let frame, let longer):
             longer?.clip.link?.passage == passage
                 || (range.visible.lowerBound < frame && frame < range.visible.upperBound)
         }
+    }
+}
+
+extension PassageRange {
+    /// The frames that a ripple delete cuts from the passage. A neighbor covers the other frames of `full`, and the
+    /// last swap did not place them.
+    fileprivate var deletable: Range<Frames> {
+        let start = min(visible.lowerBound, full.lowerBound + unplacedAtStart)
+        return start..<max(visible.upperBound, full.upperBound - unplacedAtEnd)
     }
 }
 
@@ -59,12 +68,17 @@ extension Session {
             var (placed, unplaced) = (start + range.unplacedAtStart, end - range.unplacedAtEnd)
             switch ripple {
             case .removed(let ranges):
+                let deletable = range.deletable
+                let inside = ranges.filter { $0.overlaps(deletable) }.map { $0.clamped(to: deletable) }
+                // The listed clips at the start stay next to the first linked clip.
+                let move = deletable.lowerBound.afterRippleDelete(of: ranges) - deletable.lowerBound
                 var cut = ClipLane()
                 cut.insert(sorted: listed)
-                cut.rippleDelete(ranges) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
-                listed = Array(cut)
-                (start, end) = (start.afterRippleDelete(of: ranges), end.afterRippleDelete(of: ranges))
-                (placed, unplaced) = (placed.afterRippleDelete(of: ranges), unplaced.afterRippleDelete(of: ranges))
+                cut.rippleDelete(inside) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
+                listed = cut.moved(by: move)
+                (start, end) = (start + move, end.afterRippleDelete(of: inside) + move)
+                placed = placed.afterRippleDelete(of: inside) + move
+                unplaced = unplaced.afterRippleDelete(of: inside) + move
             case .inserted(let length, let frame, let longer):
                 let own = track.clips.filter { $0.link?.passage == passage.id }
                 let (first, last) = (own[0].start, own[own.count - 1].end + length)

@@ -63,12 +63,6 @@ struct TranscriptLeftOutShown: Equatable {
 }
 
 extension SessionWindow {
-    /// A sheet of a tool or the list of unused files shows, or waits behind another sheet.
-    var draftShowing: Bool {
-        takeTimeDraft != nil || duckDraft != nil || syncDraft != nil || denoiseDraft != nil || repairDraft != nil
-            || debleedDraft != nil || transcribe.draft != nil || unusedFiles != nil
-    }
-
     /// A dialog of the window shows: a sheet, an export step, or the export progress. Reduce Noise,
     /// Duck Music Under Speech, Export, and Go to Take Time are off while one shows. An alert is
     /// not in it: Export is on while the alert of a failed export shows (criterion 28).

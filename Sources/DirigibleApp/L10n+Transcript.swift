@@ -12,4 +12,11 @@ extension L10n {
         default: message(for: error, name: { $0.rawValue })
         }
     }
+
+    /// Why a place in the list of Correct All cannot change. Words in two transcripts or over the limit have a text of
+    /// their own here: the popover cannot start on them.
+    static func placeMessage(for reason: SessionError) -> String {
+        if case .wordsNotTogether = reason { return errorCorrectTogether.text }
+        return correctionMessage(for: reason)
+    }
 }

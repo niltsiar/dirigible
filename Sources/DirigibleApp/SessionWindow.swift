@@ -83,7 +83,7 @@ import SwiftUI
     let transcriptFind = TranscriptFind()
     let transcriptLost = TranscriptLost()
     /// The open correction of the Transcript tab, with its typed text.
-    @ObservationIgnored var transcriptCorrection: TranscriptCorrection?
+    var transcriptCorrection: TranscriptCorrection?
     /// The typed text of the episode field that no commit has saved yet.
     var episodeDraft: EpisodeDraft?
     /// The episode field with the focus, from the pane.

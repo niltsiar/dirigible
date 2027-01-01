@@ -17,3 +17,12 @@ extension SessionView {
         }
     }
 }
+
+extension SessionWindow {
+    /// A sheet of a tool, the list of unused files, or the list of Correct All shows, or waits behind another sheet.
+    var draftShowing: Bool {
+        takeTimeDraft != nil || duckDraft != nil || syncDraft != nil || denoiseDraft != nil || repairDraft != nil
+            || debleedDraft != nil || transcribe.draft != nil || unusedFiles != nil
+            || transcriptCorrection?.list != nil
+    }
+}

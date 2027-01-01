@@ -859,6 +859,13 @@
 "error.correct.room" = "Die neuen Wörter passen nicht hinein. Gib so viele Wörter ein, wie du ausgewählt hast.";
 "error.correct.text" = "Einige Zeichen können nicht gesichert werden. Lösche sie und versuche es erneut.";
 "error.correct.busy" = "Die Session ist beschäftigt. Drücke Return erneut, wenn sie bereit ist.";
+"transcript.correct.all" = "Alle %lld Stellen korrigieren \U2026";
+"sheet.correct.all.title" = "\U201E%1$@\U201C zu \U201E%2$@\U201C korrigieren";
+"sheet.correct.all.apply" = "%lld Stellen korrigieren";
+"sheet.correct.all.apply.one" = "1 Stelle korrigieren";
+"announce.correct.all" = "%lld Stellen korrigiert.";
+"announce.correct.all.one" = "1 Stelle korrigiert.";
+"error.correct.together" = "Diese Wörter können nicht zusammen geändert werden. Korrigiere sie in kleineren Teilen.";
 "panel.transcript.track" = "Spur:";
 "alert.transcript.badfile" = "%@ ist kein JSON-, WebVTT- oder SRT-Transkript mit zeitlich festgelegten Wörtern.";
 "alert.transcript.encoding" = "%@ ist kein UTF-8-Text. Sichere die Datei als UTF-8 und importiere sie erneut.";

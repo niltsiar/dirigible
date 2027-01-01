@@ -16,11 +16,12 @@ struct TranscriptPane: View {
             VStack(spacing: 0) {
                 TranscriptFindRow(model: model)
                 followToggle
-                // The values are read here, so a new revision, a focus request, or a timeline change
-                // runs `updateNSView`.
+                // The values are read here, so a new revision, a focus request, a timeline change, or the
+                // start or end of a job runs `updateNSView`.
                 TranscriptPaneText(
                     model: model, studio: studio, revision: studio.sessionRevision,
-                    wantsFocus: model.transcriptFollow.focusRequest, selection: model.timeline.selection
+                    wantsFocus: model.transcriptFollow.focusRequest, selection: model.timeline.selection,
+                    canEdit: model.canEdit
                 )
                 .accessibilityIdentifier("transcript.pane")
                 TranscriptLostRow(lost: model.transcriptLost)
@@ -63,6 +64,7 @@ private struct TranscriptPaneText: NSViewRepresentable {
     let revision: Int
     let wantsFocus: Bool
     let selection: Selection
+    let canEdit: Bool
 
     func makeNSView(context: Context) -> NSScrollView { TranscriptTextView.scrollView() }
 
@@ -72,6 +74,7 @@ private struct TranscriptPaneText: NSViewRepresentable {
         model.transcriptFollow.pane = text
         text.update(session: studio.session, revision: revision)
         text.show(selection)
+        model.transcriptCorrection?.popover?.showNote()
         if wantsFocus { Task { @MainActor [weak text] in text?.takeFocus() } }
     }
 }

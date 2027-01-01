@@ -698,6 +698,15 @@ To correct the text of the transcript, select one or more words in the **Transcr
 - When a correction is not possible, your text stays and a line under the field says why. For example, a correction with another number of words cannot cross a cut or two subtitles.
 - When you start a take, export the transcript, the tab or the window closes, or you quit, a changed text is saved first. An empty field removes nothing then. If the text is not possible, it stays, and Dirigible does not export the transcript, close, quit, or archive the session. Correct the text, or press Esc.
 - When you close the window during a take, a text that you did not apply goes. Press Return after the take first.
+
+To correct a wrong name in all its places, type the new text in the small window. When the old text is in more than one place, the button **Correct All 12 Places...** shows the number of places. Click it, or press Option-Return. A sheet shows each place with its time, its track, and the words around it. Nothing changes until you press **Correct 12 Places** in the sheet.
+
+- Turn off the box of each place that is right as it is. The button of the sheet counts the boxes that are on.
+- A dim row with no box is a place that cannot change, and a line under it says why. Correct that place alone, in smaller parts.
+- All the places are one step: **Edit > Undo Correct All Places** takes them all back. Each place keeps its marks and its capital: "cloud," becomes "Claude,".
+- Cancel or Esc goes back to the small window with your text. Return in the small window corrects only the selected words.
+- In a subtitle, the button counts the part that you changed. In "So cloud is here", change "cloud" to "Claude", and the button finds each "cloud".
+- When the session changes while the sheet shows, the list shows the places again. A new place starts with its box off.
 - A take that an agent starts does not change your text. The small window stays open, and you can press Return after the take.
 - When an agent changes the same words while the field is open, Return changes nothing. Your text stays, so you can copy it.
 

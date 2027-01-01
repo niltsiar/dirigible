@@ -859,6 +859,13 @@
 "error.correct.room" = "De nieuwe woorden passen daar niet. Typ evenveel woorden als je hebt geselecteerd.";
 "error.correct.text" = "Sommige tekens kunnen niet worden bewaard. Verwijder ze en probeer het opnieuw.";
 "error.correct.busy" = "De sessie is bezig. Druk opnieuw op Return als die klaar is.";
+"transcript.correct.all" = "Corrigeer alle %lld plaatsen\U2026";
+"sheet.correct.all.title" = "Corrigeer '%1$@' naar '%2$@'";
+"sheet.correct.all.apply" = "Corrigeer %lld plaatsen";
+"sheet.correct.all.apply.one" = "Corrigeer 1 plaats";
+"announce.correct.all" = "%lld plaatsen gecorrigeerd.";
+"announce.correct.all.one" = "1 plaats gecorrigeerd.";
+"error.correct.together" = "Deze woorden kunnen niet samen worden gewijzigd. Corrigeer ze in kleinere delen.";
 "panel.transcript.track" = "Spoor:";
 "alert.transcript.badfile" = "%@ is geen JSON-, WebVTT- of SRT-transcript met woorden met tijden.";
 "alert.transcript.encoding" = "%@ is geen UTF-8-tekst. Bewaar het bestand als UTF-8 en importeer het opnieuw.";

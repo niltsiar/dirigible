@@ -25,6 +25,7 @@
 - Amended: 2026-12-27, run `2026-12-27-first-episode`. The take banner names replaced audio, VoiceOver hears track faults and the take result (**Take banner and speech**), and the empty session has a line for a call (**Window size**).
 - Amended: 2026-12-30, run `2026-12-30-correct-words`. The Transcript tab has a find field over its text, and Return corrects words. See **Transcript pane**.
 - Amended: 2026-12-31, run `2026-12-31-ui-polish-release-10`. The row of the result of the last take is a warning, with the tracks with no signal and no sound first (**Take banner and speech**). Export Transcript and Export Chapters have a banner with Show in Finder (**Subtitle and banners**). The end of a transcription and of an import has a banner while the Transcript tab does not show (**Subtitle and banners**). A match of the Transcript tab can cross two paragraphs of a long speech, and its words have the find color (**Transcript pane: find**). A row under the text of the Transcript tab names the other words that Cut removes (**Transcript pane: the row under the text**).
+- Amended: 2027-01-01, run `2027-01-01-correct-all-places`. The popover of a correction opens a list that corrects all places of the words (**Transcript pane: correct**).
 
 ## Context
 
@@ -92,6 +93,11 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 - **A refused text goes only with Esc,** or when the user changes or empties it. When the pane goes, the text stays, and the popover shows again with the pane. Export Transcript, Close, Quit, and Archive Session stop on it and show the popover (`holdsRefusedCorrection()`), as on a refused marker draft. With no transcript left in the session, no pane can show the popover, so nothing stops.
 - **A busy session keeps a changed text** until the next call of `saveCorrection()`. It stops no close, so Stop and Close and Stop and Quit always go on.
 - **Follow Playhead waits** while the correction is open. After it, the new words are selected, and the playhead does not move.
+- **Correct All shows each place first.** With two or more places that can change, the popover has the button Correct All N Places..., with the key Option-Return. It opens a sheet with a row for each place (`CorrectAllList`), and changes nothing. A place that can change has a box, and a refused place has its reason. Return in the sheet corrects the places with their box on, in one `Studio.edit` with the name `correctAllPlaces` (0055, **All places**). Return in the popover corrects one place.
+- **Only the sheet corrects more than one place.** `saveCorrection()` drops the list and applies the text of the popover to its own words.
+- **The count runs off the main actor,** one at a time: when the popover opens, after each letter, and after each new text of the pane. Option-Return before the count is ready opens the list at its end, if no letter comes first. For a subtitle, the old and the new text are the changed part of the field, because the whole subtitle is in no other place.
+- **The list is always that of the session.** An edit while the sheet shows makes the rows again. A box keeps its state while its place stays, and a new or changed place starts off, because the user did not see it. The button of the sheet is off until the rows are new, and while the session is busy.
+- **The sheet and the popover never show together,** because a popover stays over a sheet of its window. Esc in the sheet brings the popover back with its text.
 
 **Budgets.** A play tick (run 1a) and a header drag event (run 1b) each take 16 ms p95 or less at 2880 x 1200 px, optimized, one event per 60 Hz frame (`make bench FILTER=HeaderDragBenchmark`, `FILTER=PlayTickBenchmark`). No earlier bench case gets worse than main by more than 10 % or 1 ms (0022).
 

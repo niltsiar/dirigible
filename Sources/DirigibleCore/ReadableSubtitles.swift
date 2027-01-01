@@ -198,7 +198,7 @@ extension String {
     /// True for a text of several words. Whisper writes "- very" and "10 %" as one word, so a part with no letter
     /// and no digit does not count. A word unit of an unspaced script has 1 to 4 characters, and few katakana words
     /// have more than 8.
-    var isPhrase: Bool {
+    package var isPhrase: Bool {
         split(separator: " ").count(where: \.hasLetterOrDigit) >= 2 || count { $0.isUnspaced } > 8
     }
 
@@ -209,7 +209,7 @@ extension String {
 }
 
 extension StringProtocol {
-    var hasLetterOrDigit: Bool { contains { $0.isLetter || $0.isNumber } }
+    package var hasLetterOrDigit: Bool { contains { $0.isLetter || $0.isNumber } }
 
     /// True for a text with no letter and no digit that starts with a mark of the word before it. French writes a
     /// space between the two: "soir ?".

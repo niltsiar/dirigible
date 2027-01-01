@@ -140,7 +140,7 @@ import Testing
     /// so its first tick with `taking` is a take start.
     static func take(
         in folder: TemporaryFolder, app: AppDelegate, armed: [TrackID] = ["t1"], onScreen: Bool = false,
-        ticks: Bool = true, _ build: (inout Session) throws -> Void = { _ in }
+        ticks: Bool = true, range: Recording.Range? = nil, _ build: (inout Session) throws -> Void = { _ in }
     ) async throws -> Lanes {
         let (model, studio) = try await timelineModel(
             try await timelinePackage(in: folder.url, tracks: 1, seconds: 1), app: app)
@@ -151,7 +151,8 @@ import Testing
         try session.addTrack("t2", name: "T2", layout: .mono)
         try build(&session)
         try session.setRecording(
-            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: Self.host, armedTracks: armed))
+            Recording(
+                take: 1, playheadFrame: 0, takeStartHostTimeNanos: Self.host, armedTracks: armed, range: range))
         try studio.edit(ripple: false) { s throws(SessionError) in s = session }
         let (window, view) = standaloneLanes(model, studio, onScreen: onScreen)
         // Only the ticks of the test move the head.

@@ -14,14 +14,24 @@ struct LiveLanes {
         /// The record head of the last live tick, not the clock: so a full draw and the partial
         /// draws of the ticks agree.
         var head: Frames
+        /// The end of the range of a fixed take. The live region stops there, and the head goes on.
+        var end: Frames? = nil
         /// The bins and the state of each armed track. The state is nil after the stop.
         var tracks: [TrackID: (peaks: LivePeaks, state: LiveTrack.State?)]
 
         /// The frames of the live region of `peaks`: from the take start to the head or to the
-        /// last covered frame, the later.
+        /// last covered frame, the later, and never after the range.
         func span(_ peaks: LivePeaks) -> Range<Frames> {
             let covered = peaks.covered.last.map { peaks.origin + $0.upperBound } ?? peaks.origin
-            return peaks.origin..<max(head, covered)
+            return peaks.origin..<limited(max(head, covered))
+        }
+
+        func limited(_ frame: Frames) -> Frames { end.map { min($0, frame) } ?? frame }
+
+        /// The part of `frames` before the end of the range.
+        func limited(_ frames: Range<Frames>) -> Range<Frames>? {
+            let upper = limited(frames.upperBound)
+            return frames.lowerBound < upper ? frames.lowerBound..<upper : nil
         }
 
         /// The box of the live region of each armed lane in document points, on the pixel
@@ -60,7 +70,9 @@ extension LiveLanes {
         for id in recording.armedTracks {
             if let peaks = studio.livePeaks(of: id) { tracks[id] = (peaks, studio.liveStates[id]) }
         }
-        take = Take(number: recording.take, finalizing: live.finalizing, head: head, tracks: tracks)
+        take = Take(
+            number: recording.take, finalizing: live.finalizing, head: head,
+            end: recording.range.flatMap { $0.length == .fixed ? $0.end : nil }, tracks: tracks)
     }
 }
 
@@ -105,13 +117,14 @@ extension LaneRenderer {
             let chip = labels.first { $0.clip == nil && $0.lane == lane }?.cut(scale: scale)
             let rows = window.rows(of: lane..<lane + 1)
             let origin = peaks.origin
-            let covered = peaks.covered.map { origin + $0.lowerBound..<origin + $0.upperBound }
+            let covered = peaks.covered.compactMap { take.limited(origin + $0.lowerBound..<origin + $0.upperBound) }
             region.fill(palette.lane, columns: columns(take.span(peaks), .down), rows: rows)
             var boxes = covered
             let end = covered.last?.upperBound ?? origin
             // A lost device or a failed write leaves a gap: the box goes on with the next span.
             let records = state == .recording || state == .noSignal
-            if !take.finalizing, records, end < take.head { boxes.append(end..<take.head) }
+            let head = take.limited(take.head)
+            if !take.finalizing, records, end < head { boxes.append(end..<head) }
             // The bar of a box that is wide enough: the normal color in the finalize, the clip color while it records.
             func barColumns(_ box: Range<Frames>) -> Range<Int>? {
                 let width = geometry.x(of: box.upperBound) - geometry.x(of: box.lowerBound)

@@ -192,6 +192,32 @@ import os
         await model.close()
     }
 
+    /// The take is live and its start did not return, as with a device that attaches slowly. The clock stays before T.
+    @Test func escBeforeTheStartReturnsCancelsTheTake() async throws {
+        let (model, studio, window, view) = try await base.open()
+        try #require(window.makeFirstResponder(view.lanes))
+        model.timeline.selection = RecordSelectionTests.second
+        let (gate, now) = (EventGate(), hostNanosNow())
+        defer { gate.open() }
+        studio.environment.hostNanos = { now }
+        studio.environment.afterStart = { await gate.wait() }
+        let record = Task { await model.recordSelection() }
+        await until("the start waits") { gate.waiting }
+        try #require(studio.transport == .recording(take: 1) && !studio.isStarting && model.startsRangeTake)
+
+        escape(window)
+
+        await until("Esc did not stop the take") { studio.transport == .finalizing(take: 1) }
+        try #require(studio.transport == .finalizing(take: 1) && gate.waiting)
+        gate.open()
+        await record.value
+        await until("the take ends") { studio.isIdle }
+        #expect(studio.lastTake?.isCancelled == true)
+        #expect(studio.pendingTake == nil && studio.clipIDs(ofTake: 1).isEmpty && !studio.canUndo)
+        #expect(model.timeline.selection == RecordSelectionTests.second && model.alert == nil)
+        await model.close()
+    }
+
     @Test func escDuringTheMicrophonePromptStartsNoTake() async throws {
         let (model, studio, window, view) = try await base.open()
         try #require(window.makeFirstResponder(view.lanes))

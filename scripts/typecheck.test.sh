@@ -83,7 +83,7 @@ case "$1 $2" in
     read -r old new < "$FAKE/renamed"
     [[ " $* " != *' --no-renames '* ]] || printf '%s\0' "$old"
     printf '%s\0' "$new" ;;
-  ls-files\ *) list untracked ;;
+  "ls-files --others") [[ " $* " != *' --exclude-standard '* ]] || list untracked ;;
   "worktree list") while read -r t; do printf 'worktree %s\nHEAD 0\n\n' "$t"; done < "$FAKE/worktrees" ;;
 esac
 EOF

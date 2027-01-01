@@ -2,8 +2,9 @@
 enum TrackRipple {
     /// The ranges are sorted and do not overlap.
     case removed([Range<Frames>])
-    /// Frames that came in at a frame. `longer` is the passage of the clip that a ripple trim made longer.
-    case inserted(Frames, at: Frames, longer: PassageID?)
+    /// Frames that came in at a frame. `longer` is the clip that a ripple trim made longer, as it was before, and the
+    /// trimmed edge.
+    case inserted(Frames, at: Frames, longer: (clip: Clip, edge: Fades.Edge)?)
 
     /// A removed frame counts also under a neighbor. An insert at an end or at a covered frame is outside, and the
     /// audio that a ripple trim adds at an edge of the passage is a part of it.
@@ -11,7 +12,8 @@ enum TrackRipple {
         switch self {
         case .removed(let ranges): ranges.contains { $0.overlaps(range.full) }
         case .inserted(_, let frame, let longer):
-            longer == passage || (range.visible.lowerBound < frame && frame < range.visible.upperBound)
+            longer?.clip.link?.passage == passage
+                || (range.visible.lowerBound < frame && frame < range.visible.upperBound)
         }
     }
 }
@@ -51,25 +53,48 @@ extension Session {
             let linked = lane.indices.filter { lane[$0].link?.passage == passage.id }
             guard !linked.isEmpty else { continue }
 
-            var listed = ClipLane()
-            listed.insert(sorted: before.listedClips(of: passage, on: track, in: range, taken: &taken))
+            var listed = before.listedClips(of: passage, on: track, in: range, taken: &taken)
             var (start, end) = (range.full.lowerBound, range.full.upperBound)
             // The unplaced frames are before `placed` and from `unplaced` on.
             var (placed, unplaced) = (start + range.unplacedAtStart, end - range.unplacedAtEnd)
             switch ripple {
             case .removed(let ranges):
-                listed.rippleDelete(ranges) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
+                var cut = ClipLane()
+                cut.insert(sorted: listed)
+                cut.rippleDelete(ranges) { Self.derivedID(of: $0.id, at: $1, taken: &taken) }
+                listed = Array(cut)
                 (start, end) = (start.afterRippleDelete(of: ranges), end.afterRippleDelete(of: ranges))
                 (placed, unplaced) = (placed.afterRippleDelete(of: ranges), unplaced.afterRippleDelete(of: ranges))
-            case .inserted(let length, let frame, _):
-                if let cut = listed.index(cutting: frame) {
-                    let right = Self.derivedID(of: listed[cut].id, at: frame, taken: &taken)
-                    listed.split(at: cut, frame: frame, rightID: right)
-                }
-                listed.shift(from: frame, by: length)
+            case .inserted(let length, let frame, let longer):
+                let own = track.clips.filter { $0.link?.passage == passage.id }
+                let (first, last) = (own[0].start, own[own.count - 1].end + length)
+                var (front, back) = (listed.filter { $0.start < first }, listed.filter { $0.start >= first })
+                // The silence of an insert in the unplaced frames goes outside the listed clips of that edge.
+                if frame < placed { (front, placed) = (front.moved(by: length), placed + length) }
+                if frame <= unplaced { (back, unplaced) = (back.moved(by: length), unplaced + length) }
                 end = end + length
-                if placed > frame { placed = placed + length }
-                if unplaced >= frame { unplaced = unplaced + length }
+                if let (clip, edge) = longer, let link = clip.link, link.passage == passage.id {
+                    // The frames that the clip plays over another part of the passage do not count in `move`.
+                    switch edge {
+                    case .start:
+                        let place = start + link.position
+                        let move = length - max(.zero, place - first)
+                        let count = before.joined(front.reversed(), to: clip, at: place)
+                        guard move > .zero, count > 0 else { break }
+                        let near = front.suffix(count).parts(in: start..<max(start, first - move))
+                        front = front.dropLast(count) + near.moved(by: move)
+                        if placed > start { placed = min(placed + move, first) }
+                    case .end:
+                        let place = end - passage.playingReading.length + link.position
+                        let move = length - max(.zero, last - (place + clip.length))
+                        let count = before.joined(back, to: clip, at: place)
+                        guard move > .zero, count > 0 else { break }
+                        let near = back.prefix(count).parts(in: min(end, last + move)..<end)
+                        back = near.moved(by: .zero - move) + back.dropFirst(count)
+                        if unplaced < end { unplaced = max(unplaced - move, last) }
+                    }
+                }
+                listed = front + back
             }
             let present = Reading(number: passage.playing, clips: linked.map { lane[$0] } + listed, in: start..<end)
             passages[at] = try passage.replacing(
@@ -81,6 +106,27 @@ extension Session {
                     clip.link = PassageLink(passage: passage.id, position: clip.start - start)
                     return (index: at, clip: clip)
                 })
+        }
+    }
+
+    /// The count of the `listed` clips, from the one beside the linked clips outward, that go on into `clip` in its
+    /// root file when `clip` starts at `place`.
+    private func joined(_ listed: some Sequence<Clip>, to clip: Clip, at place: Frames) -> Int {
+        func line(_ clip: Clip, at start: Frames) -> (FileID, Frames) {
+            let root = self.root(of: clip.file)
+            return (root.file, clip.offset + root.offset - start)
+        }
+        let own = line(clip, at: place)
+        return listed.prefix { line($0, at: $0.start) == own }.count
+    }
+}
+
+extension Sequence<Clip> {
+    fileprivate func moved(by frames: Frames) -> [Clip] {
+        map { clip in
+            var clip = clip
+            clip.start = clip.start + frames
+            return clip
         }
     }
 }

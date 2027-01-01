@@ -6,8 +6,9 @@ Changed files: the working tree against the merge base of HEAD and BASE (default
 untracked and deleted files too, or with --paths those on stdin. It checks each changed module, each
 product module that depends on one, and with ALL=1 each module. The compile flags come from the build
 manifest of this tree, else of another worktree. Exit 0: no error. 1: an error. 2: it cannot check.
-A hand-back file must stop at 1 and go on to the build at 2, and make gives 2 for both. Its line:
-  WITH_LOCK_NO_CAP=1 scripts/with-lock.sh python3 scripts/typecheck.py || [[ $? -eq 2 ]]
+A hand-back file must stop at 1 and go on to the build at 2, and make gives 2 for both. Its line, after
+the cd to the worktree (bash 3.2 needs the exit, also with set -e):
+  WITH_LOCK_NO_CAP=1 scripts/with-lock.sh python3 scripts/typecheck.py || [ $? -eq 2 ] || exit 1
 """
 import glob
 import json
@@ -28,6 +29,7 @@ ALONE = {"-emit-dependencies", "-emit-module", "-incremental", "-c", "-serialize
          "-emit-objc-header", "-O", "-g", "-enable-batch-mode"}
 # An error line of swiftc starts with its place. A source line of a snippet starts with a digit or a space.
 ERROR = re.compile(r"([^\s\d|+`].*?):(\d+):(\d+): (?:fatal )?error: (.*)")
+OTHER_COMPILER = re.compile(r"by an? \w+ version of the compiler|cannot be imported by the .* compiler")
 ORIGIN = re.compile(r"(/.*?):(\d+):(\d+): note: expanded code originates here")
 
 
@@ -55,12 +57,9 @@ def changed_paths():
     return [name for name in names.split("\0") if name]
 
 
-def swift_files(folder, exclude):
-    root = os.path.join(TREE, folder)
-    skip = tuple(os.path.join(root, path) + "/" for path in exclude)
-    # glob leaves out hidden files, as the build does.
-    found = glob.glob(f"{glob.escape(root)}/**/*.swift", recursive=True)
-    return sorted(path for path in found if not (path + "/").startswith(skip))
+def has(target, path):
+    """If the file, a path relative to the tree, is a part of the target."""
+    return path.startswith(target["folder"] + "/") and not (path + "/").startswith(target["exclude"])
 
 
 def package_targets(out):
@@ -79,9 +78,12 @@ def package_targets(out):
         for other in local:
             add(other)
         folder = target.get("path") or ("Tests/" if target["type"] == "test" else "Sources/") + name
+        place = {"folder": folder, "exclude": tuple(f"{folder}/{path}/" for path in target.get("exclude", []))}
+        # glob leaves out hidden files, as the build does.
+        found = glob.glob(f"{glob.escape(os.path.join(TREE, folder))}/**/*.swift", recursive=True)
         targets[name] = {
-            "folder": folder,
-            "sources": swift_files(folder, target.get("exclude", [])),
+            **place,
+            "sources": sorted(path for path in found if has(place, os.path.relpath(path, TREE))),
             "needs": local,
             "outside": [n for n in needs if n not in described],
             # Each local target that it needs, also through another one.
@@ -96,7 +98,7 @@ def package_targets(out):
 def select(targets, paths, check_all):
     """The modules to check, those that depend on a changed one and are not checked, and the changed C targets."""
     swift = {name for name, target in targets.items() if target["sources"]}
-    hit = {name for name, target in targets.items() if any(p.startswith(target["folder"] + "/") for p in paths)}
+    hit = {name for name, target in targets.items() if any(has(target, path) for path in paths)}
     own = (hit & swift) | {name for name in swift if set(targets[name]["needs"]) & (hit - swift)}
     affected = {name for name in swift if name in hit or targets[name]["reach"] & hit}
     if {"Package.swift", "Package.resolved"} & set(paths):
@@ -110,9 +112,9 @@ def read(path):
     return pathlib.Path(path).read_bytes() if os.path.isfile(path) else None
 
 
-def contents(folder):
+def headers(folder):
     return {os.path.relpath(os.path.join(root, name), folder): read(os.path.join(root, name))
-            for root, _, files in os.walk(folder) for name in files if not name.startswith(".")}
+            for root, _, files in os.walk(folder) for name in files if name.endswith((".h", ".hpp", ".modulemap"))}
 
 
 def build_of(tree, targets):
@@ -137,7 +139,7 @@ def build_of(tree, targets):
     # The check reads the C headers of `tree`.
     for target in targets.values():
         folder = target["folder"]
-        if not target["sources"] and contents(f"{TREE}/{folder}") != contents(f"{tree}/{folder}"):
+        if not target["sources"] and headers(f"{TREE}/{folder}") != headers(f"{tree}/{folder}"):
             return f"folder {folder} differs"
     first = calls[swift[0]]
     modules = os.path.dirname(first[first.index("-emit-module-path") + 1])
@@ -146,6 +148,13 @@ def build_of(tree, targets):
         if not os.path.exists(path):
             return f"no file {path}"
     return calls, modules
+
+
+def checked_build(tree, targets):
+    try:
+        return build_of(tree, targets)
+    except OSError as gone:  # another run removes its worktree
+        return str(gone)
 
 
 def trees():
@@ -158,7 +167,7 @@ def trees():
 def find_build(targets):
     refused = []
     for tree in trees():
-        build = build_of(tree, targets)
+        build = checked_build(tree, targets)
         if not isinstance(build, str):
             return (tree, *build)
         if build != "no .build/debug.yaml":
@@ -183,12 +192,12 @@ def flags(call, donor_modules, out):
     return ["-I", f"{out}/modules", *kept, "-disable-sandbox", "-module-cache-path", f"{out}/cache"]
 
 
-def errors(log):
-    lines, found = log.splitlines(), []
+def errors(lines):
+    """The errors in the files of this tree. None of them counts when a module is from another compiler."""
+    found = []
     for at, line in enumerate(lines):
         match = ERROR.fullmatch(line)
         if not match:
-            found += [line] if line.startswith(("error:", "<unknown>:0: error:")) else []
             continue
         place = match.group(1, 2, 3)
         if not place[0].startswith(("/", "<")):
@@ -198,12 +207,15 @@ def errors(log):
                 if note or ERROR.fullmatch(later):
                     place = note.group(1, 2, 3) if note else place
                     break
-        found.append(f"{':'.join(place)}: error: {match[4]}")
-    return found or lines[-20:]
+        if OTHER_COMPILER.search(match[4]):
+            return []
+        if place[0].startswith(TREE + "/"):
+            found.append(f"{':'.join(place)}: error: {match[4]}".replace(f"{TREE}/", ""))
+    return found
 
 
 def compile_module(out, name, kind, call, sources):
-    """Runs one compiler call. Returns its error lines, or None for exit 0."""
+    """Runs one compiler call. Returns the lines of its log, or None for exit 0."""
     folder = f"{out}/{name}-{kind}"
     os.mkdir(folder)
     quoted = ("'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'\n" for s in sources)
@@ -213,7 +225,7 @@ def compile_module(out, name, kind, call, sources):
         code = subprocess.run([*call, f"@{folder}/sources"], cwd=folder, stdout=subprocess.DEVNULL, stderr=log,
                               env=dict(os.environ, TMPDIR=out)).returncode
     print(f"{name} {kind}: exit {code}, {time.time() - started:.0f} s, {len(sources)} files", flush=True)
-    return errors(read(f"{folder}/log").decode(errors="replace")) if code else None
+    return read(f"{folder}/log").decode(errors="replace").splitlines() if code else None
 
 
 def check(out, paths, check_all):
@@ -235,7 +247,7 @@ def check(out, paths, check_all):
             os.symlink(module, f"{out}/modules/{name}.swiftmodule")
     # Each module file of a local dependency comes from this tree.
     emit = set().union(*(targets[name]["reach"] for name in checked))
-    broken, skipped, printed, failed = set(), [], set(), False
+    broken, skipped, printed, unclear = set(), [], set(), False
     for name, target in targets.items():
         if not target["sources"] or name not in checked | emit:
             continue
@@ -249,14 +261,16 @@ def check(out, paths, check_all):
         for kind, wanted, extra in (("module", emit, module), ("check", checked, ["-emit-sil", "-enable-batch-mode"])):
             if name not in wanted:
                 continue
-            found = compile_module(out, name, kind, call + extra, target["sources"])
-            if found is None:
+            log = compile_module(out, name, kind, call + extra, target["sources"])
+            if log is None:
                 continue
-            failed = True
             if kind == "module":
                 broken.add(name)
+            found = errors(log)
+            if not found:
+                unclear = True
+                print("\n".join(log[-20:]), flush=True)
             for line in found:
-                line = line.replace(f"{TREE}/", "").replace(f"{donor}/", "")
                 if line not in printed:
                     printed.add(line)
                     print(line, flush=True)
@@ -264,7 +278,13 @@ def check(out, paths, check_all):
         print(f"typecheck: not checked, a module that they need failed: {', '.join(skipped)}")
     if left:
         print(f"typecheck: not checked: {', '.join(left)} (ALL=1 checks each module)")
-    return 1 if failed else 0
+    if printed or unclear:
+        again = checked_build(donor, targets)
+        if isinstance(again, str):
+            raise Cannot(f"{donor} changed during the check: {again}")
+    if unclear and not printed:
+        raise Cannot("the compiler failed, and no error is in a file of this tree")
+    return 1 if printed else 0
 
 
 def sweep():

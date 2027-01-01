@@ -227,6 +227,8 @@ def patched(patch, folder, targets):
         raise Cannot("no such file")
     # The prefixes of git: a b, i w c o with diff.mnemonicPrefix, and 1 2 with --no-index. A tab can end a name.
     names = set(re.findall(r"^(?:---|\+\+\+) [abciow12]/([^\t\n]+)", text.decode(errors="replace"), re.MULTILINE))
+    if names & {"Package.swift", "Package.resolved"}:
+        raise Cannot("it changes the package, and the flags come from a build with no patch")
     # A target with no Swift source is a C target, and its headers count.
     changed = {}
     for target, place in targets.items():

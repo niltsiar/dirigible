@@ -167,8 +167,8 @@ final class UndoRoutingWindow: NSWindow {
 
     /// Esc (decision 0017): with no text focused, the Marks empty. During a timeline gesture, Esc
     /// ends only the gesture (decision 0020), in order: an inspector drag, an index drag, a header drag, an overview
-    /// drag (0025), a lane gesture. There is no Esc menu item, so alerts and sheets keep
-    /// the key.
+    /// drag (0025), a lane gesture. Then, during a pre-roll, Esc ends only the take, and the selection stays. There is
+    /// no Esc menu item, so alerts and sheets keep the key.
     override func cancelOperation(_ sender: Any?) {
         switch undoTarget(firstResponder: firstResponder) {
         case .text: super.cancelOperation(sender)
@@ -178,6 +178,7 @@ final class UndoRoutingWindow: NSWindow {
             if model?.timelineView?.headers.cancelDrag() == true { return }
             if model?.timelineView?.cancelOverview() == true { return }
             if model?.timelineView?.cancelGesture() == true { return }
+            if model?.cancelPreRoll() == true { return }
             model?.run(.deselectAll)
         }
     }

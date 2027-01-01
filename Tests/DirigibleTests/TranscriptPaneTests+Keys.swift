@@ -82,11 +82,11 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
-    /// The commands that open a panel, an alert, or another tab, or that move the focus. They
+    /// The commands that open a panel, an alert, or another tab, that start a take, or that move the focus. They
     /// would leave the pane, so the table cannot compare them.
     static let notComparable: Set<TimelineCommand> = [
         .importAudio, .export, .exportSelection, .exportChapters, .exportTranscript, .episodeInfo, .markerInfo,
-        .renameTrack, .removeTrack, .showInFinder,
+        .renameTrack, .removeTrack, .showInFinder, .recordSelection,
     ]
 
     /// Delete runs Delete and Close Gap in the pane (P10).

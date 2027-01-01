@@ -33,6 +33,7 @@
 "menu.record" = "Record";
 "menu.record.start" = "Record";
 "menu.record.pre.roll" = "Record with Pre-Roll";
+"menu.record.selection" = "Record over Selection";
 "menu.record.retry" = "Retry Finalize";
 "menu.record.leave.unreadable" = "Finish Anyway";
 "menu.unplaced.place" = "Place";

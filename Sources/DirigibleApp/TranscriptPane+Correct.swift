@@ -79,7 +79,8 @@ extension TranscriptTextView {
         model.countPlaces()
     }
 
-    /// The menu of the text starts with Correct Words. A click outside the selection selects the word under it.
+    /// The menu of the text starts with Correct Words and Record over Selection. A click outside the selection selects
+    /// the word under it.
     override func menu(for event: NSEvent) -> NSMenu? {
         if let text = currentText, let unit = unit(at: convert(event.locationInWindow, from: nil)),
             !selectedText.overlaps(unit.text)
@@ -93,15 +94,26 @@ extension TranscriptTextView {
             let item = NSMenuItem(title: L10n.menuEditCorrectWords.text, action: action, keyEquivalent: "")
             item.target = self
             menu.insertItem(item, at: 0)
-            menu.insertItem(.separator(), at: 1)
+            let record = NSMenuItem(
+                title: L10n.menuRecordSelection.text, action: #selector(recordOverSelection(_:)), keyEquivalent: "")
+            record.target = self
+            menu.insertItem(record, at: 1)
+            menu.insertItem(.separator(), at: 2)
         }
         return menu
     }
 
     @objc func correctSelectedWords(_ sender: Any?) { model?.correctWords() }
 
+    @objc func recordOverSelection(_ sender: Any?) { model?.run(TimelineCommand.recordSelection) }
+
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard menuItem.action == #selector(correctSelectedWords(_:)) else { return super.validateMenuItem(menuItem) }
-        return model?.canCorrectWords == true
+        switch menuItem.action {
+        case #selector(correctSelectedWords(_:)): return model?.canCorrectWords == true
+        case #selector(recordOverSelection(_:)):
+            guard let model, model.canEdit, let session = model.studio?.session else { return false }
+            return !model.timeline.selection.isEmpty(in: session)
+        default: return super.validateMenuItem(menuItem)
+        }
     }
 }

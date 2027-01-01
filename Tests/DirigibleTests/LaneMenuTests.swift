@@ -93,9 +93,21 @@ import Testing
         await model.close()
     }
 
+    /// A pending take leaves the item on: only a take that runs hides it.
+    @Test func theLaneMenuRecordsOverTheSelection() {
+        let item = [LaneMenu.Item(command: .recordSelection, enabled: true)]
+        func has(_ groups: [[LaneMenu.Item]]) -> Bool { groups.joined().contains { $0.command == .recordSelection } }
+        #expect(groups().contains(item), "a range")
+        #expect(groups(clips: true, canRipple: false).contains(item), "clips under a pending take")
+        #expect(!has(groups(selection: false)), "no selection")
+        #expect(!has(groups(canEdit: false)), "a take")
+    }
+
     /// Each item runs the command of its Edit or Markers item. Control: an item with no action.
     @Test func eachItemRunsItsCommand() async throws {
-        let (model, _, _, view) = try await lanes()
+        let (model, studio, _, view) = try await lanes()
+        // Record over Selection finds no device "mic" here, so it starts no take.
+        studio.environment = CountingHAL().environment
         model.timeline.marks = Marks(inPoint: 40_000, outPoint: 100_000, tracks: ["t1"])
         model.run(.copy)
         let menu = try menu(view, 120, 10)
@@ -106,7 +118,8 @@ import Testing
         #expect(
             model.leafCalls == [
                 "cut", "copy", "paste", "fill", "insert", "replace", "duplicate", "delete", "deleteCloseGap", "split",
-                "reduceNoise", "repairSound", "reduceBleed", "levelOverTime", "fade", "addMarker", "addChapter",
+                "reduceNoise", "repairSound", "reduceBleed", "levelOverTime", "fade", "recordSelection",
+                "addMarker", "addChapter",
             ])
         await model.close()
     }

@@ -33,6 +33,7 @@
 "menu.record" = "Aufnahme";
 "menu.record.start" = "Aufnehmen";
 "menu.record.pre.roll" = "Mit Vorlauf aufnehmen";
+"menu.record.selection" = "Auswahl neu aufnehmen";
 "menu.record.retry" = "Abschluss erneut versuchen";
 "menu.record.leave.unreadable" = "Trotzdem abschließen";
 "menu.unplaced.place" = "Platzieren";

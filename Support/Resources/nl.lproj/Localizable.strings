@@ -33,6 +33,7 @@
 "menu.record" = "Opname";
 "menu.record.start" = "Neem op";
 "menu.record.pre.roll" = "Neem op met pre-roll";
+"menu.record.selection" = "Neem op over de selectie";
 "menu.record.retry" = "Probeer opnieuw af te ronden";
 "menu.record.leave.unreadable" = "Rond toch af";
 "menu.unplaced.place" = "Plaats";

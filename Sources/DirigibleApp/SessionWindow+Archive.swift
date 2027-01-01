@@ -39,13 +39,14 @@ struct ArchiveFacts: Equatable {
 extension TimelineCommand {
     /// True when the command writes the session or reads the clip files in time, so an archived
     /// window unarchives first (decision 0072). A view change, a selection, a move to a marker or
-    /// a gain point, and Show Clips in Finder run on the FLAC files.
+    /// a gain point, and Show Clips in Finder run on the FLAC files. Record over Selection unarchives by itself and
+    /// then starts no take.
     var unarchivesFirst: Bool {
         switch self {
         case .zoomIn, .zoomOut, .zoomToSession, .zoomToSelection, .zoomBack, .zoomForward, .pagePrevious, .pageNext,
             .toggleFollow, .tallerTracks, .shorterTracks, .fitTracks, .waveformZoomIn, .waveformZoomOut,
             .waveformZoomReset, .setIn, .setOut, .deselectAll, .selectAll, .previousMarker, .nextMarker,
-            .previousGainPoint, .nextGainPoint, .showInFinder, .showEffects:
+            .previousGainPoint, .nextGainPoint, .showInFinder, .showEffects, .recordSelection:
             false
         case .cut, .copy, .paste, .delete, .deleteCloseGap, .insert, .cutSelectedTracks, .deleteCloseGapSelectedTracks,
             .replace, .fill, .split, .nudgeLeft, .nudgeRight, .fade, .heal, .closeGaps, .rollToPlayhead, .slipLeft,

@@ -33,6 +33,7 @@
 "menu.record" = "Gravação";
 "menu.record.start" = "Gravar";
 "menu.record.pre.roll" = "Gravar com pré-roll";
+"menu.record.selection" = "Gravar sobre a seleção";
 "menu.record.retry" = "Voltar a tentar finalizar";
 "menu.record.leave.unreadable" = "Finalizar mesmo assim";
 "menu.unplaced.place" = "Posicionar";

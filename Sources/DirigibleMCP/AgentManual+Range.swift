@@ -12,5 +12,5 @@ extension AgentManual {
         + "start and goes on after the end, so first ask the speaker to put on headphones. The new audio replaces the "
         + "range on the armed tracks, and no other audio moves. The session keeps the old reading. The tool answers at "
         + "the start of the take, so read `takeWarnings` in `session_info` after it. The command writes its warnings at "
-        + "the end."
+        + "the end. In the app, the user does the same with Record > Record over Selection (Shift-P)."
 }

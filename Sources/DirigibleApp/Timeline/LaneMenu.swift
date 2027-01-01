@@ -4,12 +4,12 @@ import DirigibleCore
 import DirigibleTimeline
 
 /// The context menu of the lanes (decision 0037, `ui-panel.md` 4): the groups of the Edit, Tools,
-/// Track > Match Voice, and Markers commands, with no Undo item and no keys. An item that does not
+/// Track > Match Voice, Record, and Markers commands, with no Undo item and no keys. An item that does not
 /// apply hides, but Cut, Copy, Paste, and Paste to Fill Selection dim. During a take only the marker group shows; it dims by the
 /// Markers menu rule. A pending or split take hides the ripple items (Cut, Insert, Replace, and Delete
 /// and Close Gap). A clip set has no Delete and Close Gap, Replace, or Paste to Fill Selection; its Cut
 /// is no ripple, so it shows also under a pending or split take (decision 0038). Duplicate moves
-/// nothing, so it shows with any selection, also under a pending or split take.
+/// nothing, so it shows with any selection, also under a pending or split take, and so does Record over Selection.
 enum LaneMenu {
     struct Item: Equatable {
         let command: TimelineCommand
@@ -51,6 +51,7 @@ enum LaneMenu {
                 closeGaps ? Item(command: .closeGaps, enabled: true) : nil,
             ],
             [reference ? Item(command: .useAsVoiceReference, enabled: true) : nil],
+            [selection ? Item(command: .recordSelection, enabled: true) : nil],
         ]
         let markers = [Item(command: .addMarker, enabled: true), Item(command: .addChapter, enabled: true)]
         return ((canEdit ? edits.map { $0.compactMap { $0 } } : []) + [markers]).filter { !$0.isEmpty }

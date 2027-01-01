@@ -96,8 +96,9 @@ import Observation
     public internal(set) var isStarting = false {
         didSet { startingChanged(was: oldValue) }
     }
-    /// The waits of `startsQueued()`, resumed when `isStarting` becomes false.
+    /// The waits of `startsQueued()`, resumed when `isStarting` becomes false, and the time of `cancelStart()`.
     @ObservationIgnored var startWaits: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored var startCancel: UInt64?
     /// The last autosave error. Nil after a good save, finalize, or placement write.
     public internal(set) var saveError: StudioError?
     @ObservationIgnored var diskWatcher: Task<Void, Never>?
@@ -125,9 +126,8 @@ import Observation
     @ObservationIgnored var savedRevision = 0
     /// The raw sweep job (decision 0071), in `Studio+RawSweep.swift`.
     @ObservationIgnored var rawSweepJob = RawSweepJob()
-    /// The monitor order (decision 0015): each change of the monitor runs in one turn. Code that
-    /// holds a monitor turn never waits for a package write, so the two orders cannot wait for
-    /// each other.
+    /// The monitor order (decision 0015): each change of the monitor runs in one turn. Code that holds a monitor
+    /// turn never waits for a package write, so the two orders cannot wait for each other.
     @ObservationIgnored let monitorTurns = TurnQueue()
     /// The armed tracks that the monitor meters while no take records. `monitor(armed:)` sets it.
     @ObservationIgnored var monitorRequest: [TrackID] = []

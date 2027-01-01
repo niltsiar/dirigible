@@ -82,12 +82,23 @@ extension StudioPreRollTests {
         await studio.settle()
     }
 
-    /// The save of the start is slow: the host clock is 0.5 s after T when the start returns.
-    @Test func aCancelOfASlowStartEndsTheTakeBeforeT() async throws {
+    /// The save of the start is slow: the host clock is 0.5 s after T when the start returns. The device has given
+    /// 1 s of audio around T before the stop comes.
+    @Test func aCancelOfASlowStartLeavesNoClip() async throws {
         let studio = try await studio()
         let gate = EventGate()
         defer { gate.open() }
         studio.environment.beforeTakeSave = { await gate.wait() }
+        let (device, url) = (SyntheticInput(hal, "mic"), package.url)
+        let audio = records(
+            [sine(seconds: 1, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart - 500_000_000)
+        // The start calls it after the attach begins, and the stop waits for the main actor.
+        studio.environment.makeSleepAssertion = {
+            device.play(audio, takeStartIn: url)
+            var wait = BoundedWait("StudioPreRollTests.cancel", "the device did not send its audio")
+            _ = SyntheticInput.poll(&wait) { device.isSending ? nil : true }
+            return SleepAssertion()
+        }
         let begin = Task { try await start(studio, range: true) }
         await until("the start waits") { gate.waiting }
 
@@ -97,9 +108,32 @@ extension StudioPreRollTests {
         try await begin.value
 
         await until("the take ends") { studio.isIdle }
+        await device.wait()
         #expect(studio.lastTake?.take == 1 && studio.lastTake?.isCancelled == true)
         #expect(takeClip(studio) == nil && studio.rangeReports == [] && !studio.canUndo)
         #expect(studio.pendingTake == nil && studio.playhead == 96_000)
+        await studio.settle()
+    }
+
+    /// The host clock is 0.5 s after T at the cancel, and the start still runs.
+    @Test func aCancelAfterTLetsTheTakeRun() async throws {
+        let studio = try await studio()
+        let gate = EventGate()
+        defer { gate.open() }
+        studio.environment.beforeTakeSave = { await gate.wait() }
+        let begin = Task { try await start(studio, range: true) }
+        await until("the start waits") { gate.waiting }
+
+        studio.environment.hostNanos = { Self.hostNow + 1_600_000_000 }
+        studio.cancelStart()
+        gate.open()
+        try await begin.value
+
+        try #require(studio.transport == .recording(take: 1), "the cancel ended the take")
+        await input(from: -500_000_000, seconds: 1)
+        try await studio.stopRecording()
+        #expect(studio.lastTake?.isCancelled == false && takeClip(studio) != nil)
+        #expect(studio.rangeReports.map(\.take) == [1], "the end before the end of the range is a fact")
         await studio.settle()
     }
 

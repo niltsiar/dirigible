@@ -111,7 +111,7 @@ final class SyntheticInput: @unchecked Sendable {
         hal.register(self, for: uid)
     }
 
-    private var isSending: Bool { lock.withLock { sending > 0 } }
+    var isSending: Bool { lock.withLock { sending > 0 } }
 
     /// Sends `records` into `input`, or into the input of attach number `attach` of the device,
     /// or into the current input. It waits for that attach, and then for `delay`: a device that

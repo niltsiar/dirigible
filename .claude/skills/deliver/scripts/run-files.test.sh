@@ -434,14 +434,21 @@ for form in 'plan gate round 2 closed: 3 Act on items applied' 'plan gate round 
   'plan gate round on S0a and S0b closed (review-plan-2.md)' 'plan gate 2 judged and closed: 2 Act on items' \
   'plan gate 3 (output term redesign) closed: 4 Act on items fixed' 'L1 plan gate closed after round 2 and the lead fix check' \
   'default: plan gate closed; phase 4 starts later' 'plan gate fix check: 10 of 10 pass; gate closed' \
-  'fix check of plan gate 1: 14 corrections applied, no added rule, gate closed'; do
+  'fix check of plan gate 1: 14 corrections applied, no added rule, gate closed' \
+  'plan gate of the second refresh closed after round 2' 'plan gate 1, two lenses, closed' 'the gate is closed: plan gate 1' \
+  'correction of the 20:36 plan gate closed row: round 2 has 4 items' 'default: the plan gate stays closed after the UI ruling'; do
   err="$("$log" "$closing" 3 "$form" 'Reverse: x' evidence done 2>&1)"
   [[ $? -eq 2 && "$err" == *'a phase 3 row that closes the plan gate, or comes after its Fix check, needs'* ]] || fail "the close row form was not refused by the close check: $form"
 done
 "$log" "$closing" 3 'plan gate 1 round 1 verdict: 3 Act on' why evidence done || fail "a round verdict row exits $?"
 "$log" "$closing" 3 'do not close the plan gate yet' why evidence done || fail "a row that only names the close exits $?"
-"$log" "$closing" 3 'default: the plan gate stays closed after the UI ruling' 'Reverse: x' evidence done || fail "a stays closed row exits $?"
-"$log" "$closing" 3 'plan gate 1 fix check of the UI panel rows (13:08, 13:26): gate stays closed' why evidence done || fail "a fix check row that keeps the gate closed exits $?"
+# A close that stands only in the result, with the gate there or in the decision.
+for result in 'done: plan gate closed' 'closed'; do
+  err="$("$log" "$closing" 3 'plan gate round 1: 3 Act on items applied' why evidence "$result" 2>&1)"
+  [[ $? -eq 2 && "$err" == *'a phase 3 row that closes the plan gate, or comes after its Fix check, needs'* ]] || fail "a close in the result '$result' was not refused by the close check"
+done
+"$log" "$closing" 3 'plan gate round 1: 3 Act on' why evidence 'the gate closes after the fixes' || fail "a row with a close to come in its result exits $?"
+"$log" "$closing" 3 'plan gate fix check ready: the lead can close the gate' why evidence done || fail "a row that says that the gate can close exits $?"
 "$log" "$closing" 3 'plan gate round on s1 not yet closed' why evidence done || fail "a row that says the round is not yet closed exits $?"
 "$log" "$closing" 3 'not plan gate closed' why evidence done || fail "a row that says not plan gate closed exits $?"
 [[ "$(wc -l < "$closing/decisions.tsv")" -eq 7 ]] || fail "the near rows did not append, or a refused row did"
@@ -823,13 +830,15 @@ fc_run fc-forms 1 ''
 for form in 'fix check: the gate fix holds' 'fix check 1.1 to 1.9: all hold' 'Fix check of the gate fix: ok' 'the lead ran the fix check of 1.1: ok' \
   'code gate 1 fix check: ok' 'code gate round 1 fix check: ok' 'L2 code gate 1 fix check: ok' 'lead code gate 1 fix check: ok' \
   'G1 fix check: ok' 'L2 fix check: ok' 'code gate closed: the fix check passed' 'code gate round 2 closed' \
-  'code gate L1 closed after the fix check' 'close the code gate' 'default: code gate closed'; do
+  'code gate L1 closed after the fix check' 'close the code gate' 'default: code gate closed' \
+  'default close code gate 1 with the 9 fix commits, no round 2' 'code gate of landing 3 closed: round 1' 'code gate round 1 of S1 closed: one test added' \
+  'The code gate of the drag preview is closed with no warning' 'code gate closed in name only: the gate is not closed yet'; do
   fc_refused "the row '$form'" fc-forms "$form" 1.1
 done
 # A row that says the fix check is still to come, or that is no report of one, needs no line.
 for form in 'code gate round 1 verdict: 3 Act on, no critical; the lead runs the fix check' \
   'default: the work waits for the fix check' 'gate fix 1.2 committed before the fix check' \
-  'code gate closed in name only: the gate is not closed yet' \
+  'code gate round 1 verdict: 2 Act on; the gate closes after the fixes' \
   'fix check pending: gate fixes 1.1 committed' 'fix check of 1.1 to come after the build' 'fix check started' \
   'code gate 1 fix check waits for the lock' 'L2 fix check next' 'fix check of 1.1-1.1 is pending' \
   'fix check: pending' 'fix check 1.1 to 1.9 pending' 'fix check 1.3 to come' \
@@ -853,14 +862,13 @@ fc_accepted 'fix check of 1.1, the only line that exists' fc-two 'fix check of 1
 fc_refused 'a fix check row that names no item' fc-two 'fix check: ok' 1.2 1.1
 fc_refused 'fix check of 1.2' fc-two 'fix check of 1.2: ok' 1.2 1.1
 fc_refused 'a close row' fc-two 'code gate closed: each fix holds' 1.2 1.1
-# A code gate row that says in a later clause that the gate is closed is a close row: the clause starts with the gate.
+# A row that says in a later clause that a gate is closed is a close row.
 for form in 'code gate round 2: one critical, two important, and one warning are fixed, and four small folds are done; the gate is closed after its last round' \
   'code gate round 1: one warning and four nits, all fixed; no critical finding, so the gate is closed' 'code gate 1: no finding left. Gate closed' \
-  'code gate round 1 verdict: 0 Act on, 1 dismissed; code gate closed'; do
+  'code gate round 1 verdict: 0 Act on, 1 dismissed; code gate closed' 'code gate round 1: two warnings; the plan gate is closed'; do
   fc_refused "the row '$form'" fc-two "$form" 1.2 1.1
 done
-for form in 'code gate round 2: one warning is fixed; the gate is not closed yet' 'code gate round 1: the docs pass runs before the gate is closed' \
-  'code gate round 1: two warnings; the plan gate is closed'; do
+for form in 'code gate round 2: one warning is fixed; the gate is not closed yet' 'code gate round 1: the docs pass runs before the gate is closed'; do
   fc_accepted "the row '$form'" fc-two "$form"
 done
 

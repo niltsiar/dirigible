@@ -24,8 +24,8 @@
 # (`S2 committed: <hash>`, `S1 and S2 committed`; the rule is in commit_slices below) also needs, in the run
 # folder, the file of each part that the Fix check defers to those slices (lead-judgment.md, Fix check).
 # A phase 3 row that closes the
-# plan gate (its decision starts with `plan gate closed` or another close form, such as `plan gate
-# round 2 closed` or `close the plan gate`) of a run with a plan.md runs the same check,
+# plan gate (its decision starts with `plan gate closed`, or closes_gate below finds a close in its
+# decision or its result) of a run with a plan.md runs the same check,
 # with that row counted as the phase 3 row. So does each phase 3 row, whatever its words, once the
 # review-plan-<n>.md with the highest number has a `## Fix check` heading, except a row whose decision
 # starts with `criterion change`: that row repairs the gap, and the check cannot count it before the
@@ -36,8 +36,7 @@
 # A phase 6 row that reports a fix check also runs it with CHECK_PLAN_FIX_CHECK=1: the Fix check of the last
 # review-diff-<n>.md has a line, with its parts, for each Act on item that the row checks. A row reports a fix
 # check when its decision starts with `fix check`, has `fix check of`, has a code gate name or a landing label
-# (L2, G1) just before `fix check`, or closes the code gate (`code gate closed`, `close the code gate`, or a
-# row that starts with the code gate and has a later clause `the gate is closed`, and not `not closed`).
+# (L2, G1) just before `fix check`, or closes the code gate (closes_gate).
 # A close row checks each item. Another row checks the <round>.<item> words that are an
 # item (`1.1 to 1.3` and `1.1-1.3` are a range of one round); a word that is no item (`1.5 s`) counts for
 # nothing; no item named means each item. A row is no report when a to-come word (pending, to come, waits,
@@ -261,8 +260,8 @@ plan_check="$(cd "$(dirname "$0")/../../../.." && pwd)/scripts/check-plan.sh"
 # The form: the start, an optional `slice` or `slices` word, one or more IDs of `###` headings of the plan joined
 # by `,`, `and`, or `+` (an ID ends at a character that is not a letter, a digit, or `-`; backticks do not count),
 # then up to 40 characters with no `:` or `;`, then the word `committed`. `<a> to <b>` names each slice from a to b
-# in plan order. `not` up to three words before `committed`, or `uncommitted`, is no commit row (the not_closed
-# form); nor is a part, a stage, or the red step (`part`, `stage`, or `red` before `committed`).
+# in plan order. `not` up to three words before `committed`, or `uncommitted`, is no commit row; nor
+# is a part, a stage, or the red step (`part`, `stage`, or `red` before `committed`).
 commit_slices() {
     DECISION="$2" awk -v plan="$1" '
         BEGIN {
@@ -304,15 +303,22 @@ fi
 # A phase 3 row that closes the plan gate, or comes after the Fix check (a ## Fix check heading in
 # the review-plan-<n>.md with the highest number), runs the check of the first phase 4 row, with the
 # row itself counted as the phase 3 row. A criterion change row skips it, as the header says.
-# close_form_of <gate name> <pattern of an optional label after the name>: the regex of a decision that closes the gate.
-close_form_of() {
-    printf '%s' "^((default:? )?([a-z0-9]+ )?$1$2( is| [0-9]+( \([^)]*\))?| round ([0-9]+|on [^:;,]*))?( round [0-9]+)?( judged and)? closed|($1 fix check|fix check of (the )?$1).*[;,] (the )?gate closed|(close|closes|closed|closing) (the )?$1)([^a-z]|\$)"
+# closes_gate <decision; result>: true when a clause (split at a colon, a semicolon, and a sentence end) has the word
+# gate and a form of close, or starts with closed in a row that names a gate. A close with a negation or a to-come word
+# bound to it (`not yet closed`, `before the gate closes`, `can close`, `closes after`) is none.
+closes_gate() {
+    lower "$1" | awk '
+        BEGIN { gate = "(^|[^a-z])gates?([^a-z]|$)" }
+        {
+            n = split($0, clause, /[:;]|\. /)
+            for (i = 1; i <= n; i++) {
+                c = clause[i]
+                gsub(/(^|[^a-z])((not|never|before|until) ((the|a|this|lead|plan|code|gate|is|was|be|been|yet) )*clos(e|es|ed|ing)|(can|to|will) (be )?closed?|closes (after|when|once))([^a-z]|$)/, " ", c)
+                if (c ~ /(^|[^a-z])clos(e|es|ed|ing)([^a-z]|$)/ && (c ~ gate || (c ~ /^ *closed([^a-z]|$)/ && $0 ~ gate))) found = 1
+            }
+        }
+        END { exit !found }'
 }
-close_form="$(close_form_of 'plan gate' '')"
-code_close_form="$(close_form_of 'code gate' '( l[0-9]+[a-z]?)?')"
-# late_close: a code gate row with a later clause that starts with the closed gate (`..., so the gate is closed`).
-late_close='^(default:? )?([a-z0-9]+ )?code gate([^a-z].*)?[:;,.] ?(so )?(the )?(code )?gate (is )?closed([^a-z]|$)'
-not_closed='(^|[^a-z])not( [a-z]+){0,3} clos(e|ed|es|ing)([^a-z]|$)'
 fix_checked=0
 if [[ "$1" == 3 && -f "${file%/*}/plan.md" ]]; then
     last=0 last_review=""
@@ -323,7 +329,7 @@ if [[ "$1" == 3 && -f "${file%/*}/plan.md" ]]; then
     if [[ -n "$last_review" ]] && grep -q '^## Fix check' "$last_review"; then fix_checked=1; fi
 fi
 if [[ "$1" == 3 && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2" \
-    && { [[ $fix_checked -eq 1 ]] || [[ "$(lower "$2")" =~ $close_form && ! "$(lower "$2")" =~ $not_closed ]]; }; then
+    && { [[ $fix_checked -eq 1 ]] || closes_gate "$2; $5"; }; then
     if ! out="$(CHECK_PLAN_AT_PHASE4=1 CHECK_PLAN_GATE_CLOSE=1 "$plan_check" "${file%/*}" 2>&1)"; then
         printf '%s\na phase 3 row that closes the plan gate, or comes after its Fix check, needs the check of the first phase 4 row: log the criterion change rows or add the Fix check lines, then log this row\n' "$out" >&2
         exit 2
@@ -388,12 +394,12 @@ fix_check_result() {
     done < <(awk '{ gsub(/;|\. /, "\n"); print }' <<<"$2")
     return 1
 }
-# fix_check_report <run folder> <decision>: prints close for a row that closes the code gate, report for another
+# fix_check_report <run folder> <decision> <result>: prints close for a row that closes the code gate, report for another
 # row that reports a fix check, and nothing for any other row.
 fix_check_report() {
     local d
     d="$(lower "$2")"
-    if [[ "$d" =~ $code_close_form || "$d" =~ $late_close ]] && [[ ! "$d" =~ $not_closed ]]; then echo close
+    if closes_gate "$2; $3"; then echo close
     elif [[ "$d" =~ $to_come_form ]] && ! fix_check_result "$1" "$d"; then return 0
     elif [[ "$d" == "fix check"* || "$d" == *"fix check of"* || "$d" =~ $gate_fix_form ]]; then echo report
     fi
@@ -470,7 +476,7 @@ fi
 fix_check="" fix_items="" fix_hint="" crit_items=""
 if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2"; then
     if [[ "$1" == 6 ]]; then
-        case "$(fix_check_report "${file%/*}" "$2")" in
+        case "$(fix_check_report "${file%/*}" "$2" "$5")" in
             close) fix_check=1 crit_items=all ;;
             report) fix_check=1 fix_items="$(fix_check_items "${file%/*}" "$2")" crit_items="${fix_items:-all}" ;;
         esac

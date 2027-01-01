@@ -217,6 +217,19 @@ struct FinalizeRangeTests {
         #expect(lane.map(\.crossfades.end) == [0, 0, 0, 480, 0], "no file goes on into the hole")
     }
 
+    /// A damaged sidecar gives the segment a start that no session can have.
+    @Test(arguments: [Recording.Range.Length.fixed, .free])
+    func aSegmentAfterTheLastFrameOfASessionStaysUnplaced(length: Recording.Range.Length) throws {
+        let fixture = try RangeTake(range: Recording.Range(end: 192_000, length: length))
+        try fixture.segment(at: Frames.limit.count, seconds: 1)
+
+        let session = try finalizeTake(of: fixture.package.read(), in: fixture.package.url).session
+
+        #expect(session.captures.isEmpty)
+        #expect(session.files.keys.map(\.rawValue) == ["old"])
+        #expect(RangeTake.lane(session) == [RangeTake.old(0..<480_000)])
+    }
+
     @Test func eachArmEndsAtTheEndWithItsOwnLatency() throws {
         let fixture = try RangeTake(tracks: ["t1", "t2"])
         try fixture.segment(arm: 1, at: 0, seconds: 3)

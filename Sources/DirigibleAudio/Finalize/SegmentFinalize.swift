@@ -203,6 +203,8 @@ struct SegmentFinalize {
                 AudioFile(
                     id: FileID(id), path: "\(id).wav", layout: ChannelLayout(channelCount: header.channelCount)!,
                     length: Frames(length), capture: CaptureID(id)))
+            // `place` does not see a clip after the end of a range.
+            if let clip = wholeClip, clip.start > .limit { throw .frameOutOfRange }
             if var clip = wholeClip, clip.start < Frames(ceiling) {
                 clip.length = min(clip.length, Frames(ceiling) - clip.start)
                 try copy.place(clip, on: target.track)

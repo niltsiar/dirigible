@@ -21,6 +21,7 @@ Dirigible is a podcast recorder and editor for macOS. It records several microph
 - Record a second copy of each take in a folder on another disk, with the row **Second copy** of **Dirigible > Settings...** or `dirigible record --second-copy`. If the disk of the session fails, open the package of the copy: see [Keep a second copy of each take](docs/guide.md#keep-a-second-copy-of-each-take).
 - Save a zip of the logs and crash reports of Dirigible with **Help > Report a Problem...**. The zip has no audio, and Dirigible sends nothing.
 - Go back to an earlier state of the session with **File > Revert To**. Dirigible keeps backups of the session, and Undo reverses a revert.
+- Go back to an old recording of a part that you recorded more than once with `dirigible reading use`, or ask an AI agent. `--keep-time` leaves all other audio at its time.
 - Make a session smaller after many retakes with **File > Remove Unused Files...**. It shows the list and the size first, and moves the files to the Trash.
 - Save disk space on a finished session with **File > Archive Session...**. Dirigible converts the clip files to FLAC with the same samples, usually to half the size. An edit, Play, or an export converts them back first, and **File > Unarchive Session** does it alone.
 - Import WAV, AIFF, FLAC, MP3, and M4A files into a track, by the menu or a drag from Finder, also on an empty session. Dirigible copies each file into the session at the session sample rate and levels it.

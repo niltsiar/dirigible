@@ -1410,6 +1410,7 @@ These commands make and change the tracks, the clips, the markers, and the files
 - `dirigible record Demo.dirigible --seconds 60 --arm <track>` records a take from the routed input devices and writes the ID of each clip.
 - `dirigible render Demo.dirigible --out Mix.caf` renders the mix to a 32-bit float stereo CAF file at the session rate, with `--from` and `--to` for a range. For `render`, `export`, `export-stems`, and `chapters export`, `--to` is at most the session end: a later frame is the session end. A `--from` at or after the session end exits 64 and writes nothing.
 - `dirigible bin list Demo.dirigible` lists the clip bins and their items. `bin add`, `bin rename`, `bin move`, and `bin remove` change the bins, `bin item-add`, `bin item-rename`, and `bin item-remove` change the items, and `bin paste` pastes an item at a frame.
+- `dirigible reading list`, `reading use`, and `reading remove` list, change, and remove the recordings of a part that was recorded more than once. See [Go back to an old reading](#go-back-to-an-old-reading).
 - `dirigible favorites path` prints the path of the Favorites store, and `dirigible favorites add` copies a range or whole clips into it. The `bin` commands change the store when you give them that path.
 - `dirigible peaks Demo.dirigible` shows the state of the peak cache of each audio file. It writes nothing.
 - `dirigible import-session Demo.dirigible Other.dirigible --at 0 --markers` adds the tracks of another session as new last tracks, with `--markers` also its markers and chapters.
@@ -1491,6 +1492,21 @@ This command saves a problem report:
 - `dirigible diagnostics collect Report.zip` saves one zip with the journals of Dirigible of the last 7 days (`--days`), the crash and hang reports of Dirigible of the last 30 days, the input devices, and a summary of the Mac. The zip has no audio and no session file. The home folder, the user name, and the names of the Mac are replaced, and each device UID is a token. Nothing leaves the Mac: send the file by hand. `--logs` and `--reports` give other folders. A zip path that exists, or a folder that does not exist, gives exit 2.
 
 The text of the tool is English only.
+
+### Go back to an old reading
+
+A passage is a part of a track that was recorded more than once. A reading is a recording of the same words that the session keeps. One reading of each passage plays, and the session keeps the others, also after you close it. Close the window of the session before you run these commands. They change the session, and they have no Undo.
+
+1. `dirigible reading list Demo.dirigible` lists each passage with its track and its place, and then its readings with their lengths in frames. `plays` marks the reading that you hear.
+2. `dirigible reading use Demo.dirigible <passage> <number>` plays another reading. It writes which reading plays now, how far the later audio moved, and how much of the reading another clip covers.
+3. To go back, run the same command with the number of the first reading. The session keeps each reading with the edits that you made on it.
+
+- **The later audio moves.** When the two readings have different lengths, the later audio of all tracks moves by the difference, so there is no gap and no overlap. Dirigible refuses this when another track has a clip at the time of the passage, or when a marker there would move.
+- **Keep the time.** With `--keep-time`, no other audio and no marker moves. A shorter reading leaves silence after it. A longer reading plays up to the next clip of its track. Use it when two persons speak at the same time, or when the later audio must stay at its time. To go back after such a use, give `--keep-time` again.
+- **Under a clip.** When you move or remove a clip that covers a part of the reading, run `reading use` with the number of the reading that plays. The part comes back.
+- `dirigible reading remove Demo.dirigible <passage> <number>` removes a reading that does not play. Its audio file stays in the session package. [Remove Unused Files](#remove-the-audio-files-that-no-clip-uses) lists the file when no clip, reading, or backup uses it.
+
+**Edit > Cut** and **Edit > Paste** of a whole passage drop its other readings, because the pasted clips are new. To move a passage and keep them, drag its clips. **Edit > Heal Clips** does not join a clip of a passage with the audio beside it.
 
 ## Connect an AI agent
 
@@ -1626,6 +1642,7 @@ The 105 tools, in groups:
 - Session import: `import_session`. It gives the text of `dirigible import-session`: it adds the tracks of the session package `source` as new last tracks. The agent can cancel it. It is not a batch step.
 - Preset: `preset_set`, `preset_remove`. They change the export presets of the session, as `dirigible preset set` and `dirigible preset remove`. They are not batch steps.
 - Bin: `bin_list`, `bin_add`, `bin_rename`, `bin_move`, `bin_remove`, `bin_item_add`, `bin_item_rename`, `bin_item_remove`, `bin_paste`. They list and change the clip bins of the session, as `dirigible bin`. `bin_item_add` takes a range (`from`, `to`, and `track`) or `clips`, and `bin_paste` takes `item`, `at`, `insert`, `onto`, and `source`. They are not batch steps.
+- Reading: `reading_list`, `reading_use`, `reading_remove`. They list, change, and remove the recordings of a passage, as `dirigible reading` does. `reading_use` with `keep_time` moves no other audio.
 - Favorites: `favorites_add`. It copies a range or clips of the session into the Favorites store, as `dirigible favorites add`, and gives the new item ID. The bin tools change the store: give them the path that `dirigible favorites path` prints. It is not a batch step.
 - Read by time: `silences`, `nearest_pause`, `meter`. They give the text of `dirigible silences`, `nearest-pause`, and `meter`, so the agent can place a cut, a marker, or a duck with no export. The agent can cancel them.
 - Chapters: `chapters_export`, `chapters_import`. They give the text of `dirigible chapters export` and `import`. `chapters_export` with an `out` that ends in `.txt` writes the chapter list.

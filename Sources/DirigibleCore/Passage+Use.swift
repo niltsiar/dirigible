@@ -1,10 +1,10 @@
 /// What a swap of readings did, for the message to the user (decision 0090).
-package struct ReadingUse: Hashable, Sendable {
+public struct ReadingUse: Hashable, Sendable {
     /// The frames of the reading that a neighbor covers at each end, so they do not play.
-    package let coveredAtStart: Frames
-    package let coveredAtEnd: Frames
+    public let coveredAtStart: Frames
+    public let coveredAtEnd: Frames
     /// The move of the later audio of all tracks. Negative for a shorter reading.
-    package let moved: Frames
+    public let moved: Frames
 }
 
 extension Session {
@@ -21,7 +21,7 @@ extension Session {
     /// with no audio in the visible range, and, when audio moves, another voice in the visible range
     /// (`otherVoice(in:besides:)`) or a point that a swap back would not put back. A throw changes nothing.
     @discardableResult
-    package mutating func useReading(
+    public mutating func useReading(
         _ number: Int, of id: PassageID, keepingTime: Bool = false
     ) throws(SessionError) -> ReadingUse {
         let (at, listed) = try findReading(number, of: id)
@@ -113,7 +113,7 @@ extension Session {
     /// Removes the reading `number` from the passage. Its files stay in the pool. When only the reading that
     /// plays is left and each frame of it is on the timeline, the passage goes, and its clips stay with no link. It
     /// refuses the reading that plays. A throw changes nothing.
-    package mutating func removeReading(_ number: Int, of id: PassageID) throws(SessionError) {
+    public mutating func removeReading(_ number: Int, of id: PassageID) throws(SessionError) {
         let passage = passages[try findReading(number, of: id).passage]
         guard number != passage.playing else { throw .readingRefused(id, .plays(number)) }
         let readings = passage.readings.filter { $0.number != number }

@@ -2,6 +2,8 @@ import DirigibleAudio
 import DirigibleCore
 import Foundation
 
+private let keepTime = "--keep-time (keep_time in the tool)"
+
 extension SessionError {
     /// No `default` case: a new error case does not compile until it has a message.
     package var message: String {
@@ -15,7 +17,7 @@ extension SessionError {
         case .captureInUse(let id): "capture \"\(id)\" is used by a file."
         case .invalidCapture(let id):
             "capture \"\(id)\" has a sample time that is not finite or a rate that is not positive."
-        case .fileInUse(let id): "file \"\(id)\" is used by a clip."
+        case .fileInUse(let id): "file \"\(id)\" is used by a clip, a bin item, or a reading of a passage."
         case .fileIsSource(let id, let file): "file \"\(id)\" is the source of file \"\(file)\"."
         case .invalidOrigin(let id): "file \"\(id)\" has an origin that names no matching source range."
         case .trackInRecording(let id): "track \"\(id)\" is armed in the recording."
@@ -146,13 +148,16 @@ extension SessionError {
         case .readingRefused(let id, .foreignClip(let clip)):
             "clip \"\(clip)\" is between two clips of passage \"\(id)\". Move it or remove it first."
         case .readingRefused(let id, .covered(let number)):
-            "other clips cover all audio of reading \(number) of passage \"\(id)\"."
+            "other clips cover all audio of reading \(number) of passage \"\(id)\". When only the clip after the "
+                + "passage covers it, \(keepTime) can play its start."
         case .readingRefused(let id, .otherVoice(let track)):
             "track \"\(track)\" has a clip or a passage in the range of passage \"\(id)\", and the reading has another "
-                + "length, so its later audio cannot move."
+                + "length, so the later audio cannot move. Use \(keepTime) to change the reading and move no other "
+                + "audio."
         case .readingRefused(let id, .startWouldMove(let frame)):
             "a marker or a clip of a follow track starts at frame \(frame), in the range of passage \"\(id)\". The "
-                + "reading has another length, and a swap back would not put it back. Move it first."
+                + "reading has another length, and a swap back would not put it back. Move it first, or use "
+                + "\(keepTime) to change the reading and move no other audio."
         case .deessCornerTooHigh(let hertz, let limit):
             limit >= DeEss.hertzRange.lowerBound
                 ? "a de-ess at \(hertz) Hz is refused: the session rate takes a filter corner of \(limit) Hz at most."

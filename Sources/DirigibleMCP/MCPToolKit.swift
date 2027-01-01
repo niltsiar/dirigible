@@ -48,6 +48,8 @@ enum ToolWork: Sendable {
     case backups
     /// `bin_list`: no lock, as `dirigible bin list` (F22).
     case bins
+    /// `reading_list`: no lock, as `dirigible reading list` (decision 0090).
+    case readings
     /// `backup_revert`: an edit under the lock that reads the backup.
     case revert(Backup)
     /// `episode_set`: an edit under the lock that can copy an image into the package.
@@ -116,7 +118,8 @@ enum ToolWork: Sendable {
             .splitStereo, .clipRender, .chapters,
             .transcriptExport, .episodeTag, .read, .transcribe:
             true
-        case .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .revert, .episode, .marker,
+        case .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .readings, .revert, .episode,
+            .marker,
             .episodeInfo, .prune, .archive,
             .record, .transport, .words,
             .takeMap, .batch:
@@ -128,7 +131,8 @@ enum ToolWork: Sendable {
     /// (decision 0049). A read, an export, and a transport call go on. A `batch` has only edits.
     var canChangeSession: Bool {
         switch self {
-        case .info, .create, .favorite, .backups, .bins, .episodeInfo, .words, .takeMap, .transport, .loudness,
+        case .info, .create, .favorite, .backups, .bins, .readings, .episodeInfo, .words, .takeMap, .transport,
+            .loudness,
             .read, .export, .stems, .chapters, .transcriptExport, .episodeTag:
             false
         case .edit, .takeImport, .paste, .revert, .episode, .marker, .prune, .archive, .record, .level, .duck,

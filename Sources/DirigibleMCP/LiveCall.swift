@@ -87,6 +87,8 @@ func liveCall(_ call: AgentCall, target: AgentTarget) -> AgentReply {
             }
         case .bins:
             return .result(text: BinWork.list(studio.session), isError: false)
+        case .readings:
+            return .result(text: ReadingWork.list(studio.session), isError: false)
         case .backups:
             let names = studio.backups.map(\.fileName)
             return .result(text: names.isEmpty ? "No backups." : names.joined(separator: "\n"), isError: false)

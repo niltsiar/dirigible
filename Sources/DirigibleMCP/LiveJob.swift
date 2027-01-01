@@ -84,7 +84,7 @@ func liveJob(_ call: AgentCall, target: AgentTarget, report: @escaping @Sendable
     case .episodeTag(let work):
         return await liveEpisodeTag(work, target: target, path: call.path)
     // `AgentServer` sends only long work here.
-    case .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .revert, .episode, .marker,
+    case .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .readings, .revert, .episode, .marker,
         .episodeInfo, .prune, .archive, .record, .transport, .words,
         .takeMap, .batch:
         return .notOpen

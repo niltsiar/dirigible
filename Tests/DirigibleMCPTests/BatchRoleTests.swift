@@ -22,11 +22,13 @@ struct BatchRoleTests {
         "clip_heal", "clip_close_gaps", "clip_roll", "clip_slip", "clip_shuffle", "clip_envelope", "clip_gain_range",
         "clip_ripple_delete", "clip_ripple_insert",
         "clip_ripple_trim", "silence_edit", "clip_duplicate", "clip_duplicate_clips",
+        "reading_use", "reading_remove",
     ]
 
     /// The tools that are never a step.
     static let alone: Set<String> = [
-        "preset_set", "preset_remove", "import_session", "bin_list", "bin_add", "bin_rename", "bin_move", "bin_remove",
+        "preset_set", "preset_remove", "import_session", "reading_list", "bin_list", "bin_add", "bin_rename",
+        "bin_move", "bin_remove",
         "bin_item_add", "bin_item_rename", "bin_item_remove", "bin_paste", "favorites_add",
         "session_create", "session_info", "episode_get", "episode_tag", "file_prune", "file_archive", "file_unarchive",
         "backup_list",

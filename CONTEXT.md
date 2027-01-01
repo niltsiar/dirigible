@@ -33,7 +33,7 @@ One place of a word on the timeline: the word under one clip. A duplicated clip 
 _Avoid_: instance, hit
 
 **Correction**:
-A change of the text of words that are next to each other on one track. The audio stays (decision 0055).
+A change of the text of words that are next to each other on one track. The audio stays (decision 0055). A correction of all places does this for each place of a phrase, in one edit.
 _Avoid_: text edit, replacement
 
 **Subtitle file**:

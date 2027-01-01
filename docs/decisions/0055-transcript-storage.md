@@ -15,6 +15,7 @@
 - Amended: 2026-12-30, run `2026-12-30-transcript-json`. `TranscriptFile` also reads the JSON transcript of Podcasting 2.0 (**Import**).
 - Amended: 2026-12-31, run `2026-12-31-ui-polish-release-10`. The command and the tool name the other words that a cut removes (**The other words of a cut**).
 - Amended: 2026-12-31, run `2026-12-31-release-10-hardening`. The WebVTT reader takes files of other programs: more character references, any identifier, and cues with no blank line between them (**WebVTT**). `TranscriptFile` also reads UTF-16 with a byte order mark, and names another encoding (**Import**).
+- Amended: 2027-01-01, run `2027-01-01-correct-all-places`. One call corrects a phrase in all its places (**All places**).
 
 ## Context
 
@@ -127,6 +128,29 @@ When words share a time:
 **A cue stays one unit.** A unit is a cue when it is a phrase (0061), or when at least half of all units of its transcript are phrases. The lists hold the words inside the units, each with its unit. The changed words of a cue go back into its text, with single spaces, and the cue keeps its number and its range. With another count of words, 1 or more, the place must be inside one cue. A cue with no word left leaves the transcript.
 
 **An empty text removes the words.** Whisper writes words over silence, and a person must be able to take them out of the subtitles with no cut of the audio. A transcript with no word left goes, as with each other edit (`setWords`).
+
+**All places.** `Session.correctAll(_:to:only:)` corrects each place of a phrase, on all tracks and in all transcripts, in one edit. It gives the count of the places that changed, and each place that stays with its reason. `correctionPlaces(of:to:)` gives the same places and changes nothing.
+
+- **A place** is a run of whole words on one track. Case does not count. Accents count. At the edges of a word, only the marks of a sentence do not count: comma, period, colon, semicolon, question and exclamation marks, quotes, brackets, dashes, and an ellipsis. Each other mark, such as "#" or "&", is a part of the word, and so is one period at its start (".NET"). A phrase with no letter and no digit has no place.
+- **A word is in one place only**, from left to right. A word that shows under two clips gives its places at the first clip, because it has one text.
+- **`words(matching:)` is looser:** it also ignores accents and all punctuation at the edges. So it lists each word that changes, and it can list more.
+- **Each place follows the rules of one correction** (`WordCorrections`). A place that one correction refuses stays, and the other places change. All the numbers of one call are different, and one number stays free before each place, so a cut joins no words of two places.
+- **The ID of a place** is its occurrences, its position in them, its text, and its new text. `only` takes a set of IDs. A place that another edit changed, added, or put right of a split has another ID, so it stays. A place in a moved clip keeps its ID.
+
+The new text follows each place:
+
+| Part | Rule | Example |
+|---|---|---|
+| A place equal to the old phrase, letter by letter | It gets the new phrase as typed | "Cloud," to "Claude": the comma goes |
+| Words that are equal at the two ends of the old and the new phrase | They stay as they are in each place | "Con cloud" keeps its "Con" |
+| Marks of a sentence at the edges | Each place keeps its own. A mark that only the new phrase has is a part of the name, and a place that has it at that edge gets no second one. All kinds of quotes are one mark | "Yahoo" to "Yahoo!" gives "Yahoo!," |
+| A result equal to the old phrase, letter by letter | It becomes the new phrase as typed | "Cloud," to "Cloud.": "cloud," gives "Cloud." |
+| An ellipsis before a name that starts with a period | It becomes one character, so the period of the name stays apart | "...net" gives "….NET" |
+| Case | As typed. The first letter gets a capital when the place has one, the old phrase has none, and the first new word is all lower case | "La gente" gives "El agente" |
+| Only added or only removed words | The rule takes the word beside them too | "Claude Code." to "Claude" keeps the period |
+| A place with its present text as the result, or inside the whole new phrase | It is no place | "Claude" to "Claude Code" leaves "Claude Code" |
+
+The same call again changes nothing, with one exception. An old phrase that the new phrase can make again with the words beside it can have new places: "no no" to "no" changes "no no no no" to "no no". A call makes one pass.
 
 **What other actions do with a corrected word.**
 

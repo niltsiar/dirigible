@@ -8,11 +8,18 @@ import Testing
 
 /// The selection and the row after a correction is saved.
 extension TranscriptCorrectionTests {
-    enum Save { case returnKey, clickOutside }
+    enum Save: CaseIterable { case returnKey, exportTranscript, clickOutside }
+
+    /// The window of the suite, with a save panel of Export Transcript that is cancelled.
+    func openWithExport() async throws -> (SessionWindow, Studio, NSWindow, TranscriptTextView) {
+        let opened = try await find.open()
+        app.chooseTranscriptExport = { _, _, _, _, done in done(nil) }
+        return opened
+    }
 
     /// The window of the suite. The guest says "yeah" on track t2 inside "Word one".
     func openWithReply() async throws -> (SessionWindow, Studio, NSWindow, TranscriptTextView) {
-        let (model, studio, window, pane) = try await find.open()
+        let (model, studio, window, pane) = try await openWithExport()
         try find.base.addBackchannel(studio)
         await until("the pane shows the reply") {
             window.contentView?.layoutSubtreeIfNeeded()
@@ -29,28 +36,83 @@ extension TranscriptCorrectionTests {
         return editor
     }
 
-    /// The new mark ends a sentence, so the reply stands between the two corrected words. Only the key can select a part
-    /// of them: after the click the range stays, and it has the time of both words.
-    @Test(arguments: [Save.returnKey, .clickOutside])
+    func save(_ save: Save, _ model: SessionWindow, _ window: NSWindow, _ editor: NSTextView) {
+        switch save {
+        case .returnKey: press("\r", 36, editor)
+        case .exportTranscript: model.run(.exportTranscript)
+        case .clickOutside: clickOutside(window)
+        }
+    }
+
+    /// The new mark ends a sentence, so the reply stands between the two corrected words. A click outside selects no
+    /// part of them: the range stays, and it has the time of both words.
+    @Test(arguments: Save.allCases)
     func aNewSentenceMarkKeepsTheReplyOutOfTheSelection(_ save: Save) async throws {
         let (model, _, window, pane) = try await openWithReply()
         select("Word", to: "one", pane)
         let range = model.timeline.selection
-        let editor = try retype("Word. one", model, window)
 
-        switch save {
-        case .returnKey: press("\r", 36, editor)
-        case .clickOutside: clickOutside(window)
-        }
+        self.save(save, model, window, try retype("Word. one", model, window))
         await until("the pane shows the correction") {
             window.contentView?.layoutSubtreeIfNeeded()
             return pane.string.contains("Word.\nGuest · 0:00:01: yeah\none\n") && pane.currentText != nil
         }
 
         switch save {
-        case .returnKey: #expect(find.selected(pane) == "Word.")
+        case .returnKey, .exportTranscript: #expect(find.selected(pane) == "Word.")
         case .clickOutside: #expect(pane.selectedRange().length == 0 && model.timeline.selection == range)
         }
+        await model.close()
+    }
+
+    @Test func exportTranscriptSelectsTheSavedWords() async throws {
+        let (model, studio, window, pane) = try await openWithExport()
+        select("one", pane)
+        save(.exportTranscript, model, window, try retype("won it", model, window))
+        #expect(model.transcriptCorrection == nil && words(studio).prefix(3) == ["Word", "won", "it"])
+        await find.settle(model)
+        #expect(find.selected(pane) == "won it")
+        await model.close()
+    }
+
+    /// The edit of the agent gives the next text of the pane.
+    @Test func aSaveWithNoChangeKeepsTheLaterSelection() async throws {
+        let (model, studio, window, pane) = try await openWithExport()
+        select("one", pane)
+        let revision = studio.sessionRevision
+        save(.exportTranscript, model, window, try retype("one ", model, window))
+        try #require(model.transcriptCorrection == nil && studio.sessionRevision == revision)
+
+        select("two", pane)
+        try find.correct("end", to: "stop", studio)
+        await find.settle(model)
+
+        #expect(find.selected(pane) == "two")
+        await model.close()
+    }
+
+    /// Another count of words gives each word a new ID, and an Undo gives the old ones back.
+    @Test(arguments: Save.allCases) func theRowNamesNoCorrectedWord(_ save: Save) async throws {
+        let (model, studio, window, pane) = try await openWithReply()
+        func row() async -> String {
+            await find.settle(model)
+            await model.transcriptLost.count?.value
+            return model.transcriptLost.words
+        }
+        select("Word", to: "one", pane)
+        #expect(await row() == "Guest (1): yeah")
+
+        self.save(save, model, window, try retype("Word won it", model, window))
+        #expect(words(studio).contains("won"))
+        #expect(await row() == "Guest (1): yeah", "after the correction")
+
+        model.undo()
+        #expect(words(studio).contains("one"))
+        #expect(await row() == "Guest (1): yeah", "after Undo")
+
+        model.redo()
+        #expect(words(studio).contains("won"))
+        #expect(await row() == "Guest (1): yeah", "after Redo")
         await model.close()
     }
 }

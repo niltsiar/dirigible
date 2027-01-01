@@ -44,8 +44,13 @@ extension TranscriptTextView {
     func correctionApplied() {
         if !corrected.isEmpty, let text = currentText {
             let units = units(of: corrected, in: text)
+            // The words before and after the correction. `pick` makes a new range with the new ones only.
+            let words = model?.transcriptLost.ownRange?.words ?? [:]
             corrected = []
-            if let units { pick(units) }
+            if let units {
+                pick(units)
+                model?.transcriptLost.add(words)
+            }
         }
         updateCanCorrect()
         if correctPending {

@@ -20,6 +20,8 @@ extension TypedTextTests {
         case .gain, .fadeIn, .pointGain:
             if !model.showsInspector { model.toggleInspector() }
             model.selectInspectorTab(.clip)
+            // The field of the gain point is on only with the playhead in the clip.
+            if field == .pointGain { await model.idleStudio?.perform(.seek(.frame(20_000))) }
             _ = try await inspector.paneFields(window)
             row = field == .gain ? 0 : field == .fadeIn ? 1 : 3
         case .title:
@@ -100,7 +102,8 @@ extension TypedTextTests {
         let (clips, session) = ([ClipID("c1")], studio.session)
         let gains = try #require(ClipInspection.gains(-6, for: clips, in: session))
         let fades = try #require(ClipInspection.fades(.start, ms: 250, for: clips, in: session))
-        let envelopes = try #require(PointGain.envelopes(-12, at: studio.playhead, for: clips, in: session))
+        let envelopes = PointGain.envelopes(-12, at: studio.playhead, for: clips, in: session)
+        try #require(envelopes != nil || field != .pointGain)
         try studio.edit(ripple: false) { s throws(SessionError) -> Void in
             switch field {
             case .title: s.setEpisode(edited)
@@ -109,7 +112,7 @@ extension TypedTextTests {
             case .trackName: try s.renameTrack("t1", to: "Agent")
             case .gain: try s.setGains(gains)
             case .fadeIn: try s.setFades(fades)
-            case .pointGain: try s.setEnvelopes(envelopes)
+            case .pointGain: try s.setEnvelopes(envelopes ?? [:])
             }
         }
     }

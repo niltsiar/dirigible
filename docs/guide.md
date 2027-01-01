@@ -139,6 +139,21 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 - On the command line, `dirigible record --pre-roll <seconds>` (0 to 10) records a take with a pre-roll. The take starts at `--playhead`, and `--seconds` counts from there. Near the start of the session, the pre-roll is the whole seconds before the playhead. A track that started recording late gets a warning line.
 - In Hindenburg, P plays, and Control-Space records with a pre-roll. In Dirigible, P starts a take. If you start a take by mistake, choose **Edit > Undo**. Dirigible does not use Control-Space, because it is the key of macOS that changes the input source.
 
+### Record a sentence again
+
+`dirigible record --until` puts a new reading in place of a sentence and keeps the audio before and after it. The app has no menu command for it.
+
+1. Put on headphones. The session plays before and after the sentence, and your microphone must not record that sound.
+2. Close the session in Dirigible.
+3. Find the first frame of the sentence and the frame after its last word. For a session with a transcript, `dirigible transcript words` shows both (see [The dirigible tool](#the-dirigible-tool)).
+4. In Terminal, give these frames with the track of the speaker: `dirigible record Demo.dirigible --arm <track> --playhead <first frame> --until <end frame>`.
+5. Listen to the 3 s before the sentence. Speak when your old voice stops.
+
+- The take stops by itself 2 s after the end frame. The timeline gets the audio up to the end frame, and the file of the take keeps the 2 s more. The audio after the end frame does not move, and it plays again while you record.
+- `--pre-roll <seconds>` changes the 3 s. With 0, you hear nothing before the sentence. Near the start of the session, you hear only the whole seconds that are there.
+- The new audio has the loudness of the old reading, and a short crossfade joins it to the audio on each side.
+- The session keeps the old reading. `dirigible reading use` brings it back: see [Go back to an old reading](#go-back-to-an-old-reading). **Edit > Undo** does not, because a command has no step there.
+
 ### Hear a track while you record
 
 **Track > Monitor Track** (**Monitorizar pista**) plays the input of the selected tracks in your headphones. The headphones button in the header of a track does the same for that track.
@@ -1407,7 +1422,7 @@ These commands make and change the tracks, the clips, the markers, and the files
 - `dirigible capture place Demo.dirigible <segment>` places a recorded segment that is not on the timeline, for example `take3-1-2`, and writes its clip ID.
 - `dirigible take finalize Demo.dirigible` runs the recovery of the app on a package, writes the ID of each clip of the take, and lists the audio that is not on the timeline.
 - `dirigible devices` lists the input devices, and `dirigible apps` lists the running apps that can be a track source.
-- `dirigible record Demo.dirigible --seconds 60 --arm <track>` records a take from the routed input devices and writes the ID of each clip.
+- `dirigible record Demo.dirigible --seconds 60 --arm <track>` records a take from the routed input devices and writes the ID of each clip. `--until <frame>` in place of `--seconds` records only a part of the session again: see [Record a sentence again](#record-a-sentence-again).
 - `dirigible render Demo.dirigible --out Mix.caf` renders the mix to a 32-bit float stereo CAF file at the session rate, with `--from` and `--to` for a range. For `render`, `export`, `export-stems`, and `chapters export`, `--to` is at most the session end: a later frame is the session end. A `--from` at or after the session end exits 64 and writes nothing.
 - `dirigible bin list Demo.dirigible` lists the clip bins and their items. `bin add`, `bin rename`, `bin move`, and `bin remove` change the bins, `bin item-add`, `bin item-rename`, and `bin item-remove` change the items, and `bin paste` pastes an item at a frame.
 - `dirigible reading list`, `reading use`, and `reading remove` list, change, and remove the recordings of a part that was recorded more than once. See [Go back to an old reading](#go-back-to-an-old-reading).

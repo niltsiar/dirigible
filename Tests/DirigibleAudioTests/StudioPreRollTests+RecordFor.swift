@@ -22,7 +22,7 @@ extension StudioPreRollTests {
                 hostStart: takeStart - 500_000_000),
             pace: .lagging(nanos: 100_000_000), takeStartIn: package.url)
 
-        let result = try await studio.record(armed: ["t1"], playhead: 96_000, for: .seconds(2), preRoll: preRoll)
+        let result = try await studio.record(armed: ["t1"], playhead: 96_000, for: .open(.seconds(2)), preRoll: preRoll)
         await input.wait()
 
         #expect(result.end == .requested && result.gaps == [:])
@@ -56,7 +56,8 @@ extension StudioPreRollTests {
             return input
         }
 
-        let result = try await studio.record(armed: ["t1", "t2"], playhead: 96_000, for: .seconds(2), preRoll: 1)
+        let result = try await studio.record(
+            armed: ["t1", "t2"], playhead: 96_000, for: .open(.seconds(2)), preRoll: 1)
         for input in inputs { await input.wait() }
 
         #expect(result.end == .requested && result.gaps == [:] && result.lateStarts.isEmpty)
@@ -66,13 +67,36 @@ extension StudioPreRollTests {
         #expect(slow.start == 96_000 && slow.offset == 24_000 && slow.length == 96_000, "\(slow)")
     }
 
+    /// C15: a take over the range from 2 s to 3 s stops by itself. Its clip ends at the end of the range, its file
+    /// has 2 s more, and the old audio after the range stays in its place, with a crossfade at the join.
+    @Test func aTakeOverARangeEndsItsClipAtTheEndOfTheRange() async throws {
+        let studio = try await studio()
+        studio.environment.hostNanos = hostNanosNow
+        let input = SyntheticInput(hal, "mic")
+        input.play(
+            records(
+                [sine(seconds: 4, rate: 48_000)], layout: [1], rate: 48_000, frames: 480,
+                hostStart: takeStart - 500_000_000),
+            pace: .lagging(nanos: 100_000_000), takeStartIn: package.url)
+
+        let result = try await studio.record(armed: ["t1"], playhead: 96_000, for: .fixed(until: 144_000), preRoll: 1)
+        await input.wait()
+
+        #expect(result.end == .requested && result.gaps == [:])
+        let clip = try #require(takeClip(studio))
+        #expect(clip.start == 96_000 && clip.offset == 24_000 && clip.length == 48_000, "\(clip)")
+        #expect(studio.session.files[clip.file]?.length == 168_000)
+        let later = try #require(studio.session.track("t1")?.clips.last)
+        #expect(later.start == 144_000 && later.offset == 144_000 && later.crossfades.start == 480, "\(later)")
+    }
+
     /// A timed pre-roll take on a host clock in another base than `hostNanosNow`: the stop waits on
     /// that clock, so the take records its whole length after H_T.
     @Test func timedTakeWaitsOnTheTakeClock() async throws {
         let studio = try await studio()
         let shift = hostNanosNow() / 2
         studio.environment.hostNanos = { hostNanosNow() - shift }
-        let take = try await studio.startRecording(armed: ["t1"], playhead: 96_000, for: .seconds(1), preRoll: 1)
+        let take = try await studio.startRecording(armed: ["t1"], playhead: 96_000, for: .open(.seconds(1)), preRoll: 1)
         let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
 
         await until("the take stops") { studio.transport != .recording(take: take) }
@@ -95,7 +119,8 @@ extension StudioPreRollTests {
                 return read()
             }
         }
-        let take = try await studio.startRecording(armed: ["t1"], playhead: 96_000, for: .milliseconds(500), preRoll: 1)
+        let take = try await studio.startRecording(
+            armed: ["t1"], playhead: 96_000, for: .open(.milliseconds(500)), preRoll: 1)
         let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
         let stop = timedTakeStop(end: start + 500_000_000, devices: [Self.mic])
 

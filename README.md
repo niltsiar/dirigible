@@ -16,6 +16,7 @@ Dirigible is a podcast recorder and editor for macOS. It records several microph
 - Record several input devices at the same time, one mono or stereo track for each input.
 - Record the sound of another app, for example a call, on its own track (macOS 14.2 or later). Safari, Safari Technology Preview, and FaceTime cannot be a source: see the [limit of app sound](docs/guide.md#limits).
 - Start a take at the playhead after a short play of the session with **Record > Record with Pre-Roll** (P).
+- Record a sentence again with `dirigible record --until`: the new reading goes in its place, and the session keeps the old one. See [Record a sentence again](docs/guide.md#record-a-sentence-again).
 - Hear a microphone in your headphones while you record: click the headphones button in the track header, or choose **Track > Monitor Track** (Control-Command-M). The monitor follows the track volume, the pan, **M**, and **S**, also during a take, and it plays the effects of the track.
 - Keep the recorded audio after a crash, an unplug, or a full disk. A banner warns when less than 3 hours of record time is left.
 - Record a second copy of each take in a folder on another disk, with the row **Second copy** of **Dirigible > Settings...** or `dirigible record --second-copy`. If the disk of the session fails, open the package of the copy: see [Keep a second copy of each take](docs/guide.md#keep-a-second-copy-of-each-take).

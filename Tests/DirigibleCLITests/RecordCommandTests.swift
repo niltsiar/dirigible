@@ -50,6 +50,53 @@ struct RecordCommandTests {
                 == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
     }
 
+    /// C15: the options of a take over a range that do not go together, and each wrong end, are usage errors.
+    @Test(arguments: [
+        (["--arm", "t1"], "Give seconds, the length of the take, or until"),
+        (["--arm", "t1", "--until", "96000", "--seconds", "1"], "A take with until stops at the end of its range"),
+        (["--arm", "t1", "--until", "48000"], "The end of the range (until) must be after the playhead"),
+        (["--arm", "t1", "--until", "47999"], "The end of the range (until) must be after the playhead"),
+        // 24 h of range: the take also records 2 s after its end.
+        (["--arm", "t1", "--until", "4147248000"], "The range is too long: a take is 24 h or less."),
+    ])
+    func aWrongRangeExits64(options: [String], reason: String) async throws {
+        let before = try package.xml()
+        let result = try await package.run(["record", "PKG", "--playhead", "48000"] + options)
+
+        #expect(result.status == 64 && result.stdout.isEmpty, "\(result)")
+        #expect(result.stderr.hasPrefix("Error: \(reason)"), "\(result.stderr)")
+        #expect(try package.xml() == before)
+    }
+
+    /// The nearest valid ends pass every check of the options, so the take stops at its missing device: one frame
+    /// after the playhead, and a range that makes a take of 24 h.
+    @Test(arguments: ["48001", "4147152000"]) func aRangeAtItsLimitsStartsATake(end: String) async throws {
+        let before = try package.xml()
+        let result = try await package.run(["record", "PKG", "--playhead", "48000", "--arm", "t1", "--until", end])
+
+        #expect(
+            result == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
+        #expect(try package.xml() == before)
+    }
+
+    /// With a default start, one missing option would replace the audio from the start of the track.
+    @Test func aRangeWithNoStartExits64() async throws {
+        let result = try await refused("record", "PKG", "--arm", "t1", "--until", "48000000")
+
+        #expect(result.status == 64 && result.stdout.isEmpty, "\(result)")
+        #expect(result.stderr.hasPrefix("Error: A range needs its two ends: give playhead,"), "\(result.stderr)")
+    }
+
+    /// C15: the speaker hears 3 s before a range, also when the command does not ask for it.
+    @Test func onlyATakeOverARangeHasAPreRollByDefault() throws {
+        func lead(_ options: String...) throws -> Int {
+            try Record.parse([package.path, "--arm", "t1"] + options).leadSeconds
+        }
+        #expect(try lead("--playhead", "0", "--until", "96000") == 3)
+        #expect(try lead("--playhead", "0", "--until", "96000", "--pre-roll", "0") == 0)
+        #expect(try lead("--seconds", "1") == 0)
+    }
+
     @Test func aLockedPackageExitsTwo() async throws {
         let result: CLIResult
         do {

@@ -262,7 +262,7 @@ extension StartLimitTests {
         let record = Task { @MainActor () -> StudioError? in
             defer { done.value = true }
             do throws(StudioError) {
-                _ = try await studio.record(armed: ["t1", "t2"], playhead: 0, for: .seconds(60))
+                _ = try await studio.record(armed: ["t1", "t2"], playhead: 0, for: .open(.seconds(60)))
             } catch {
                 return error
             }

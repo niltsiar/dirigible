@@ -37,7 +37,7 @@ package enum AgentManual {
         Recipe(
             phase: .prepare, name: "prepare-tracks", title: "Prepare the tracks",
             summary: "Add the tracks of a recording and route each one to an input device, an app, or a call.",
-            steps: "`devices` lists the input devices and `apps` the apps that can be a source; add a track with "
+            steps: "`devices` lists the input devices and `apps` the source apps; add a track with "
                 + "`track_add`; route it with `track_route` and `device` with `channels`, or `app`; for a call, "
                 + "`track_add_call`. Report each track and its source."),
         Recipe(
@@ -73,7 +73,7 @@ package enum AgentManual {
             phase: .produce, name: "add-sound", title: "Add a sound clip",
             summary: "Import a sound clip, such as music or a jingle, at a frame, and fade it.",
             steps: "the imported clip replaces the clips under it, so put it on a new track from `track_add` with the "
-                + "layout of the file, or in a range of a track that has no clip; "
+                + "layout of the file, or in an empty range of a track; "
                 + "`import` with `file` (an absolute path), `track`, and `at` (a frame) shapes the clip in one "
                 + "call: `offset` and `length` (frames of the made WAV) take a range of the file, `db` sets the gain "
                 + "relative to the file level, with no auto level, `fade_in` and `fade_out` set the fades, "
@@ -169,9 +169,6 @@ package enum AgentManual {
             + recipes.map { "- \($0.name): \($0.steps)" }.joined(separator: "\n") + "\n\n" + preRollLine + "\n"
             + rawLine + "\n\n" + reportLine
     }
-
-    /// The pre-roll of a take (decision 0070). Outside the core, which has no room.
-    static let preRollLine = "`record` takes `pre_roll` (0 to 10). CLI: `--pre-roll <seconds>`."
 
     /// What a role is and what reads it (decision 0060). In the skill only: the manual has no room
     /// under its 6000 characters.
@@ -292,6 +289,8 @@ package enum AgentManual {
             `dirigible model check <path>`. A file that the check refuses gives the reason and changes nothing.
 
             \(preRollLine)
+
+            \(rangeLine)
 
             \(roleLine)
 

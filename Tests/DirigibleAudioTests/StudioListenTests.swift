@@ -300,7 +300,7 @@ struct StudioListenTests {
             _ = await input(hal, "usb")
             try? await studio.listen(to: [])
         }
-        _ = try await studio.record(armed: ["t3"], playhead: 0, for: .seconds(2))
+        _ = try await studio.record(armed: ["t3"], playhead: 0, for: .open(.seconds(2)))
         await toggle.value
         await producer.wait()
         if listen {

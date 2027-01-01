@@ -61,6 +61,33 @@ extension EditRules {
 
     /// The range of `preRollSeconds`.
     package static let preRollRange = 0...10
+
+    /// The pre-roll of a take over a range when the call gives none: the speaker hears the words
+    /// before the range and comes in on time.
+    package static let rangePreRoll = 3
+
+    /// The take of `seconds`, or the one over the range from `playhead` to `until`. A range names both ends, so a call
+    /// that forgets its start replaces no audio.
+    package static func timedTake(seconds: Double?, until: Int?, playhead: Int?) throws(ToolError) -> TimedTake {
+        switch (seconds, until) {
+        case (nil, nil):
+            throw ToolError("Give seconds, the length of the take, or until, the end of the range to replace.")
+        case (_?, _?): throw ToolError("A take with until stops at the end of its range: leave out seconds.")
+        case (let seconds?, nil):
+            guard takeSeconds(seconds) != nil else {
+                throw ToolError("The seconds must be more than 0 and 86400 (24 h) or less.")
+            }
+            return .open(.seconds(seconds))
+        case (nil, let until?):
+            guard let playhead else {
+                throw ToolError("A range needs its two ends: give playhead, its start, with until, its end.")
+            }
+            guard until > playhead, until <= Frames.limit.count else {
+                throw ToolError("The end of the range (until) must be after the playhead, and 2^40 or less.")
+            }
+            return .fixed(until: Frames(until))
+        }
+    }
 }
 
 /// The window grant after a take start (decision 0050): its end on the wall clock, the take

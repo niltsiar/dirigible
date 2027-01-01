@@ -29,4 +29,18 @@ extension StudioPreRollTests {
         #expect(studio.transport == .recording(take: 1), "C11: the take goes on: \(studio.transport)")
         try await studio.stopRecording()
     }
+
+    /// C14: a take over the range from 2 s to 3 s, with 1 s of pre-roll: `t1` is silent in the range only, so the
+    /// speaker hears the old words after it.
+    @Test func theOldAudioPlaysAgainAfterTheRange() async throws {
+        let studio = try await studio()
+        _ = try await studio.startRecording(
+            armed: ["t1"], playhead: 96_000, for: .fixed(until: 144_000), preRoll: 1)
+
+        let out = await studio.renderOffline(frames: 144_000)
+
+        expectMix(out.map { Array($0[48_000..<96_000]) }, try mixWithoutT1(96_000..<144_000), "in the range")
+        expectMix(out.map { Array($0[96_000...]) }, try package.mix(144_000..<192_000), "after the range")
+        try await studio.stopRecording()
+    }
 }

@@ -41,7 +41,7 @@ struct RecordTests {
         defer { gate.open() }
         studio.environment.afterStart = { await gate.wait() }
         studio.environment.takeStop = { _, _ in }
-        let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0, for: .seconds(1)) }
+        let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0, for: .open(.seconds(1))) }
         await gate.entered()
         let stop = Task { try await studio.stopRecording() }
         await until("the stop begins") { studio.transport == .finalizing(take: 1) }
@@ -65,7 +65,7 @@ struct RecordTests {
         var clock = DeviceClock(hostNanos: Double(takeStart) - 500_000_000)
         input.play(clock.run(seconds: 3), takeStartIn: url)
 
-        let result = try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(seconds))
+        let result = try await studio.record(armed: ["t1"], playhead: 0, for: .open(.seconds(seconds)))
         await input.wait()
 
         #expect(result == TakeResult(take: 1, end: .requested, gaps: [:], secondCopy: nil))
@@ -91,7 +91,7 @@ struct RecordTests {
         input.play(clock.run(seconds: 3), takeStartIn: url)
         let done = StepCounter()
         let record = Task {
-            _ = try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(1))
+            _ = try await studio.record(armed: ["t1"], playhead: 0, for: .open(.seconds(1)))
             _ = done.next()
         }
         await gate.entered()
@@ -119,7 +119,7 @@ struct RecordTests {
         let hal = TestHAL([mic])
         let studio = try await studio(hal)
         let recorder = Task { @MainActor in
-            try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(seconds))
+            try await studio.record(armed: ["t1"], playhead: 0, for: .open(.seconds(seconds)))
         }
         await until("the take did not start") { studio.transport == .recording(take: 1) }
         let watch = Stopwatch()
@@ -148,7 +148,7 @@ struct RecordTests {
         }
 
         await #expect(throws: StudioError.busy) {
-            try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(60))
+            try await studio.record(armed: ["t1"], playhead: 0, for: .open(.seconds(60)))
         }
         try await other.value
 
@@ -183,7 +183,7 @@ struct RecordTests {
             clock.run(seconds: 12 + waitBound / .seconds(1)), pace: .realTime, flags: invalid ? [] : validTimes,
             takeStartIn: url)
 
-        let result = try await studio.record(armed: ["t1"], playhead: 0, for: invalid ? .seconds(1) : .seconds(12))
+        let result = try await studio.record(armed: ["t1"], playhead: 0, for: .open(.seconds(invalid ? 1 : 12)))
         await input.wait()
 
         #expect(result.gaps == (invalid ? ["t1": .deviceLost] : [:]))

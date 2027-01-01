@@ -62,13 +62,15 @@ extension Studio {
     }
 
     /// `startRecording`, which also returns the take and the generation that it started. A stop
-    /// can end that take before this call returns. With `length` (nanoseconds), each writer
-    /// ends with the sound of the take start + `length` (`DeviceWriter.end`), and `stop` is the
+    /// can end that take before this call returns. With `timed`, each writer
+    /// ends with the sound of the take start + its length (`DeviceWriter.end`), and `stop` is the
     /// host time of the timed stop (`timedTakeStop`). The end is set before the hand-over waits, so
     /// no drain writes past it. `beginRecording` writes its first and last line.
-    func startSteps(armed: [TrackID], playhead: Frames?, length: UInt64?, preRoll: Int?) async throws(StudioError) -> (
-        take: Int, generation: Int, stop: UInt64?
-    ) {
+    func startSteps(armed: [TrackID], playhead: Frames?, timed: TimedTake?, preRoll: Int?) async throws(StudioError)
+        -> (
+            take: Int, generation: Int, stop: UInt64?
+        )
+    {
         try checkIdle()
         guard pendingTake == nil else { throw .busy }
         isStarting = true
@@ -82,12 +84,17 @@ extension Studio {
             environment.log.note(.take, "write-chain", ["ms": .since(queued)])
             await settleBuffers()
             let playhead = await takePlayhead(stopped, playhead)
+            // Before the start: a conversion that traps after the save of <recording> would leave a
+            // pending take.
+            let length = timed.map { Self.saturatedNanos($0.length(from: playhead, sampleRate: session.sampleRate)) }
             let (started, free): (StartedTake, Int64)
             do throws(StudioError) {
                 (started, free) = try await prepareTake(
-                    of: session, lock: lock, armed: armed, playhead: playhead, environment: environment,
-                    recordings: recordings, endExport: exportEnd(),
-                    anchor: preRoll.map { preRollStep(seconds: $0, at: playhead, armed: armed) })
+                    of: session, lock: lock, armed: armed, playhead: playhead, range: timed?.range,
+                    environment: environment, recordings: recordings, endExport: exportEnd(),
+                    anchor: preRoll.map {
+                        preRollStep(seconds: $0, at: playhead, until: timed?.range?.end, armed: armed)
+                    })
             } catch {
                 if preRoll != nil { await endFaultedPreRoll(at: playhead) }
                 return .failure(error)

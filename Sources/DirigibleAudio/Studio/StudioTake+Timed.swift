@@ -1,19 +1,46 @@
 import DirigibleCore
 
+/// What a take with a length records over, and when it stops.
+public enum TimedTake: Hashable, Sendable {
+    /// From the playhead to the end of the take.
+    case open(Duration)
+    /// From the playhead to `until`. The take stops alone.
+    case fixed(until: Frames)
+
+    /// The time that a take over a range records after the end of the range: the crossfade there needs its first
+    /// frames, and the rest shows that a word goes on.
+    static let tail = Duration.seconds(2)
+
+    public var range: Recording.Range? {
+        switch self {
+        case .open: nil
+        case .fixed(let end): Recording.Range(end: end, length: .fixed)
+        }
+    }
+
+    /// The record time of the take from `playhead` on.
+    public func length(from playhead: Frames, sampleRate: Int) -> Duration {
+        switch self {
+        case .open(let length): length
+        case .fixed(let end): Duration.seconds(Double((end - playhead).count) / Double(sampleRate)) + Self.tail
+        }
+    }
+}
+
 /// The takes with a length: `dirigible record`, and the take of an agent.
 extension Studio {
-    /// Records a take for `duration`, then stops it, the call of `dirigible record`. With
+    /// Records the take `timed`, then stops it, the call of `dirigible record`. With
     /// `preRoll`, the take plays the pre-roll first, as `startRecording`. A disk-low stop, a stop
     /// from another caller, or a cancel of this call can end it early; then it returns soon after
     /// that end. It returns after the raw sweep job (decision 0071) of the take.
     /// Throws what `startRecording` throws, or the finalize error; then `lastTake` still has the
     /// result and the take stays pending.
-    public func record(armed: [TrackID], playhead: Frames, for duration: Duration, preRoll: Int? = nil)
+    public func record(armed: [TrackID], playhead: Frames, for timed: TimedTake, preRoll: Int? = nil)
         async throws(StudioError) -> TakeResult
     {
         // The generation, not the take number, tells this take from a new one that another
         // caller starts. The timer of the timed start stops the take (`timedTakeStop`).
-        let (take, mine) = try await beginTimed(armed: armed, playhead: playhead, duration: duration, preRoll: preRoll)
+        let (take, mine) = try await beginTimed(armed: armed, playhead: playhead, timed: timed, preRoll: preRoll)
         while generation == mine, transport == .recording(take: take) {
             // A cancel ends the take now, as an early end.
             do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
@@ -35,25 +62,22 @@ extension Studio {
         return lastTake
     }
 
-    /// `startRecording` for `duration`, the take of an agent (decision 0048). Each writer ends
-    /// with the sound of the take start H_T + `duration` (`DeviceWriter.end`), and `takeTimer` stops
+    /// `startRecording` for the take `timed`, the take of an agent (decision 0048). Each writer ends
+    /// with the sound of the take start H_T + the length (`DeviceWriter.end`), and `takeTimer` stops
     /// the take after the frames in flight (`timedTakeStop`). A stop before cancels the timer. Returns the take.
-    public func startRecording(armed: [TrackID], playhead: Frames?, for duration: Duration, preRoll: Int? = nil)
+    public func startRecording(armed: [TrackID], playhead: Frames?, for timed: TimedTake, preRoll: Int? = nil)
         async throws(StudioError) -> Int
     {
-        try await beginTimed(armed: armed, playhead: playhead, duration: duration, preRoll: preRoll).take
+        try await beginTimed(armed: armed, playhead: playhead, timed: timed, preRoll: preRoll).take
     }
 
     /// The timed start of `startRecording(armed:playhead:for:preRoll:)` and `record`, with the
     /// generation.
-    private func beginTimed(armed: [TrackID], playhead: Frames?, duration: Duration, preRoll: Int?)
+    private func beginTimed(armed: [TrackID], playhead: Frames?, timed: TimedTake, preRoll: Int?)
         async throws(StudioError) -> (take: Int, generation: Int)
     {
-        // Before the start: a conversion that traps after the save of <recording> would leave a
-        // pending take.
-        let length = Self.saturatedNanos(duration)
         let (take, mine, stop) = try await beginRecording(
-            armed: armed, playhead: playhead, length: length, preRoll: preRoll)
+            armed: armed, playhead: playhead, timed: timed, preRoll: preRoll)
         // A stop can end the take before the start returns: then no timer.
         guard transport == .recording(take: take), let stop else { return (take, mine) }
         let (wait, clock) = (environment.takeStop, environment.hostNanos)

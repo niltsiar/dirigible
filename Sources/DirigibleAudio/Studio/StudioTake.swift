@@ -233,7 +233,7 @@ extension Studio {
                 return takeError
             }
             do throws(StudioError) {
-                try await completeLogged(take, level: true, isCancelled: isCancelled, wav: wav, seconds: seconds)
+                try await completeLogged(take, level: true, wav: wav, seconds: seconds)
             } catch {
                 return error
             }
@@ -247,9 +247,9 @@ extension Studio {
 
     /// Finalize, the marker, the save, and the level of a stop off the main actor, then the outcome.
     /// Call it only in a `serialized` turn, so its save does not race another package write. A cancelled take has no
-    /// range reports.
+    /// range reports, also after Retry Finalize.
     func complete(
-        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false, isCancelled: Bool = false
+        _ take: Int, leavingUnreadable: Bool = false, level: Bool = false
     ) async throws(StudioError) {
         takeChain.begin(at: sessionRevision)  // Retry Finalize has no take start.
         defer { takeChain.end(at: sessionRevision) }
@@ -258,7 +258,7 @@ extension Studio {
         var outcome = await completeTake(
             of: session, lock: lock, recordings: recordings, previous: url, leavingUnreadable: leavingUnreadable,
             level: level, takeMarkers: takeMarkers)
-        if isCancelled { outcome.rangeReports = [] }
+        if let lastTake, lastTake.take == take, lastTake.isCancelled { outcome.rangeReports = [] }
         takeError = outcome.error
         if outcome.error == nil { takeEnded(outcome.session) } else { dropLiveTake() }
         try apply(outcome, name: .record)

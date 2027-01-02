@@ -37,11 +37,12 @@ import os
         }
     }
 
+    /// A made event matches the menu item only with the lower-case letter and the Shift flag.
     private func shiftP(in window: NSWindow, repeated: Bool = false) throws -> NSEvent {
         try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: "P", charactersIgnoringModifiers: "P", isARepeat: repeated, keyCode: 35))
+                context: nil, characters: "P", charactersIgnoringModifiers: "p", isARepeat: repeated, keyCode: 35))
     }
 
     /// Gives Shift-P to the window. AppKit gives the key to the focused view first and then to the menu.

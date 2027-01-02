@@ -8,8 +8,8 @@ import Testing
 /// has less audio before T. The Player reads the host clock at `hostNow` (R).
 extension StudioPreRollTests {
     /// The time in nanoseconds from R to the start of the node, and to H_T less the output term.
-    private func lead(at playhead: Frames, preRoll: Int) async throws -> (node: UInt64, take: UInt64) {
-        let studio = try await studio()
+    private func lead(_ studio: Studio, at playhead: Frames, preRoll: Int) async throws -> (node: UInt64, take: UInt64)
+    {
         _ = try await studio.startRecording(
             armed: ["t1"], playhead: playhead, for: .fixed(until: playhead + 48_000), preRoll: preRoll)
         let anchor = try #require(studio.session.recording?.takeStartHostTimeNanos)
@@ -31,8 +31,9 @@ extension StudioPreRollTests {
             (48_000, 1, 100_000_000, 1_100_000_000),
             (0, 0, 500_000_000, 500_000_000),
         ]
+        let studio = try await studio()
         for row in rows {
-            let lead = try await lead(at: row.playhead, preRoll: row.preRoll)
+            let lead = try await lead(studio, at: row.playhead, preRoll: row.preRoll)
             #expect(lead.node == row.node, "the node at \(row.playhead) with \(row.preRoll) s")
             #expect(lead.take == row.take, "T at \(row.playhead) with \(row.preRoll) s")
         }

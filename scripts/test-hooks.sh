@@ -59,7 +59,7 @@
 # of the key tree. The clone holds each object of the repo, so a read of an excluded path through
 # git (for example git show HEAD:docs/x.md) is outside the key: a hook test must not do it.
 # A pass appends "<key> <commit> <date>" to dirigible-hooks-stamp in the git common dir, and drops
-# the lines of other days. The next run with the same key prints "test-hooks: reuse <key>" and runs
+# the lines older than the day before. The next run with the same key prints "test-hooks: reuse <key>" and runs
 # no test. At the start, the script removes each key tree folder over one hour old.
 # The file key is the key with no test list. A passed test appends "<file key> <test> <date>" to
 # dirigible-hooks-files in the git common dir, and the write drops the lines of other days. A whole-list
@@ -232,11 +232,14 @@ key_tools="$({
 })"
 key="$(printf '%s\n%s\n%s\n' "$key_tree" "$key_list" "$key_tools" | shasum -a 256 | cut -c1-64)"
 file_key="$(printf '%s\n%s\n' "$key_tree" "$key_tools" | shasum -a 256 | cut -c1-64)"
-# The key holds the date, so only the lines of today can match: both writes drop the others. Each
-# write uses its own temporary file, so two passes never write one file.
+# The key holds the date. A push check also accepts a stamp of the day before (scripts/check-changed.sh), so the
+# stamp write keeps that day. No call reads a test record of another day. Each write uses its own temporary file,
+# so two passes never write one file.
 write_stamp() {
+    local oldest
+    oldest="$(date -j -v-1d -f %F "$today" +%F 2>/dev/null || date -d "$today -1 day" +%F)"
     stamp_new="$(mktemp "$stamp.XXXXXX")" &&
-        { grep " $today\$" "$stamp" 2>/dev/null; echo "$key $sha $today"; } > "$stamp_new" && mv "$stamp_new" "$stamp"
+        { awk -v oldest="$oldest" '$3 >= oldest' "$stamp" 2>/dev/null; echo "$key $sha $today"; } > "$stamp_new" && mv "$stamp_new" "$stamp"
     echo "test-hooks: wrote $key"
 }
 record_pass() {

@@ -18,9 +18,9 @@ mkdir -p "$tree/scripts" "$run/patches"
 cp "$here/proof-steps.sh" "$here/red-log.py" "$tree/scripts/"
 printf '#!/bin/bash\nexec "$@"\n' > "$tree/scripts/with-lock.sh"
 chmod +x "$tree/scripts/with-lock.sh"
-printf 'test-filter:\n\t@echo "bound [$(WAIT_LIMIT)]"; bash fake-tests.sh\n' > "$tree/Makefile"
+printf 'test-filter:\n\t@echo "bound [$(if $(filter command line,$(origin WAIT_LIMIT)),$(WAIT_LIMIT))]"; bash fake-tests.sh\n' > "$tree/Makefile"
 # The fake run: the tests fit and other. fit fails when core.txt says so. FAKE_LOG replaces the run with a failed one,
-# and HOLD names a file: the run goes on when it is gone.
+# and HOLD names a file: the run goes on when it is gone. As the real make, it takes WAIT_LIMIT only from the command line.
 cat > "$tree/fake-tests.sh" <<'EOF'
 touch "${HOLD:-/dev/null}"
 while [[ -n "${HOLD:-}" && -e "$HOLD" ]]; do sleep 0.1; done
@@ -226,11 +226,13 @@ code=$?
 [[ $code -eq 2 && "$out" == *'S4-locked.sh does not source'* && "$out" != *'S1 at'* ]] || fail "a file with no helper: exit $code: $out"
 
 # The tip run of a chain: all green suites, one time, before the first slice file.
+# chain <ID>...: a call of the script of $starter with these slice files; out and code hold the result.
+starter="$tree"
 chain() {
   local file files=()
   for file in "$@"; do files+=("$run/$file-locked.sh"); done
   rm -f "$run/logs/tip-green.log"
-  out="$("$tree/scripts/proof-steps.sh" "${files[@]}" 2>&1)"
+  out="$("$starter/scripts/proof-steps.sh" "${files[@]}" 2>&1)"
   code=$?
 }
 cp "$run/patches/S1-red.patch" "$run/patches/S2-red.patch"
@@ -239,8 +241,25 @@ slice S2 "green 'OtherTests FitTests'" "$red"
 chain S1 S2
 [[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' && "$out" == *'tip-green: exit 0, want zero: ok'*'S1-red: exit 2, want fails: ok'*'S2-red: exit 2, want fails: ok'* ]] ||
   fail "a chain with a good tip: exit $code: $out"
-grep -qxF "green 'FitTests OtherTests'" "$run/tip-locked.sh" || fail "the suites of the tip run: $(cat "$run/tip-locked.sh")"
+grep -qxF "WAIT_LIMIT=60 green 'FitTests OtherTests'" "$run/tip-locked.sh" || fail "the suites of the tip run: $(cat "$run/tip-locked.sh")"
 after 'a chain with a good tip'
+# The bound of a green line goes to its own run, and the largest one of the files to the tip run.
+slice S1 "WAIT_LIMIT=90 $green"
+slice S2 "WAIT_LIMIT=300 green 'OtherTests'"
+chain S1 S2
+[[ $code -eq 0 && "$(grep -h bound "$run/logs/tip-green.log" "$run/logs/S1-green.log" "$run/logs/S2-green.log" | paste -sd' ' -)" == 'bound [300] bound [90] bound [300]' ]] ||
+  fail "a chain with a hang bound before a green: exit $code, $(grep -h bound "$run/logs/tip-green.log" "$run/logs/S1-green.log" | paste -sd' ' -): $out"
+slice S1 "$green" "$red"
+slice S2 "green 'OtherTests FitTests'" "$red"
+# The script of another checkout starts the chain: each run is in the tree of the source lines.
+starter="$tmp/other"
+mkdir -p "$starter/scripts"
+cp "$here/proof-steps.sh" "$starter/scripts/"
+git init -q "$starter" && git -C "$starter" add . && git -C "$starter" commit -q -m other
+chain S1 S2
+[[ $code -eq 0 && "$out" == *"tip at $(g rev-parse work | cut -c1-9): 1 steps, 0 WRONG"*'proof-steps: 2 files, 0 WRONG' ]] || fail "a chain that another checkout starts: exit $code: $out"
+starter="$tree"
+after 'a chain that another checkout starts'
 g checkout -q -b fault
 echo long > "$tree/core.txt"
 g commit -q -a -m fault
@@ -269,6 +288,8 @@ commit="$(g rev-parse fault)" slice S2 "$green"
 refused_chain 'a commit that is not in the tip' 'S2-locked.sh (' S1 S2
 slice S2 'suites=FitTests' 'green "$suites"'
 refused_chain 'a green line with a variable' 'S2-locked.sh has a green line' S1 S2
+tree="$tmp/other" slice S2 "$green"
+refused_chain 'files of two trees' "S2-locked.sh runs in $tmp/other" S1 S2
 refused_chain 'a file with the name of the tip run' 'tip-locked.sh has the name of the tip run' S1 tip
 # After a KILL the tip is the branch of the mark, not the commit that the killed script left.
 hold_s1

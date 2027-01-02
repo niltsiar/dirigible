@@ -45,7 +45,7 @@ import Testing
     @Test func theRowNamesTheTracksOfTheTake() async throws {
         let (model, studio, _, _) = try await base.open()
         try studio.edit(ripple: false) { s throws(SessionError) in
-            try s.setRoute(Route.device(uid: "duo", channels: .mono(1)), track: "t3")
+            try s.setRoute(Route.device(uid: "duo", channels: .mono(2)), track: "t3")
         }
 
         let first = try await land(RecordSelectionTests.second, model, studio)

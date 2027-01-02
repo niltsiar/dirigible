@@ -6,12 +6,12 @@ Use: scripts/red-log.py <red log> [<green log>] <<'PLAN'
      PLAN
 The text is a part of the failure: an argument (`length → .fixed`), an expression, a value, or a place
 (`PassageTests.swift:40`). Spaces do not count. A name with no text stands for each failure of the test, and the text
-`crash` for a test that started and did not end. The line `compile-error <text>` plans a compile error, for the red of a
-new function.
+`crash` for a test that started and did not end. A plan of lines `compile-error <text>` is for the red of a new
+function: the log has a compile error with each text.
 Exit 1, with one line for each fault: a compile error, a crash that is not planned, a planned failure that the log does
 not have, and a planned failure that the green log also has, or whose test did not pass there. Exit 0: none of these. A
-failure that no line plans gives a note, `not planned: <test>`. Exit 2: no Swift Testing run in the log, no log, or no
-plan.
+failure that no line plans gives a note, `not planned: <test>`. Exit 2: no Swift Testing run in the log, no log, no
+plan, a `compile-error` with no text, or a plan that has one beside a test failure.
 """
 import re
 import sys
@@ -51,14 +51,20 @@ def main(red, green=None):
     plan = [(name, *rest) for name, *rest in (line.split(maxsplit=1) for line in sys.stdin if line.strip())]
     if not plan:
         raise NoRun("no planned failure on stdin")
+    compile_texts = ["".join(rest).strip() for name, *rest in plan if name == "compile-error"]
+    if compile_texts and len(compile_texts) < len(plan):
+        raise NoRun("a plan has compile errors or test failures, not both")
+    if not all(compile_texts):
+        raise NoRun("a compile-error line needs a text")
     log, failures, stop = read(red)
-    if plan[0][0] == "compile-error":
-        text = " ".join(plan[0][1:]).strip()
-        if any(text in error for error in COMPILE_ERROR.findall(log)):
-            print(f"red-log: {red}: ok, 1 planned")
-            return 0
-        print(f"red-log: {red}: {stop}" if stop else f"red-log: {red} has no compile error: {text}")
-        return 1
+    if compile_texts:
+        errors = COMPILE_ERROR.findall(log)
+        missing = [f"red-log: {red} has no compile error: {text}" for text in compile_texts
+                   if not any(text in error for error in errors)]
+        if missing and stop:
+            missing.append(f"red-log: {red}: {stop}")
+        print("\n".join(missing) or f"red-log: {red}: ok, {len(plan)} planned")
+        return 1 if missing else 0
     crashed = [name for name, *rest in plan if rest and rest[0].strip() == "crash" and stop == "crash"
                and event(log, "◇", name, "started") and not event(log, "[✔✘]", name, "(passed|failed) after")]
 

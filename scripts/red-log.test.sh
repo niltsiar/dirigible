@@ -36,6 +36,7 @@ printf '%s\n' "$start" '✔ Test fits(cover:) with 2 test cases passed after 0.1
 printf '%s\n' "$start" '✘ Test fits(cover:) recorded an issue with 1 argument cover → 107 ..< 110 at FitTests.swift:20:5: Expectation failed' "$fail_end" > "$tmp/same.log"
 printf '%s\n' "$start" '✔ Test other() passed after 0.1 seconds.' "$pass_end" > "$tmp/without.log"
 printf '%s\n' '[3/9] Compiling Core' '/tree/Sources/Core/A.swift:7:3: error: cannot find x in scope' 'error: fatalError' > "$tmp/compile.log"
+{ cat "$tmp/compile.log"; echo '/tree/Sources/Core/B.swift:9:1: error: missing return'; } > "$tmp/compile-2.log"
 printf '%s\n' "$start" '◇ Test fits(cover:) started.' '◇ Test other() started.' '✔ Test other() passed after 0.1 seconds.' \
   'Core/A.swift:7: Fatal error: Index out of range' > "$tmp/crash.log"
 printf '%s\n' "$start" '✔ Test run with 0 tests in 0 suites passed after 0.1 seconds.' > "$tmp/empty.log"
@@ -53,6 +54,13 @@ compare 'a green log that did not end' 1 'crash.log: crash' fits red.log crash.l
 compare 'a compile error' 1 'compile error: /tree/Sources/Core/A.swift:7:3: error: cannot find x in scope' fits compile.log
 compare 'a compile error that the plan names' 0 'ok, 1 planned' 'compile-error cannot find x in scope' compile.log green.log
 compare 'another compile error' 1 'compile error: /tree/Sources/Core/A.swift:7:3: error: cannot find x in scope' 'compile-error cannot find y' compile.log
+compare 'two planned compile errors' 0 'ok, 2 planned' $'compile-error cannot find x\ncompile-error missing return' compile-2.log
+compare 'two planned compile errors, and the log has the first' 1 'compile.log has no compile error: missing return' \
+  $'compile-error cannot find x\ncompile-error missing return' compile.log
+compare 'a compile error with no text' 2 'a compile-error line needs a text' $'compile-error cannot find x\ncompile-error' compile.log
+for mixed in $'compile-error cannot find x\nfits' $'fits\ncompile-error cannot find x'; do
+  compare 'a compile error beside a test failure' 2 'compile errors or test failures, not both' "$mixed" compile.log
+done
 compare 'a planned compile error in a log with a test run' 1 'red.log has no compile error: cannot find x' 'compile-error cannot find x' red.log
 compare 'a crash that is not planned' 1 'crash.log: crash, with no end of: fits' 'fits length → 4' crash.log
 out="$(cd "$tmp" && python3 "$tool" crash.log <<<$'fits length → 4\nother')"

@@ -32,14 +32,14 @@ struct RangeTakeClock: Equatable {
 
     /// `date`, which is the time `now`, and then each later change of the state. A tick comes 50 ms after its change,
     /// because a tick of SwiftUI that comes early would show the old second until the next tick. A `step` under 1 s adds
-    /// ticks between the changes.
+    /// ticks between the changes. SwiftUI draws no content for the last date of a schedule, so that date is no change.
     func ticks(at now: ContinuousClock.Instant = .now, date: Date = .now, every step: Double = 1) -> [Date] {
         func times(before last: ContinuousClock.Instant, for length: Duration) -> [ContinuousClock.Instant] {
             let count = Int((length / .seconds(step)).rounded(.up))
             return (0..<count).reversed().map { last.advanced(by: .seconds(-step * Double($0))) }
         }
         let later = (times(before: start, for: .seconds(preRoll)) + times(before: end, for: length)).filter { $0 > now }
-        return [date] + later.map { date.addingTimeInterval((($0 - now) / .seconds(1)) + 0.05) }
+        return [date] + later.map { date.addingTimeInterval((($0 - now) / .seconds(1)) + 0.05) } + [.distantFuture]
     }
 
     /// The text of the take banner. `table` gives the value of a key.

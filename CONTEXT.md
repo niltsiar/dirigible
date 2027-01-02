@@ -44,6 +44,10 @@ _Avoid_: captions file
 The name of the track that a word is on. Two tracks with one name are one speaker. An import does not keep the names of the speakers in a Podcasting 2.0 JSON file.
 _Avoid_: person, talker
 
+**Reply**:
+Less than 1 s of speech that starts inside a speech of another track. The Transcript tab shows it as an indented line with its speaker and time, and the other speech goes on under it with no new header.
+_Avoid_: backchannel, interjection
+
 **Cue**:
 One timed text unit of an imported WebVTT or SRT file, of a Podcasting 2.0 JSON file with a phrase in at least half of its segments, or of a Whisper JSON segment that has no word times. It has no word times of its own. A cue shows under the clip that holds its middle. A `transcript cut` of a cue removes the whole cue. A cut by time range shortens a cue when its middle stays, and removes it when its middle goes.
 _Avoid_: caption

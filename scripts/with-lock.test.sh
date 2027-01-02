@@ -17,7 +17,7 @@
 # (exit 124; a command that creates <lock>/shard-limit gets the column limit and keeps its exit), and --bench-mark (a marker in
 # dirigible-bench-marks/ blocks each lock-free call, a lock-free call keeps a file in dirigible-lock-free/ while it runs and the
 # marked call waits for it, a file of a reused pid, two marked calls that start together, the load wait, and the refusal of a
-# lock-class command). Each case uses a temporary repo with a worktree, so the lock of an outer
+# lock-class command), and the turn of a call that waited WITH_LOCK_TURN seconds. Each case uses a temporary repo with a worktree, so the lock of an outer
 # with-lock.sh call is not touched.
 # Run by `make test-hooks`.
 set -uo pipefail
@@ -27,7 +27,7 @@ tmp="$(mktemp -d)"
 holder="" child="" waiter="" inner="" other=""
 trap 'kill $holder $child $waiter $inner $other 2>/dev/null; chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT
 # The value of an outer with-lock.sh call names another lock.
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_BENCH_MARK WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD WITH_LOCK_BUILDERS_MIN WITH_LOCK_BUILDERS_FLOOR WITH_LOCK_RUN_ONLY BASE MAKEFLAGS SINCE
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_BENCH_MARK WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD WITH_LOCK_BUILDERS_MIN WITH_LOCK_BUILDERS_FLOOR WITH_LOCK_TURN WITH_LOCK_RUN_ONLY BASE MAKEFLAGS SINCE
 export WITH_LOCK_RETRY=0.1
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 # A pid variable can outlive its child, and the kernel can give the number to a process of another
@@ -81,6 +81,172 @@ until_true() {
 live() { sleep 60 & holder=$!; }
 hold() { live; mkdir "$lock" && echo "$holder" > "$lock/pid"; }
 dead() { ! kill -0 "$1" 2>/dev/null; }
+first="$repo/.git/dirigible-build-first" fake="$tmp/fake"
+mkdir -p "$fake"
+printf '#!/bin/bash\necho "$*" >> "%s"\nsleep 0.3\n' "$tmp/order" > "$fake/make"
+cp "$fake/make" "$fake/land.sh"
+chmod +x "$fake/make" "$fake/land.sh"
+clear_hold() { kill $holder $other 2>/dev/null; wait $holder $other 2>/dev/null; rm -rf "$lock"; holder="" other=""; }
+holds="$repo/.git/dirigible-build-holds.log" waiting="$repo/.git/dirigible-build-waiting"
+reset_builders() { clear_hold; rm -rf "$lock" "$waits" "$holds" "$waiting" "$first"; }
+# ago <minutes>: the ISO time of that many minutes ago, as the logs write it.
+ago() { date -r $(($(date +%s) - $1 * 60)) +%FT%T; }
+ta="$tmp/ta" tb="$tmp/tb" tc="$tmp/tc"
+mkdir -p "$ta" "$tb" "$tc"
+# capcall <tree dir> <command...>: an ordinary call from that tree; out and code hold the result.
+capcall() {
+  local dir="$1"
+  shift
+  out="$(cd "$dir" && WITH_LOCK_MAX_WAIT="${WITH_LOCK_MAX_WAIT:-2}" WITH_LOCK_RETRY=1 "$repo/scripts/with-lock.sh" "$@" 2>&1)"
+  code=$?
+}
+# holdline <minutes ago> <tree>: a hold line of 30 s that started that long ago.
+holdline() { printf '%s\t30\tmake test\t%s\n' "$(ago "$1")" "$2" >> "$holds"; }
+cap_text='the cap is 2 building trees'
+mkdir "$tmp/clockbin"
+printf '#!/bin/bash\n[[ "$1" == +%%s ]] && { cat "$FAKE_CLOCK"; exit; }\nexec /bin/date "$@"\n' > "$tmp/clockbin/date"
+chmod +x "$tmp/clockbin/date"
+
+# The turn of an ordinary call that waited WITH_LOCK_TURN seconds (default 1800). These cases come first,
+# and a failed one ends the test before the long cases, so its FAIL line comes early.
+turns="$repo/.git/dirigible-build-turns"
+new_case() { reset_builders; rm -rf "$turns"; rm -f "$tmp/ran" "$tmp/order"; }
+clock() { echo "$1" > "$tmp/clock.new" && mv -f "$tmp/clock.new" "$tmp/clock"; }
+order() { paste -sd'|' - < "$tmp/order" 2>/dev/null; }
+# queue <retry> <word>...: a call of the fake make under the fake clock, in the background, that waits
+# for the held lock. queued has its pid, and $limit its wait limit.
+queue() {
+  local every="$1"
+  shift
+  rm -f "$tmp/queue.out"
+  PATH="$tmp/clockbin:$PATH" FAKE_CLOCK="$tmp/clock" WITH_LOCK_MAX_WAIT="${limit:-0}" WITH_LOCK_RETRY="$every" \
+    "$repo/scripts/with-lock.sh" "$fake/make" "$@" > "$tmp/queue.out" 2>&1 &
+  queued=$! other="$other $!"
+  until_true 50 grep -q 'held by pid' "$tmp/queue.out" || fail "turn, $*: no wait line: $(cat "$tmp/queue.out")"
+}
+# turned <pid> <case>: the call writes its turn file. After one miss, the later cases wait less.
+turn_wait=50
+turned() { until_true $turn_wait test -e "$turns/$1" || { fail "turn, $2: no turn file"; turn_wait=5; }; }
+# ended <pid>...: waits until each call ends; code has the exit of the last one.
+ended() {
+  local p
+  for p in "$@"; do
+    until_true 50 dead "$p" || kill "$p"
+    wait "$p"
+    code=$?
+  done
+}
+# Two trees fill the cap, and a third one waits. With its turn it runs over the cap, and the next call of
+# each of the two trees still runs at once.
+new_case
+holdline 5 "$ta"
+holdline 3 "$tb"
+WITH_LOCK_TURN=1 WITH_LOCK_MAX_WAIT=10 WITH_LOCK_BUILDERS_FLOOR=0 capcall "$repo" touch "$tmp/ran"
+[[ $code -eq 0 && -e "$tmp/ran" ]] || fail "turn at the cap: exit $code (want 0): $out"
+[[ "$(tail -n 1 "$holds" | awk -F'\t' -v t="$repo_tree" '{ print NF, ($4 == t), $6 }')" == '6 1 nocap' && -z "$(ls "$turns" 2>/dev/null)" ]] ||
+  fail "turn at the cap: hold line [$(tail -n 1 "$holds")] (want nocap), turn files [$(ls "$turns" 2>/dev/null)]"
+for dir in "$ta" "$tb"; do
+  rm -f "$tmp/ran"
+  WITH_LOCK_BUILDERS_FLOOR=0 capcall "$dir" touch "$tmp/ran"
+  [[ $code -eq 0 && -e "$tmp/ran" && "$out" != *"$cap_text"* ]] || fail "turn at the cap: the next call of $dir: exit $code (want 0 at once): $out"
+done
+# A call under the limit, and 0, give no turn. Another word exits 2.
+for value in 3600 0; do
+  new_case
+  holdline 5 "$ta"
+  holdline 3 "$tb"
+  WITH_LOCK_TURN=$value capcall "$repo" touch "$tmp/ran"
+  [[ $code -eq 75 && ! -e "$tmp/ran" && ! -e "$turns" ]] || fail "WITH_LOCK_TURN=$value: exit $code (want 75), turn files [$(ls "$turns" 2>/dev/null)]: $out"
+done
+WITH_LOCK_TURN=x capcall "$repo" touch "$tmp/ran"
+[[ $code -eq 2 && ! -e "$tmp/ran" && "$out" == *"WITH_LOCK_TURN is 'x'"* ]] || fail "WITH_LOCK_TURN=x: exit $code (want 2): $out"
+# Of two old calls, the one that started first goes first, and of two with one start time the lower pid,
+# also when the other one polls more often. No cap stops them, so their hold lines have no nocap.
+for later in 5 0; do
+  new_case
+  hold
+  clock 1000000
+  queue 1 first
+  one=$queued
+  clock $((1000000 + later))
+  queue 0.05 second
+  clock 1001805
+  turned "$one" "two old calls, $later s apart, the first"
+  turned "$queued" "two old calls, $later s apart, the second"
+  rm -rf "$lock"
+  ended "$one" "$queued"
+  want='first|second'
+  [[ $later -gt 0 || $one -lt $queued ]] || want='second|first'
+  [[ "$(order)" == "$want" ]] || fail "turn, two old calls, $later s apart: order [$(order)] (want [$want])"
+  [[ "$(awk -F'\t' '{ print NF }' "$holds" | paste -sd' ' -)" == '4 4' ]] || fail "turn with no cap in its way: hold lines [$(cat "$holds")] (want no nocap)"
+done
+# A release call that starts after the turn file still goes first.
+new_case
+hold
+clock 1000000
+queue 0.05 old
+one=$queued
+clock 1001800
+turned "$one" 'before a release call'
+queue 1 check-changed BASE=x
+rm -rf "$lock"
+ended "$queued" "$one"
+[[ "$(order)" == 'check-changed BASE=x|old' ]] || fail "turn, a later release call: order [$(order)]"
+# The turn file of a dead pid, and of a pid that the kernel gave to another process, stop no call and go.
+new_case
+mkdir -p "$turns"
+/usr/bin/true &
+dead_pid=$!
+wait "$dead_pid"
+sleep 3600 & other=$!
+for file in "$turns/$dead_pid" "$turns/$other"; do printf 'Thu Jan  1 00:00:00 1970\n1\n' > "$file"; done
+capcall "$repo" touch "$tmp/ran"
+[[ $code -eq 0 && -e "$tmp/ran" && -z "$(ls "$turns")" ]] || fail "turn files of a dead and of a reused pid: exit $code (want 0), files [$(ls "$turns")]: $out"
+# A call that stops by TERM or at its wait limit removes its turn file, and a younger call runs.
+for stop in TERM:143 limit:75; do
+  new_case
+  hold
+  clock 1000000
+  limit=1900 queue 0.05 old
+  clock 1001800
+  turned "$queued" "a stop by ${stop%:*}"
+  if [[ $stop == TERM:* ]]; then kill -TERM "$queued"; else clock 1001900; fi
+  ended "$queued"
+  [[ $code -eq ${stop#*:} && ! -e "$turns/$queued" && ! -e "$tmp/order" ]] || fail "turn, a stop by ${stop%:*}: exit $code (want ${stop#*:}), turn files [$(ls "$turns" 2>/dev/null)], order [$(order)]"
+  rm -rf "$lock"
+  capcall "$repo" touch "$tmp/ran"
+  [[ $code -eq 0 && -e "$tmp/ran" ]] || fail "turn, a younger call after a stop by ${stop%:*}: exit $code: $out"
+done
+# A holder past its hold limit stops, and the old call goes before a younger one that polls more often.
+new_case
+clock 1000000
+PATH="$tmp/clockbin:$PATH" FAKE_CLOCK="$tmp/clock" WITH_LOCK_MAX_HOLD=1850 WITH_LOCK_HOLD_GRACE=1 "$repo/scripts/with-lock.sh" sleep 3600 > "$tmp/wait.out" 2>&1 &
+holder=$!
+until_true 50 test -s "$lock/child" || fail "turn, a holder past its limit: no holder: $(cat "$tmp/wait.out")"
+queue 1 old
+one=$queued
+clock 1001800
+turned "$one" 'a holder past its limit'
+queue 0.05 young
+clock 1009999
+ended "$holder"
+[[ $code -eq 124 ]] || fail "turn, a holder past its limit: exit $code (want 124): $(cat "$tmp/wait.out")"
+ended "$one" "$queued"
+[[ "$(order)" == 'old|young' ]] || fail "turn, a holder past its limit: order [$(order)]"
+# Only the take of an ordinary call reads a live turn file: no query and no release call does.
+new_case
+mkdir -p "$turns"
+sleep 3600 & other=$!
+{ LC_ALL=C TZ=UTC0 ps -o lstart= -p "$other" | sed 's/^ *//'; echo 1; } > "$turns/$other"
+out="$("$repo/scripts/with-lock.sh" --release-holder 2>&1)"
+code=$?
+[[ $code -eq 1 && -z "$out" ]] || fail "--release-holder beside a turn file: exit $code, [$out] (want 1, no text)"
+WITH_LOCK_MAX_WAIT=1 capcall "$repo" touch "$tmp/ran"
+[[ $code -eq 75 && ! -e "$tmp/ran" && "$out" == *"the older call pid $other takes "* ]] || fail "turn, a call that started later: exit $code (want 75, a line with the older call): $out"
+capcall "$repo" "$fake/make" check-changed BASE=x
+[[ $code -eq 0 && -s "$tmp/order" ]] || fail "turn, a release call beside a turn file: exit $code (want 0): $out"
+[[ $failures -eq 0 ]] || exit 1
+new_case
 
 # A free lock: the command runs with the lock held, and the lock is gone after.
 out="$("$repo/scripts/with-lock.sh" bash -c "cat '$lock/pid'" 2>&1)" || fail "free: exit $?: $out"
@@ -202,11 +368,6 @@ IFS=$'\t' read -r started seconds command held wtree < "$waits"
 # A release call (make check-changed BASE=<ref>, scripts/land.sh, make dmg) holds a ticket folder
 # dirigible-build-first/<pid> in the git common dir while it waits; an ordinary call does not take
 # the lock while a live ticket is there. The fake make and land.sh log their arguments.
-first="$repo/.git/dirigible-build-first" fake="$tmp/fake"
-mkdir -p "$fake"
-printf '#!/bin/bash\necho "$*" >> "%s"\nsleep 0.3\n' "$tmp/order" > "$fake/make"
-cp "$fake/make" "$fake/land.sh"
-chmod +x "$fake/make" "$fake/land.sh"
 # The ordinary waiter starts first and retries more often; the release waiter still runs first.
 rm -f "$tmp/order"
 mkdir "$lock" && echo "$holder" > "$lock/pid"
@@ -549,7 +710,6 @@ rm -f "$waits"
 # a mutation-pass.sh call, and a call with WITH_LOCK_MAX_WAIT=0 wait with no limit. A nested call
 # runs at once. The holder is a live sleep whose lock a timer removes after n seconds.
 hold_for() { hold; ( sleep "$1"; rm -rf "$lock" ) > /dev/null 2>&1 & other=$!; }
-clear_hold() { kill $holder $other 2>/dev/null; wait $holder $other 2>/dev/null; rm -rf "$lock"; holder="" other=""; }
 cp "$fake/make" "$fake/mutation-pass.sh"
 rm -f "$tmp/ran" "$tmp/order"
 hold_for 6
@@ -655,8 +815,6 @@ rm -rf "$lock"
 # The default limit with a fake clock: sleep adds its seconds to the clock and date +%s reads it. A
 # holder that stays gives exit 75 at 120 s, and one that goes at 119 s gives exit 0. The wait
 # sleeps the seconds that are left, so the retry of 7 s does not pass the limit.
-mkdir "$tmp/clockbin"
-printf '#!/bin/bash\n[[ "$1" == +%%s ]] && { cat "$FAKE_CLOCK"; exit; }\nexec /bin/date "$@"\n' > "$tmp/clockbin/date"
 cat > "$tmp/clockbin/sleep" << EOF
 #!/bin/bash
 now=\$((\$(cat "\$FAKE_CLOCK") + \${1%.*}))
@@ -664,7 +822,7 @@ echo \$now > "\$FAKE_CLOCK"
 [[ \$now -lt 1002000 ]] || kill -TERM \$PPID
 [[ -z "\${FAKE_RELEASE_AT:-}" || \$now -lt \$FAKE_RELEASE_AT ]] || rm -rf "$lock"
 EOF
-chmod +x "$tmp/clockbin/date" "$tmp/clockbin/sleep"
+chmod +x "$tmp/clockbin/sleep"
 hold
 echo 1000000 > "$tmp/clock"
 out="$(env -u WITH_LOCK_MAX_WAIT PATH="$tmp/clockbin:$PATH" FAKE_CLOCK="$tmp/clock" WITH_LOCK_RETRY=7 "$repo/scripts/with-lock.sh" touch "$tmp/ran" 2>&1)"
@@ -702,8 +860,6 @@ clear_hold
 # existing tree whose hold lines ended in the last WITH_LOCK_BUILDERS_MIN minutes (default 20) and
 # add up to WITH_LOCK_BUILDERS_FLOOR seconds or more (default 10), the live holder, and each live
 # waiter. A wait with 2 or more other trees prints the count.
-holds="$repo/.git/dirigible-build-holds.log" waiting="$repo/.git/dirigible-build-waiting"
-reset_builders() { clear_hold; rm -rf "$lock" "$waits" "$holds" "$waiting" "$first"; }
 # A make check-changed call whose targets build no Swift or lock each Swift call themselves
 # (check-docs, check-fast, static, test-app, lint, format, none, test, test-filter, or a word with =), and a make
 # test-hooks call with a HOOK_TESTS= word, run at once with no lock, no wait line, and no hold line,
@@ -1761,8 +1917,6 @@ code=$?
 [[ $code -eq 75 ]] || fail "a command that is not read-only waits: exit $code (want 75): $out"
 reset_builders
 
-# ago <minutes>: the ISO time of that many minutes ago, as the logs write it.
-ago() { date -r $(($(date +%s) - $1 * 60)) +%FT%T; }
 /usr/bin/true &
 dead_pid=$!
 wait "$dead_pid"
@@ -1893,19 +2047,7 @@ reset_builders
 # call, a nested call, and a marker call run at the cap; so does a call with WITH_LOCK_NO_CAP=1,
 # which writes its wait and hold lines with the last column nocap. The trees are real folders, as
 # the cap skips a path that does not exist.
-ta="$tmp/ta" tb="$tmp/tb" tc="$tmp/tc"
-mkdir -p "$ta" "$tb" "$tc"
 git -C "$repo" worktree add -q "$tmp/wt2" 2>/dev/null
-# capcall <tree dir> <command...>: an ordinary call from that tree; out and code hold the result.
-capcall() {
-  local dir="$1"
-  shift
-  out="$(cd "$dir" && WITH_LOCK_MAX_WAIT="${WITH_LOCK_MAX_WAIT:-2}" WITH_LOCK_RETRY=1 "$repo/scripts/with-lock.sh" "$@" 2>&1)"
-  code=$?
-}
-# holdline <minutes ago> <tree>: a hold line of 30 s that started that long ago.
-holdline() { printf '%s\t30\tmake test\t%s\n' "$(ago "$1")" "$2" >> "$holds"; }
-cap_text='the cap is 2 building trees'
 reset_builders
 holdline 5 "$ta"
 holdline 3 "$tb"

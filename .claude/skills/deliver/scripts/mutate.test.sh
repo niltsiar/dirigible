@@ -7,8 +7,8 @@
 # file, restores the file on SIGINT, SIGTERM, and SIGHUP, also when killpg raises EPERM and when the
 # stop lands while the test starts, and in a git tree holds a lock that a second run refuses,
 # refuses an --expect text that Swift Testing never prints before the build, and reports an exit 75
-# of the build or test as LOCK WAIT. A lone call runs under scripts/with-lock.sh once. Run by
-# `make test-hooks`.
+# of the build or test as LOCK WAIT. A lone call runs under scripts/with-lock.sh once. --regrade
+# grades a WRONG FAILURE log again with no build. Run by `make test-hooks`.
 set -uo pipefail
 unset MUTATION_PASS_HELD
 mutate="$(cd "$(dirname "$0")" && pwd)/mutate.py"
@@ -73,6 +73,78 @@ got="$("$mutate" --expect 'not in the output' "$file" 'a = 1' 'a = 2' "$tmp/log"
 [[ "$(sed -n 2p <<<"$got")" == '✘ Test t1() recorded an issue: (x → nil) == 1' ]] || { echo "FAIL: WRONG FAILURE: no failing line after the result: $got"; failures=$((failures + 1)); }
 [[ "$got" == *'error: line 10'* && "$got" != *'line 11 failed'* && "$got" != *'plain line'* ]] || { echo "FAIL: WRONG FAILURE: not the first 10 failing lines: $got"; failures=$((failures + 1)); }
 test="grep -q 'a = 1' '$file' || { echo 'expected a = 1'; exit 1; }"
+
+# --regrade compares another text with a log that ends in WRONG FAILURE. The issue line of the first test is from a
+# real log. The second test has a message line, and the third one is not in the --exact names.
+relog="$tmp/regrade.log"
+regrade_log() {
+  cat > "$relog" <<'LOG'
+# mutation of Sources/StudioTake.swift
+# + '_ = cancel'
+# test: WAIT_LIMIT=60 scripts/test-filter.sh --skip-build --exact aCancelOfASlowStartLeavesNoClip aSecondCase
+# expect: 'takeClip(studio) == nil → false'
+◇ Test aCancelOfASlowStartLeavesNoClip() started.
+✘ Test aCancelOfASlowStartLeavesNoClip() recorded an issue at StudioPreRollTests+Cancel.swift:113:9: Expectation failed: (takeClip(studio) == nil && studio.rangeReports == [] → false) && (!studio.canUndo → <not evaluated>)
+✘ Test aCancelOfASlowStartLeavesNoClip() failed after 0.689 seconds with 1 issue.
+✘ Test aSecondCase() recorded an issue at CutTests.swift:9:9: Expectation failed: (count → 2) == 1
+↳ the clip of the cancel
+✔ Test aThirdCase() passed after 0.1 seconds.
+✘ Test anotherCase() recorded an issue at CutTests.swift:20:9: Expectation failed: (rows → [1]) == []
+LOG
+  printf '# result: %s\n' "$1" >> "$relog"
+}
+# regrades <name> <text> <place of its issue>: exit 0, the issue line in the output, and three new lines in the log.
+regrades() {
+  local name="$1" text="$2" place="$3" got code
+  cp "$relog" "$relog.before"
+  got="$("$mutate" --regrade "$relog" --expect "$text" 2>&1)"
+  code=$?
+  [[ $code -eq 0 && "$got" == "killed: $relog"$'\n'"✘ Test "*" at $place: "* ]] \
+    || { echo "FAIL: regrade, $name: exit $code: $got"; failures=$((failures + 1)); }
+  [[ "$(diff "$relog.before" "$relog" | sed -n 's/^> //p')" == "# regrade, old text: $(sed -n 's/^# expect: //p' "$relog.before")
+# regrade, new text: '$text'
+# result: killed" && "$(diff "$relog.before" "$relog")" != *$'\n<'* ]] \
+    || { echo "FAIL: regrade, $name: the log ends in $(tail -3 "$relog")"; failures=$((failures + 1)); }
+}
+# keeps <name> <text> <reason>: exit 2 with the reason, and the log has the same bytes.
+keeps() {
+  local name="$1" text="$2" reason="$3" got code
+  cp "$relog" "$relog.before"
+  got="$("$mutate" --regrade "$relog" --expect "$text" 2>&1)"
+  code=$?
+  [[ $code -eq 2 && "$got" == "mutate: $reason"* ]] || { echo "FAIL: regrade, $name: exit $code: $got"; failures=$((failures + 1)); }
+  cmp -s "$relog.before" "$relog" || { echo "FAIL: regrade, $name: the log changed"; failures=$((failures + 1)); }
+}
+regrade_log 'WRONG FAILURE'
+regrades 'the printed text' 'studio.rangeReports == [] → false' StudioPreRollTests+Cancel.swift:113:9
+keeps 'a log that is killed' 'studio.rangeReports == [] → false' 'the last result of'
+regrade_log 'WRONG FAILURE'
+regrades 'a message line' 'the clip of the cancel' CutTests.swift:9:9
+regrade_log 'BUILD FAILED'
+keeps 'a log of a failed build' 'studio.rangeReports == [] → false' 'the last result of'
+regrade_log 'WRONG FAILURE'
+no_issue='no issue of the --exact tests'
+keeps 'the old text' 'takeClip(studio) == nil → false' "$no_issue"
+keeps 'a text of the header' '_ = cancel' "$no_issue"
+keeps 'a text of a progress line' 'failed after 0.689' "$no_issue"
+keeps 'a text of another test' '(rows → [1]) == []' "$no_issue"
+keeps 'the place of an issue' 'CutTests.swift:9' "$no_issue"
+keeps 'the words of each issue' 'Expectation failed:' "$no_issue"
+keeps 'an empty text' '' 'the expected text is empty'
+# A test with an argument (a real line too): the values of the arguments stand before the place.
+cat > "$relog" <<'LOG'
+# test: scripts/test-filter.sh --skip-build --exact theBufferDropsOnlyPastItsBound
+# expect: 'atBound == []'
+✘ Test theBufferDropsOnlyPastItsBound(bound:) recorded an issue with 1 argument bound → .bytes at SecondCopyWriterTests.swift:300:9: Expectation failed: (atBound → [DirigibleAudio.SecondCopyReport.tooSlow(arm: 1)]) == []
+# result: WRONG FAILURE
+LOG
+keeps 'the value of an argument' '.bytes at' "$no_issue"
+keeps 'a text of the result line' 'WRONG FAILURE' "$no_issue"
+regrades 'a test with an argument' '(atBound → [' SecondCopyWriterTests.swift:300:9
+# A trap ends the test with no issue line.
+printf '%s\n' '# test: scripts/test-filter.sh --exact aTrap' "# expect: 'x == 1'" '◇ Test aTrap() started.' \
+  'Fatal error: out of range' '# result: WRONG FAILURE' > "$relog"
+keeps 'a log with no issue line' 'Fatal error: out of range' "$no_issue"
 
 # --timeout: a test that runs past the limit is killed with its process group and counts as a kill.
 check() {
@@ -231,6 +303,12 @@ got="$(cd "$tmp/locked" && MUTATION_PASS_HELD=1 "$mutate" x.txt 'a = 1' 'a = 2' 
 printf '#!/bin/bash\necho call >> "$LOCK_COUNT"\nexit 75\n' > "$tmp/locked/scripts/with-lock.sh"
 got="$(cd "$tmp/locked" && "$mutate" x.txt 'a = 1' 'a = 2' "$tmp/log" "$lbuild" "grep -q 'a = 1' x.txt" 2>&1)"
 [[ $? -eq 75 && "$(cat "$tmp/locked/x.txt")" == "$(cat "$file")" ]] || { echo "FAIL: a lock wait over its limit: exit $?, [$got]"; failures=$((failures + 1)); }
+# --regrade runs nothing, so it takes no lock.
+: > "$LOCK_COUNT"
+regrade_log 'WRONG FAILURE'
+got="$(cd "$tmp/locked" && "$mutate" --regrade "$relog" --expect '(count → 2) == 1' 2>&1)"
+[[ $? -eq 0 && "$got" == killed* && ! -s "$LOCK_COUNT" ]] \
+  || { echo "FAIL: regrade in a tree with a lock: [$got], with-lock.sh calls $(wc -l < "$LOCK_COUNT" | tr -d ' '), not 0"; failures=$((failures + 1)); }
 unset LOCK_COUNT
 rm -rf "$tmp/locked"
 

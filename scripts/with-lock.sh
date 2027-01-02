@@ -166,7 +166,8 @@
 # does not take, wait for, or remove the lock. A value that is not in the pid file waits as usual.
 # scripts/proof-steps.sh puts other commits and patches in its tree. While a live one holds the tree of this
 # call (the mark proof-steps.pid in the git folder of the tree), the call exits 2 and runs nothing, also a
-# lock-free call and a call that waits. A call that the proof script started runs.
+# lock-free call and a call that waits. A call that the proof script started runs. This stops only a command
+# that did not start yet: a proof script can still start in a tree where a build runs, and change its files.
 # cost.sh and wiki.py build nothing: the call exits 2 at once with a message, before any wait, so a
 # transcript scan never queues behind a push check (DLV-157).
 # scripts/lock-words.sh holds the word rules of the lock-free make call (lock_make_words, hooks_pass),

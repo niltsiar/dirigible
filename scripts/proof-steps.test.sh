@@ -253,6 +253,11 @@ after 'a test that fails one time at the tip'
 head -2 "$tmp/two-runs.log" > "$tmp/crash.log"
 FAKE_LOG="$tmp/crash.log" chain S1 S2
 [[ $code -ne 0 && "$out" == *'these tests fail: aMainActorHold'* && "$out" != *S1-tip-again* ]] || fail "a crash at the tip: exit $code: $out"
+# A suite that is gone at the tip: no test failed, and the test-filter: line gives its name.
+echo 'test-filter: no test ID matches GoneTests' > "$tmp/gone.log"
+FAKE_LOG="$tmp/gone.log" chain S1 S2
+[[ $code -ne 0 && "$out" == *'no slice file ran: S1-tip at '*'test-filter: no test ID matches GoneTests'*'proof-steps: 2 files, 1 WRONG: S1-tip-locked.sh' ]] ||
+  fail "a suite that is gone at the tip: exit $code: $out"
 chain S1 S2 S1-tip
 [[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' ]] || fail "a chain with the tip file of an earlier one: exit $code: $out"
 chain S1-tip
@@ -306,7 +311,9 @@ chain S1
 [[ $code -eq 0 && ! -e "$run/logs/S1-tip-green.log" ]] || fail "one file alone: exit $code: $out"
 slice S3 'step check zero true'
 chain S3 S3
-[[ $code -eq 0 && ! -e "$run/logs/S3-tip-green.log" ]] || fail "files with no green line: exit $code: $out"
+[[ $code -eq 0 && ! -e "$run/logs/S3-tip-green.log" && "$(head -1 <<<"$out")" == *'no green line: S3-locked.sh S3-locked.sh' ]] || fail "files with no green line: exit $code: $out"
+chain S1 S3
+[[ $code -eq 0 && -e "$run/logs/S1-tip-green.log" && "$(head -1 <<<"$out")" == *'no green line: S3-locked.sh' ]] || fail "one file of a chain with no green line: exit $code: $out"
 # refused_chain <name> <text> <file>...: exit 2 with the text, and no run.
 refused_chain() {
   chain "${@:3}"

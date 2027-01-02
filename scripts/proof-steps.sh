@@ -22,11 +22,11 @@
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
 # files that are WRONG. With two files or more it first runs the suites of all green lines one time at the tip of the
 # branch, as the slice file <first slice>-tip-locked.sh beside the first file, with the largest WAIT_LIMIT of these lines,
-# else 60. The tests that fail there run one more time, as <first slice>-tip-again. When they fail again, or the run had a
-# crash, no other file runs, and the last line counts the tip file as one WRONG file. A file that a chain made is no slice
-# file, so a call with *-locked.sh leaves it out. The tree is the one of the source lines, the same in each file. Each
-# commit must be in the tip, and each source line and green line must be plain text, else the exit is 2 before any run.
-# scripts/proof-steps.test.sh tests it.
+# else 60. It names the files with no green line: that run leaves them out. The tests that fail there run one more time, as
+# <first slice>-tip-again. When they fail again, or the run had a crash, no other file runs, and the last line counts the
+# tip file as one WRONG file. A file that a chain made is no slice file, so a call with *-locked.sh leaves it out.
+# The tree is the one of the source lines, the same in each file. Each commit must be in the tip, and each source line and
+# green line must be plain text, else the exit is 2 before any run. scripts/proof-steps.test.sh tests it.
 set -euo pipefail
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
@@ -54,7 +54,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     }
     count=0 names="" suites=""
     if [[ $# -gt 1 ]]; then
-        run="$(cd "$(dirname "$1")" && pwd)" tree="" tip=HEAD limit=""
+        run="$(cd "$(dirname "$1")" && pwd)" tree="" tip=HEAD limit="" bare=""
         from="^source +['\"]?(.+)/scripts/proof-steps\.sh['\"]? +([^ ]+) *\$"
         plain="^(WAIT_LIMIT=([1-9][0-9]*) )?green +['\"]?([A-Za-z0-9_./ ]+)['\"]? *\$"
         for file; do
@@ -70,14 +70,16 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
             fi
             [[ "$own" == "$tree" ]] || refuse "$file runs in $own, and ${1##*/} in $tree"
             git -C "$tree" merge-base --is-ancestor "$commit" "$tip" 2> /dev/null || refuse "the commit of $file ($commit) is not in the tip ${tip:0:9}"
+            greens="$(grep -E '^(WAIT_LIMIT=[^ ]+ )?green ' "$file")" || { bare+=" ${file##*/}"; continue; }
             while IFS= read -r line; do
                 [[ "$line" =~ $plain ]] || refuse "$file has a green line with no plain suite names: $line"
                 [[ "${BASH_REMATCH[2]:-0}" -le "${limit:-0}" ]] || limit="${BASH_REMATCH[2]}"
                 for suite in ${BASH_REMATCH[3]}; do
                     [[ " $suites " == *" $suite "* ]] || suites+="${suites:+ }$suite"
                 done
-            done < <(grep -E '^(WAIT_LIMIT=[^ ]+ )?green ' "$file")
+            done <<<"$greens"
         done
+        [[ -z "$bare" ]] || echo "proof-steps: the tip run leaves out the files with no green line:$bare"
     fi
     if [[ -n "$suites" ]]; then
         first="$(basename "$1" -locked.sh)-tip"
@@ -94,6 +96,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
                 echo "proof-steps: at the tip ${tip:0:9} these tests fail: $failed. No slice file ran. Fix the test, or run one file alone to leave the tip run out"
             else
                 echo "proof-steps: the tip run did not pass, and no slice file ran: $(tail -1 "$log")"
+                ! grep -q "^$first-green: " "$log" || grep '^test-filter: ' "$tests" || :
             fi
         fi
     fi

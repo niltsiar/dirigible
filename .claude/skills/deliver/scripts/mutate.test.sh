@@ -216,6 +216,9 @@ cat > "$tmp/Tests/Suite/CutTests.swift" <<'SWIFT'
     @Test func aNestedComma() { #expect(f(a, b) == c) }
     @Test func aTwoBodyName() { #expect(ready) }
     @Test func anAndCondition() { #expect(x == 1 && y == 2) }
+    @Test func anOrCondition() { #expect(x == 1 || y == 2) }
+    @Test func aThreePartAnd() { #expect(x == 1 && y == 2 && z == 3) }
+    @Test func anAndBesideOr() { #expect(x == 1 && y == 2 || z == 3) }
     @Test func aTryCondition() { #expect(try await load() == 3) }
     @Test func aLiteralLeft() { #expect([] == rows(model)) }
     @Test func aCommentArgument() { #expect(a == b, "a == b") }
@@ -252,6 +255,10 @@ allows() {
 refuses 'the source of a comparison' 'rows(model) == []' aUserCutShowsNoRow
 refuses 'a comparison in the second body of one name' 'count(x) == 3' aTwoBodyName
 refuses 'a comparison with a comma in its operand' 'f(a, b) == c' aNestedComma
+# The last && or || splits the condition: (x == 1 && y == 2 → true) && (z == 3 → false).
+refuses 'a text over &&' 'x == 1 && y == 2' anAndCondition
+refuses 'a text over ||' 'x == 1 || y == 2' anOrCondition
+refuses 'a text over the last && of three parts' 'y == 2 && z == 3' aThreePartAnd
 arrow=$'\xe2\x86\x92'
 fail_with() { echo "echo 'boom'; exit 1 # --exact $1"; }
 allows 'a printed operand with its value' "(rows(model) $arrow " "$(fail_with aUserCutShowsNoRow)"
@@ -261,6 +268,8 @@ allows 'Expectation failed:' 'Expectation failed:' "$(fail_with aUserCutShowsNoR
 allows 'the interpolated message of a helper' 'before the first tick: edge' "$(fail_with aHelperMessage)"
 allows 'the same text in the comment argument' 'a == b' "$(fail_with aCommentArgument)"
 allows 'an operand of a top-level &&' 'x == 1' "$(fail_with anAndCondition)"
+allows 'the left side of three parts' 'x == 1 && y == 2' "$(fail_with aThreePartAnd)"
+allows 'a condition with && and ||' 'y == 2 || z == 3' "$(fail_with anAndBesideOr)"
 allows 'a condition with try and await' 'load() == 3' "$(fail_with aTryCondition)"
 allows 'a comparison that an operand of && also holds' 'rows.count == 0' "$(fail_with aCountBesideAnd)"
 allows 'a comparison that a condition with try also holds' 'load() == 3' "$(fail_with aLoadBesideTry)"

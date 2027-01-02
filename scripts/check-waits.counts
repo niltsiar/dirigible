@@ -24,3 +24,5 @@ Sources/DirigibleApp/SessionWindow+Find.swift	1	VoiceOver says the count 500 ms 
 Tests/DirigibleTests/TranscriptFindBenchmark.swift	4	A bench: it reads the clock around one letter and one correction
 Tests/DirigibleTests/TranscriptTextBenchmark.swift	11	A bench reads the clock around each span that it times
 Sources/DirigibleAudio/Studio/StudioTake+Timed.swift	2	The wait of dirigible record polls the end of its take every 50 ms, and the end of a start by another caller every 10 ms
+Tests/DirigibleTests/RangeTakeTextTests.swift	2	The countdown test compares the start of the range with the time of the press, and the other line makes instants
+Tests/DirigibleTests/RecordSelectionTests.swift	1	The sleep of a day holds the automatic stop of a take until the test ends the take

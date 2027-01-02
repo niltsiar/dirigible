@@ -15,6 +15,8 @@ final class CountingHAL: Sendable {
     private let counts = OSAllocatedUnfairLock(initialState: (attaches: 0, cleanDetaches: 0))
     private let inputs = OSAllocatedUnfairLock(initialState: [DeviceInput]())
     private let detachHold = OSAllocatedUnfairLock<DispatchSemaphore?>(initialState: nil)
+    /// The host time of the first record of `feed`. Nil gives the time of the call.
+    let soundStart = OSAllocatedUnfairLock<(@MainActor @Sendable () -> UInt64?)?>(initialState: nil)
 
     var attaches: Int { counts.withLock { $0.attaches } }
     var isFree: Bool { counts.withLock { $0.attaches == $0.cleanDetaches } }
@@ -64,7 +66,7 @@ final class CountingHAL: Sendable {
     }
 
     /// Pushes `seconds` of stereo silence into the ring of the last attached input, as the IOProc
-    /// does: records of 10 ms from now. The device writer drains them into the take. The writer
+    /// does: records of 10 ms from `soundStart` on. The device writer drains them into the take. The writer
     /// attaches on its queue after the transport change, so it first waits (60 s limit) until an
     /// input is attached and not detached.
     @MainActor func feed(seconds: Double) async {
@@ -74,7 +76,7 @@ final class CountingHAL: Sendable {
             return
         }
         input.ring.setRate(48_000)
-        let start = AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())
+        let start = soundStart.withLock({ $0 })?() ?? hostNanosNow()
         for n in 0..<Int(seconds * 100) {
             var time = AudioTimeStamp()
             time.mSampleTime = Double(n * 480)

@@ -225,6 +225,59 @@ out="$("$tree/scripts/proof-steps.sh" "$run/S1-locked.sh" "$run/S4-locked.sh" 2>
 code=$?
 [[ $code -eq 2 && "$out" == *'S4-locked.sh does not source'* && "$out" != *'S1 at'* ]] || fail "a file with no helper: exit $code: $out"
 
+# The tip run of a chain: all green suites, one time, before the first slice file.
+chain() {
+  local file files=()
+  for file in "$@"; do files+=("$run/$file-locked.sh"); done
+  rm -f "$run/logs/tip-green.log"
+  out="$("$tree/scripts/proof-steps.sh" "${files[@]}" 2>&1)"
+  code=$?
+}
+cp "$run/patches/S1-red.patch" "$run/patches/S2-red.patch"
+slice S1 "$green" "$red"
+slice S2 "green 'OtherTests FitTests'" "$red"
+chain S1 S2
+[[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' && "$out" == *'tip-green: exit 0, want zero: ok'*'S1-red: exit 2, want fails: ok'*'S2-red: exit 2, want fails: ok'* ]] ||
+  fail "a chain with a good tip: exit $code: $out"
+grep -qxF "green 'FitTests OtherTests'" "$run/tip-locked.sh" || fail "the suites of the tip run: $(cat "$run/tip-locked.sh")"
+after 'a chain with a good tip'
+g checkout -q -b fault
+echo long > "$tree/core.txt"
+g commit -q -a -m fault
+chain S1 S2
+[[ $code -ne 0 && "$out" == *'these tests fail: fit. No slice file ran. Fix the test'* && "$out" != *'S1-green'* && "$out" != *'S2-green'* ]] ||
+  fail "a chain with a fault at the tip: exit $code: $out"
+[[ "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: tip-locked.sh' ]] || fail "the last line of a chain with a fault at the tip: $out"
+g checkout -q work
+after 'a chain with a fault at the tip'
+touch "$tree/stray"
+chain S1 S2
+rm "$tree/stray"
+[[ $code -ne 0 && "$out" == *'no slice file ran: tip at '*' 1 WRONG: tip-stop'* && "$out" != *'Fix the test'* && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: tip-locked.sh' ]] ||
+  fail "a tip run that stops with no failed test: exit $code: $out"
+chain S1
+[[ $code -eq 0 && ! -e "$run/logs/tip-green.log" ]] || fail "one file alone: exit $code: $out"
+slice S3 'step check zero true'
+chain S3 S3
+[[ $code -eq 0 && ! -e "$run/logs/tip-green.log" ]] || fail "files with no green line: exit $code: $out"
+# refused_chain <name> <text> <file>...: exit 2 with the text, and no run.
+refused_chain() {
+  chain "${@:3}"
+  [[ $code -eq 2 && "$out" == *"$2"* && "$out" != *' want '* ]] || fail "$1: exit $code, want 2 with '$2': $out"
+}
+commit="$(g rev-parse fault)" slice S2 "$green"
+refused_chain 'a commit that is not in the tip' 'S2-locked.sh (' S1 S2
+slice S2 'suites=FitTests' 'green "$suites"'
+refused_chain 'a green line with a variable' 'S2-locked.sh has a green line' S1 S2
+refused_chain 'a file with the name of the tip run' 'tip-locked.sh has the name of the tip run' S1 tip
+# After a KILL the tip is the branch of the mark, not the commit that the killed script left.
+hold_s1
+kill_s1
+slice S2 "$green"
+chain S1 S2
+[[ $code -eq 0 && "$out" == *"tip at $(g rev-parse work | cut -c1-9): 1 steps, 0 WRONG"* ]] || fail "a chain after a KILL: exit $code: $out"
+after 'a chain after a KILL'
+
 # The real with-lock.sh, in a repo with a second worktree. The step of R1 makes a call and then runs until the file go.
 real="$tmp/real" side="$tmp/side"
 mkdir -p "$real/scripts"

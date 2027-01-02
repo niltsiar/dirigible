@@ -19,7 +19,10 @@
 # The tree must be clean. At the end it is on its branch again, unless it has a change that no step owns. After a KILL,
 # the next good run puts it there: the mark file in the git folder holds the script, the branch, and the patch that is on.
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
-# files that are WRONG. scripts/proof-steps.test.sh tests it.
+# files that are WRONG. With two files or more it first runs the suites of all green lines one time at the tip of the
+# branch, as the slice file tip-locked.sh beside the first file. When that run fails, no other file runs, and the last
+# line counts tip-locked.sh as one WRONG file. Each commit must be in the tip, and each green line must have its suites
+# as plain text, else the exit is 2 before any run. scripts/proof-steps.test.sh tests it.
 set -euo pipefail
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
@@ -27,10 +30,45 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     for file; do
         grep -q '^source .*/proof-steps\.sh' "$file" || { echo "proof-steps: $file does not source scripts/proof-steps.sh" >&2; exit 2; }
     done
-    count=0 names=""
-    for file; do
-        bash "$file" || { count=$((count + 1)); names+=" ${file##*/}"; }
-    done
+    refuse() { echo "proof-steps: $1" >&2; exit 2; }
+    count=0 names="" suites=""
+    if [[ $# -gt 1 ]]; then
+        tree="$(cd "$(dirname "$0")/.." && pwd)" run="$(cd "$(dirname "$1")" && pwd)" tip=HEAD
+        # After a KILL of an earlier script the tree is detached, and line 2 of the mark has its branch.
+        mark="$(git -C "$tree" rev-parse --absolute-git-dir)/proof-steps.pid"
+        git -C "$tree" symbolic-ref -q HEAD > /dev/null || [[ ! -f "$mark" ]] || tip="$(sed -n 2p "$mark")"
+        tip="$(git -C "$tree" rev-parse --verify "$tip^{commit}")" || refuse "no commit at the tip of the branch"
+        plain="^green +['\"]?([A-Za-z0-9_./ ]+)['\"]? *\$"
+        for file; do
+            [[ "${file##*/}" != tip-locked.sh ]] || refuse "$file has the name of the tip run"
+            commit="$(sed -nE "s/^source .*\/proof-steps\.sh['\"]? +([^ ]+) *\$/\1/p" "$file")"
+            git -C "$tree" merge-base --is-ancestor "$commit" "$tip" 2> /dev/null || refuse "the commit of $file ($commit) is not in the tip ${tip:0:9}"
+            while IFS= read -r line; do
+                [[ "$line" =~ $plain ]] || refuse "$file has a green line with no plain suite names: $line"
+                for suite in ${BASH_REMATCH[1]}; do
+                    [[ " $suites " == *" $suite "* ]] || suites+="${suites:+ }$suite"
+                done
+            done < <(grep -E '^(WAIT_LIMIT=[^ ]+ )?green ' "$file")
+        done
+    fi
+    if [[ -n "$suites" ]]; then
+        printf '%s\n' '#!/bin/bash' "source '$tree/scripts/proof-steps.sh' $tip" "green '$suites'" > "$run/tip-locked.sh"
+        mkdir -p "$run/logs"
+        if ! bash "$run/tip-locked.sh" | tee "$run/logs/tip-run.log"; then
+            count=1 names=" tip-locked.sh"
+            failed="$(sed -n 's/^tip-green: .*, failed \(.*\): WRONG$/\1/p' "$run/logs/tip-run.log")"
+            if [[ -n "$failed" ]]; then
+                echo "proof-steps: at the tip ${tip:0:9} these tests fail: $failed. No slice file ran. Fix the test, or run one file alone to leave the tip run out"
+            else
+                echo "proof-steps: the tip run did not pass, and no slice file ran: $(tail -1 "$run/logs/tip-run.log")"
+            fi
+        fi
+    fi
+    if [[ $count -eq 0 ]]; then
+        for file; do
+            bash "$file" || { count=$((count + 1)); names+=" ${file##*/}"; }
+        done
+    fi
     echo "proof-steps: $# files, $count WRONG${names:+:$names}"
     [[ $count -eq 0 ]]
     exit

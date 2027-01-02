@@ -164,6 +164,9 @@
 # The command gets DIRIGIBLE_BUILD_LOCK=<pid of this call>. A call that finds this value in the pid
 # file (a nested call, for example swift-test.sh under make test) runs its command at once, and
 # does not take, wait for, or remove the lock. A value that is not in the pid file waits as usual.
+# scripts/proof-steps.sh puts other commits and patches in its tree. While a live one holds the tree of this
+# call (the mark proof-steps.pid in the git folder of the tree), the call exits 2 and runs nothing, also a
+# lock-free call and a call that waits. A call that the proof script started runs.
 # cost.sh and wiki.py build nothing: the call exits 2 at once with a message, before any wait, so a
 # transcript scan never queues behind a push check (DLV-157).
 # scripts/lock-words.sh holds the word rules of the lock-free make call (lock_make_words, hooks_pass),
@@ -498,6 +501,22 @@ fi
 tree="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 # A mutation pass builds the tree of its first argument, whatever the working directory is.
 if [[ "${1##*/}" == mutation-pass.sh && $# -ge 2 ]]; then tree="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null || echo "$tree")"; fi
+# proof_hold: exits 2 while a live proof script that is no parent of this call holds the tree (header).
+# Line 1 of its mark is "<pid> <start time> <script>".
+proof_mark="$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null)/proof-steps.pid"
+proof_hold() {
+    local owner pid up=$$
+    { read -r owner < "$proof_mark"; } 2>/dev/null || return 0
+    pid="${owner%% *}"
+    [[ "$owner" == "$pid $(pstart "$pid") "* ]] || return 0
+    while [[ "$up" =~ ^[0-9]+$ && $up -gt 1 ]]; do
+        [[ "$up" != "$pid" ]] || return 0
+        up="$(ps -o ppid= -p "$up" 2>/dev/null | tr -d ' ')"
+    done
+    echo "with-lock: the proof script ${owner##*/} (pid $pid) holds $tree and changes its files; run the command again when that script ends" >&2
+    exit 2
+}
+proof_hold
 # ahead: the ticket of a live release call other than this one. A ticket of a dead pid goes.
 ticket=""
 ahead() {
@@ -621,6 +640,7 @@ wait_limit() {
 short=""
 pause() {
     local left nap="${short:-$retry}"
+    proof_hold
     if [[ $max -gt 0 ]]; then
         left=$((max - ($(date +%s) - start)))
         [[ $left -gt 0 ]] || stop75 "$@"
@@ -734,6 +754,7 @@ stop_free() {
 }
 run_lock_free() {
     local err status end=""
+    proof_hold
     err="$(mktemp)"
     trap 'fork_said; rm -f "$err" "$err.limit" ${lf:+"$lf"} ${mark:+"$mark"}' EXIT
     trap 'stop_free 130' INT
@@ -959,6 +980,7 @@ while :; do
         if capped; then if [[ -n "$turn" ]]; then nocap=1; else blocked=1; fi; fi
     fi
     if [[ -z "$blocked" ]] && { [[ -n "$ticket" ]] || { ! ahead && ! turn_ahead; }; } && ! lock_there; then
+        proof_hold
         take_lock "$@"
         case $? in
             0) break ;;

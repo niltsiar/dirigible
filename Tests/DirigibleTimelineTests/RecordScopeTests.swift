@@ -13,7 +13,10 @@ struct RecordScopeTests {
 
     static func withInputs(_ session: Session, tracks: [TrackID] = ["t1", "t2"]) throws -> Session {
         var session = session
-        for track in tracks { try session.setRoute(.device(uid: "mic", channels: .mono(1)), track: track) }
+        for id in tracks {
+            let stereo = session.track(id)?.layout == .stereo
+            try session.setRoute(.device(uid: "mic", channels: stereo ? .stereo(1, 2) : .mono(1)), track: id)
+        }
         return session
     }
 

@@ -1155,6 +1155,15 @@ for form in "${unlimited_forms[@]}"; do
     || { echo "FAIL: the subagent block names no bash file or no hand-back form of deliver Phase 7: $form"; failures=$((failures + 1)); }
   expect allow "$form"
 done
+# A small WITH_LOCK_TURN gives a new call the turn of an old one, and a turn passes the cap of two building trees.
+for form in 'WITH_LOCK_TURN=1 scripts/with-lock.sh make x' 'export WITH_LOCK_TURN=1; scripts/with-lock.sh make x' \
+  "bash -c 'WITH_LOCK_MAX_WAIT=60 WITH_LOCK_TURN=1 scripts/with-lock.sh make x'"; do
+  expect_agent block "$form"
+  grep -q 'sets WITH_LOCK_TURN in a subagent' "$tmp/agent.err" || { echo "FAIL: the subagent block does not name WITH_LOCK_TURN: $form"; failures=$((failures + 1)); }
+  expect allow "$form"
+done
+expect_agent block 'WITH_LOCK_TURN=1 scripts/swift-test.sh --filter ATests'
+expect_agent allow "rg -n 'WITH_LOCK_TURN=1' scripts/with-lock.sh"
 # Only the lead runs the hooks pass, detached: a subagent call of it blocks and names
 # scripts/detach.sh and deliver Phase 7. A HOOK_TESTS= word is the plain lock-free call, which a
 # subagent runs.

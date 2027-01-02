@@ -51,7 +51,12 @@ compare 'the same failure in the green log' 1 'same.log also has the planned fai
 compare 'a planned test that the green log lacks' 1 'without.log has no pass of fits' fits red.log without.log
 compare 'a green log that did not end' 1 'crash.log: crash' fits red.log crash.log
 compare 'a compile error' 1 'compile error: /tree/Sources/Core/A.swift:7:3: error: cannot find x in scope' fits compile.log
-compare 'a crash that is not planned' 1 'crash.log: crash' 'fits length → 4' crash.log
+compare 'a compile error that the plan names' 0 'ok, 1 planned' 'compile-error cannot find x in scope' compile.log green.log
+compare 'another compile error' 1 'compile error: /tree/Sources/Core/A.swift:7:3: error: cannot find x in scope' 'compile-error cannot find y' compile.log
+compare 'a planned compile error in a log with a test run' 1 'red.log has no compile error: cannot find x' 'compile-error cannot find x' red.log
+compare 'a crash that is not planned' 1 'crash.log: crash, with no end of: fits' 'fits length → 4' crash.log
+out="$(cd "$tmp" && python3 "$tool" crash.log <<<$'fits length → 4\nother')"
+[[ "$out" == 'red-log: crash.log: crash, with no end of: fits' ]] || { echo "FAIL: one line for a crash: $out"; failures=$((failures + 1)); }
 compare 'a planned crash' 0 'ok, 1 planned' 'fits crash' crash.log
 compare 'a planned crash of a test that ended' 1 'crash.log: crash' 'other crash' crash.log
 compare 'a planned crash in a log that ended' 1 'does not have the planned failure: fits crash' 'fits crash' red.log

@@ -6,7 +6,8 @@ Use: scripts/red-log.py <red log> [<green log>] <<'PLAN'
      PLAN
 The text is a part of the failure: an argument (`length → .fixed`), an expression, a value, or a place
 (`PassageTests.swift:40`). Spaces do not count. A name with no text stands for each failure of the test, and the text
-`crash` for a test that started and did not end.
+`crash` for a test that started and did not end. The line `compile-error <text>` plans a compile error, for the red of a
+new function.
 Exit 1, with one line for each fault: a compile error, a crash that is not planned, a planned failure that the log does
 not have, and a planned failure that the green log also has, or whose test did not pass there. Exit 0: none of these. A
 failure that no line plans gives a note, `not planned: <test>`. Exit 2: no Swift Testing run in the log, no log, or no
@@ -17,6 +18,7 @@ import sys
 
 # The build prints absolute paths. Lint and the type check print relative ones, and their logs are no test run.
 COMPILE_ERROR = re.compile(r"^/.*\.swift:\d+:\d+: error: .*", re.MULTILINE)
+STARTED = re.compile(r'^◇ Test (?!run |case )"?([^("]+).* started\.', re.MULTILINE)
 ISSUE = re.compile(r'✘ Test "?([^("]+).*? recorded an issue')
 
 
@@ -50,14 +52,24 @@ def main(red, green=None):
     if not plan:
         raise NoRun("no planned failure on stdin")
     log, failures, stop = read(red)
+    if plan[0][0] == "compile-error":
+        text = " ".join(plan[0][1:]).strip()
+        if any(text in error for error in COMPILE_ERROR.findall(log)):
+            print(f"red-log: {red}: ok, 1 planned")
+            return 0
+        print(f"red-log: {red}: {stop}" if stop else f"red-log: {red} has no compile error: {text}")
+        return 1
     crashed = [name for name, *rest in plan if rest and rest[0].strip() == "crash" and stop == "crash"
                and event(log, "◇", name, "started") and not event(log, "[✔✘]", name, "(passed|failed) after")]
 
     def has(line, failure):
         return line[0] == failure[0] and "".join("".join(line[1:]).split()) in failure[1]
 
+    if stop == "crash":
+        names = dict.fromkeys(name.strip() for name in STARTED.findall(log))
+        stop += ", with no end of: " + ", ".join(name for name in names if not event(log, "[✔✘]", name, "(passed|failed) after"))
     faults = [f"{red}: {stop}"] if stop and not crashed else []
-    if not stop or stop == "crash":
+    if not stop or crashed:
         faults += [f"{red} does not have the planned failure: {' '.join(line).strip()}" for line in plan
                    if line[0] not in crashed and not any(has(line, failure) for failure in failures)]
     if green:

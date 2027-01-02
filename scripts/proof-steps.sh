@@ -1,0 +1,131 @@
+#!/bin/bash
+# Run the proofs of a slice. The last line gives the count and the names of the steps with a wrong result (WRONG), and
+# the exit is then not 0. An early stop is WRONG too.
+# A slice file <run folder>/<slice>-locked.sh holds only data, and it runs in the tree of this script at <commit>:
+#   source <worktree>/scripts/proof-steps.sh <commit>
+#   green '<suite> <suite>'
+#   broken red '<suite>' <<'PLAN'
+#   <test name> <text of one planned failure, as scripts/red-log.py reads it>
+#   PLAN
+# green                     the tests of a filter pass. It comes first: each planned failure must pass in its log.
+# broken <name> <filter>    the same with patches/<slice>-<name>.patch on. The tests fail as the plan on stdin says.
+#                           The patch of a red is the code before the slice: git diff <commit> <commit>^ -- Sources
+#                           WAIT_LIMIT=<s> before it gives the hang bound of its waits, else 60 s.
+# step <name> <zero|nonzero> <command>...   another command, with scripts/with-lock.sh before it when it builds.
+# The output goes to logs/<slice>-<name>.log, and the result lines to stdout and logs/<slice>-status.txt.
+# The tree must be clean. At the end it is on its branch again, unless it has a change that no step owns.
+# For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
+# files that are WRONG. scripts/proof-steps.test.sh tests it.
+set -euo pipefail
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    [[ $# -gt 0 ]] || { echo "usage: scripts/proof-steps.sh <slice file>..." >&2; exit 2; }
+    for file; do
+        grep -q '^source .*/proof-steps\.sh' "$file" || { echo "proof-steps: $file does not source scripts/proof-steps.sh" >&2; exit 2; }
+    done
+    count=0 names=""
+    for file; do
+        bash "$file" || { count=$((count + 1)); names+=" ${file##*/}"; }
+    done
+    echo "proof-steps: $# files, $count WRONG${names:+:$names}"
+    [[ $count -eq 0 ]]
+    exit
+fi
+
+slice="$(basename "$0" -locked.sh)"
+run="$(cd "$(dirname "$0")" && pwd)"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+mkdir -p "$run/logs"
+status=/dev/null
+hold="$(git rev-parse --absolute-git-dir)/proof-steps.pid"
+commit="$1" back="" held="" patch="" steps=0 count=0 names=""
+
+say() { echo "$1" | tee -a "$status"; }
+wrong() { count=$((count + 1)); names+=" $1"; }
+stop() { say "$slice: $1"; exit 1; }
+clean() { [[ "$(git rev-parse HEAD)" == "$commit" && -z "$(git status --porcelain)" ]]; }
+unpatch() { [[ -z "$patch" ]] || git apply -R "$patch"; patch=""; }
+
+finish() {
+    local code=$?
+    set +e
+    unpatch
+    if [[ -n "$back" ]]; then
+        if clean; then
+            git checkout -q "$back" || code=1
+        else
+            say "$slice: the tree changed during the run, and it stays as it is: $(git rev-parse --short HEAD) $(git status --porcelain | head -5)"
+            [[ $code -ne 0 ]] || code=1
+        fi
+    fi
+    [[ -z "$held" ]] || rm -f "$hold"
+    if [[ $code -ne 0 ]]; then
+        say "$slice-stop: exit $code before the end: WRONG"
+        wrong "$slice-stop"
+    elif [[ $steps -eq 0 ]]; then
+        wrong no-step
+    fi
+    say "$slice at ${commit:0:9}: $steps steps, $count WRONG${names:+:$names}"
+    # A bare exit in this trap gives the status from before the trap.
+    [[ $count -eq 0 ]] || exit 1
+}
+trap finish EXIT
+trap 'exit 143' TERM INT HUP
+
+# The start time tells a live script from another process with its old pid.
+started() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2> /dev/null; }
+if ! (set -C; echo "$$ $(started $$) $0" > "$hold") 2> /dev/null; then
+    owner="$(cat "$hold")"
+    pid="${owner%% *}"
+    [[ "$owner" != "$pid $(started "$pid") "* ]] || stop "${owner##*/} holds this tree (pid $pid)"
+    echo "$$ $(started $$) $0" > "$hold"
+fi
+held=1
+status="$run/logs/$slice-status.txt"
+: > "$status"
+[[ -z "$(git status --porcelain)" ]] || stop "the tree is not clean: $(git status --porcelain | head -5)"
+commit="$(git rev-parse --verify "$1^{commit}")"
+back="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)"
+git checkout -q --detach "$commit"
+
+step() {
+    local name="$slice-$1" want="$2" code=0 result=ok note=""
+    local log="$run/logs/$name.log"
+    shift 2
+    [[ "$want" == zero || "$want" == nonzero ]] || stop "$name: the wanted exit is zero or nonzero, not $want"
+    [[ -n "$patch" ]] || clean || stop "the tree changed before $name"
+    "$@" < /dev/null > "$log" 2>&1 || code=$?
+    case "$want $code" in
+        'zero 0') ;;
+        zero*)
+            result=WRONG
+            note="$(LC_ALL=C sed -nE 's/^✘ Test "?([^("]+).* recorded an issue.*/\1/p' "$log" | sort -u | tr '\n' ' ')"
+            note="${note:+, failed ${note% }}" ;;
+        # No run, no end, or no command: nothing failed as planned.
+        'nonzero 0' | 'nonzero 75' | 'nonzero 124' | 'nonzero 126' | 'nonzero 127') result=WRONG ;;
+    esac
+    if [[ -n "$patch" ]]; then
+        local compared=0
+        python3 scripts/red-log.py "$log" ${passed:+"$passed"} <<<"$plan" 2>&1 | tee -a "$status" || compared=$?
+        [[ $compared -eq 0 ]] || { result=WRONG; note=", red-log exit $compared"; }
+    fi
+    steps=$((steps + 1))
+    [[ $result == ok ]] || wrong "$name"
+    say "$name: exit $code, want $want$note: $result"
+}
+
+passed="" plan=""
+green() {
+    step green zero scripts/with-lock.sh make test-filter FILTER="$1"
+    passed="$run/logs/$slice-green.log"
+}
+
+broken() {
+    plan="$(cat)"
+    [[ -n "$plan" ]] || stop "$slice-$1 has no planned failure on stdin"
+    clean || stop "the tree changed before $slice-$1"
+    git apply "$run/patches/$slice-$1.patch" || stop "the patch of $slice-$1 does not apply"
+    patch="$run/patches/$slice-$1.patch"
+    step "$1" nonzero scripts/with-lock.sh make WAIT_LIMIT="${WAIT_LIMIT:-60}" test-filter FILTER="$2"
+    unpatch
+}

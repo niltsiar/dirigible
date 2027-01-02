@@ -214,6 +214,7 @@ HOOK_TESTS = \
 	scripts/check-string-swap.test.sh \
 	scripts/test-helper.test.sh \
 	scripts/typecheck.test.sh \
+	scripts/proof-steps.test.sh \
 	scripts/red-log.test.sh \
 	.claude/hooks/skill-guard.test.sh \
 	.claude/skills/deliver/scripts/usage-mode.test.sh \

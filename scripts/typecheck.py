@@ -11,7 +11,7 @@ when one of them needs the other, or a patch that it cannot read: the line says 
 are checked. The compile flags come from the build manifest of this tree, else of another worktree.
 Exit 0: no error. 1: an error. 2: it cannot check, or not each patch.
 A hand-back file must stop at 1 and go on to the build at 2, and make gives 2 for both. Its line, after
-the cd to the worktree, with --patch <file>... for its patches (bash 3.2 needs the exit, also with set -e):
+the source line of scripts/proof-steps.sh, with --patch <file>... for its patches (bash 3.2 needs the exit, also with set -e):
   WITH_LOCK_NO_CAP=1 scripts/with-lock.sh python3 scripts/typecheck.py || [ $? -eq 2 ] || exit 1
 """
 import glob

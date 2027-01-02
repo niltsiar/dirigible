@@ -11,7 +11,8 @@
 # broken <name> <filter>    the same with patches/<slice>-<name>.patch on. The tests fail as the plan on stdin says.
 #                           The patch of a red is the code before the slice: git diff <commit> <commit>^ -- Sources
 #                           WAIT_LIMIT=<s> before it gives the hang bound of its waits, else 60 s.
-# step <name> <zero|nonzero> <command>...   another command, with scripts/with-lock.sh before it when it builds.
+# step <name> zero <command>...           another command, with scripts/with-lock.sh before it when it builds.
+# step <name> fails '<text>' <command>... a command that must fail, with this text in its log.
 # The output goes to logs/<slice>-<name>.log, and the result lines to stdout and logs/<slice>-status.txt.
 # The tree must be clean. At the end it is on its branch again, unless it has a change that no step owns.
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
@@ -89,43 +90,50 @@ back="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)"
 git checkout -q --detach "$commit"
 
 step() {
-    local name="$slice-$1" want="$2" code=0 result=ok note=""
+    local name="$slice-$1" want="$2" text="" code=0 result=ok note="" compared=0
     local log="$run/logs/$name.log"
     shift 2
-    [[ "$want" == zero || "$want" == nonzero ]] || stop "$name: the wanted exit is zero or nonzero, not $want"
+    case "$want" in
+        zero) ;;
+        fails)
+            text="$1"
+            shift
+            [[ "$text" == *[![:space:]]* ]] || stop "$name has no planned text" ;;
+        *) stop "$name: the wanted result is zero or fails, not $want" ;;
+    esac
     [[ -n "$patch" ]] || clean || stop "the tree changed before $name"
     "$@" < /dev/null > "$log" 2>&1 || code=$?
-    case "$want $code" in
-        'zero 0') ;;
-        zero*)
+    if [[ $want == zero ]]; then
+        if [[ $code -ne 0 ]]; then
             result=WRONG
             note="$(LC_ALL=C sed -nE 's/^✘ Test "?([^("]+).* recorded an issue.*/\1/p' "$log" | sort -u | tr '\n' ' ')"
-            note="${note:+, failed ${note% }}" ;;
-        # No run, no end, or no command: nothing failed as planned.
-        'nonzero 0' | 'nonzero 75' | 'nonzero 124' | 'nonzero 126' | 'nonzero 127') result=WRONG ;;
-    esac
-    if [[ -n "$patch" ]]; then
-        local compared=0
-        python3 scripts/red-log.py "$log" ${passed:+"$passed"} <<<"$plan" 2>&1 | tee -a "$status" || compared=$?
-        [[ $compared -eq 0 ]] || { result=WRONG; note=", red-log exit $compared"; }
+            note="${note:+, failed ${note% }}"
+        fi
+    elif [[ -n "$patch" ]]; then
+        python3 scripts/red-log.py "$log" ${passed:+"$passed"} <<<"$text" 2>&1 | tee -a "$status" || compared=$?
+        [[ $compared -eq 0 ]] || note=", red-log exit $compared"
+    elif [[ "$(< "$log")" != *"$text"* ]]; then
+        note=", the log does not have the planned text"
     fi
+    [[ $want == zero || ( $code -ne 0 && -z "$note" ) ]] || result=WRONG
     steps=$((steps + 1))
     [[ $result == ok ]] || wrong "$name"
     say "$name: exit $code, want $want$note: $result"
 }
 
-passed="" plan=""
+passed=""
 green() {
     step green zero scripts/with-lock.sh make test-filter FILTER="$1"
     passed="$run/logs/$slice-green.log"
 }
 
 broken() {
+    local plan
     plan="$(cat)"
     [[ -n "$plan" ]] || stop "$slice-$1 has no planned failure on stdin"
     clean || stop "the tree changed before $slice-$1"
     git apply "$run/patches/$slice-$1.patch" || stop "the patch of $slice-$1 does not apply"
     patch="$run/patches/$slice-$1.patch"
-    step "$1" nonzero scripts/with-lock.sh make WAIT_LIMIT="${WAIT_LIMIT:-60}" test-filter FILTER="$2"
+    step "$1" fails "$plan" scripts/with-lock.sh make WAIT_LIMIT="${WAIT_LIMIT:-60}" test-filter FILTER="$2"
     unpatch
 }

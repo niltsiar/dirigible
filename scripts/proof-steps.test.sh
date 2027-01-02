@@ -73,25 +73,28 @@ proves() {
   after "$name"
 }
 green="green 'FitTests'" red="broken red 'FitTests' <<<'fit length → 9'"
+refusal="step refusal fails 'is refused' bash -c 'echo it is refused; exit 1'"
 
-proves 'a green, a red, and a step that fails as planned' 0 '3 steps, 0 WRONG' 'S1-red: exit 2, want nonzero: ok' \
-  "$green" "$red" 'step refusal nonzero false'
-[[ "$(cat "$run/logs/S1-status.txt")" == *$'\nS1-refusal: exit 1, want nonzero: ok\nS1 at '* && -s "$run/logs/S1-red.log" ]] ||
+proves 'a green, a red, and a step that fails as planned' 0 '3 steps, 0 WRONG' 'S1-red: exit 2, want fails: ok' \
+  "$green" "$red" "$refusal"
+[[ "$(cat "$run/logs/S1-status.txt")" == *$'\nS1-refusal: exit 1, want fails: ok\nS1 at '* && -s "$run/logs/S1-red.log" ]] ||
   fail "the status file and the log: $(cat "$run/logs/S1-status.txt")"
 grep -qxF 'bound [60]' "$run/logs/S1-red.log" || fail "the hang bound of a red: $(head -1 "$run/logs/S1-red.log")"
 proves 'a red with its own hang bound' 0 '1 steps, 0 WRONG' '' "WAIT_LIMIT=300 $red"
 grep -qxF 'bound [300]' "$run/logs/S1-red.log" || fail "the given hang bound of a red: $(head -1 "$run/logs/S1-red.log")"
 proves 'the steps run at the commit of the slice' 0 '1 steps, 0 WRONG' '' 'step content zero grep -qx short core.txt'
 proves 'a zero step that fails' 1 '2 steps, 1 WRONG: S1-check' 'S1-check: exit 1, want zero: WRONG' 'step check zero false' "$green"
-proves 'a nonzero step that exits 0' 1 '1 steps, 1 WRONG: S1-check' 'exit 0, want nonzero: WRONG' 'step check nonzero true'
-for code in 75 124 126 127; do
-  proves "a nonzero step with exit $code" 1 '1 steps, 1 WRONG: S1-check' "exit $code, want nonzero: WRONG" "step check nonzero bash -c 'exit $code'"
+proves 'a step that must fail and exits 0' 1 '1 steps, 1 WRONG: S1-check' 'S1-check: exit 0, want fails: WRONG' "step check fails refused echo refused"
+# A command that was refused (64, 75), killed (124, 137), or not started (2, 126, 127, 128).
+for code in 2 64 75 124 126 127 128 137; do
+  proves "a step with exit $code and no planned text" 1 '1 steps, 1 WRONG: S1-check' \
+    "S1-check: exit $code, want fails, the log does not have the planned text: WRONG" "step check fails 'is refused' bash -c 'echo it was; exit $code'"
 done
-proves 'a control that breaks no test' 1 '2 steps, 1 WRONG: S1-same' 'S1-same: exit 0, want nonzero, red-log exit 1: WRONG' \
+proves 'a control that breaks no test' 1 '2 steps, 1 WRONG: S1-same' 'S1-same: exit 0, want fails, red-log exit 1: WRONG' \
   "$green" "broken same 'FitTests' <<<'fit length → 9'"
 proves 'a planned failure that is not in the log' 1 '1 steps, 1 WRONG: S1-red' 'does not have the planned failure: fit length → 5' \
   "broken red 'FitTests' <<<'fit length → 5'"
-proves 'two wrong steps' 1 '2 steps, 2 WRONG: S1-a S1-b' '' 'step a zero false' 'step b nonzero true'
+proves 'two wrong steps' 1 '2 steps, 2 WRONG: S1-a S1-b' '' 'step a zero false' 'step b fails x true'
 
 # The cut logs of two real green runs. Each test of the slice passed, and a test of another suite failed.
 cat > "$tmp/one-run.log" <<'EOF'
@@ -123,7 +126,10 @@ proves 'no step' 1 '0 steps, 1 WRONG: no-step' '' ':'
 proves 'an exit of 0 before the end of a red' 1 '1 steps, 1 WRONG: S1-stop' 'S1-stop: exit 1' "$green" 'exit 1' "$red"
 proves 'a patch that does not apply' 1 '1 steps, 1 WRONG: S1-stop' 'patch' "$green" "broken stale 'FitTests' <<<fit" "$red"
 proves 'a red with no plan' 1 '0 steps, 1 WRONG: S1-stop' 'no planned failure' "broken red 'FitTests' < /dev/null"
-proves 'a wanted exit that is no word' 1 '0 steps, 1 WRONG: S1-stop' 'zero or nonzero' 'step check 0 true'
+proves 'a wanted result that is no word' 1 '0 steps, 1 WRONG: S1-stop' 'the wanted result is zero or fails, not nonzero' 'step check nonzero false'
+for text in "''" "' '"; do
+  proves "the planned text $text" 1 '0 steps, 1 WRONG: S1-stop' 'S1-check has no planned text' "step check fails $text false"
+done
 
 # The tree.
 slice S1 'step stray zero touch stray' "$green"

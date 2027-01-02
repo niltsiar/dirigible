@@ -93,6 +93,12 @@
 # dirigible-build-first/<pid> of the git common dir while it waits, and its trap removes it. An
 # ordinary call does not take the lock while a ticket of a live pid is there, so a release call
 # that starts later still runs first. A ticket of a dead pid does not block.
+# An ordinary call that waited WITH_LOCK_TURN seconds (default 1800; 0 turns this off, and a value under
+# the default is for the test only) gets a turn: it writes dirigible-build-turns/<pid> in the git common dir
+# (its process start time, its call start time), and the cap no longer holds it. While that file is live, no
+# ordinary call that started later takes the lock; a release call still goes first. When the turn passes
+# the cap, the wait and hold lines end with nocap. The file goes after the take or at the end of the call,
+# so each call waits for its own turn. Only the take of an ordinary call reads these files.
 # When the call, the child, and the process group of the child are all dead, a waiter takes the lock over:
 # one perl process holds a kernel lock (flock) on the git common dir, and moves the lock away only when it
 # still names that dead holder. The kernel drops the flock when the process ends in any way. The process also
@@ -322,7 +328,7 @@ holder_line() {
     echo
 }
 [[ "$1" != --builders ]] || { builders; holder_line; exit 0; }
-first="${lock%/*}/dirigible-build-first"
+first="${lock%/*}/dirigible-build-first" turns="${lock%/*}/dirigible-build-turns"
 # foreign_mark: succeeds while a live bench marker other than DIRIGIBLE_BENCH_MARK exists (long-runs.md). It
 # sets cause to its pid and tree, for the wait line, and mark_before when a live marker is older than
 # this call (the call start time, then the pid; the marker holds the start time in line 2).
@@ -500,6 +506,20 @@ ahead() {
         [[ -d "$t" && "${t##*/}" != $$ ]] || continue
         if alive "${t##*/}"; then cause="release call ticket pid ${t##*/}"; return 0; fi
         rmdir "$t" 2>/dev/null
+    done
+    return 1
+}
+# turn_ahead: a live turn file (header) of a call that started before this one, or in the same second
+# with a lower pid. It sets cause.
+turn_ahead() {
+    local f pid at
+    for f in "$turns"/*; do
+        pid="${f##*/}"
+        [[ -f "$f" && "$pid" != $$ ]] && file_live "$f" || continue
+        at="$(sed -n 2p "$f" 2>/dev/null)"
+        # The owner can remove its file during the read.
+        [[ "$at" =~ ^[0-9]+$ ]] || continue
+        if [[ $at -lt $start || ($at -eq $start && $pid -lt $$) ]]; then cause="the older call pid $pid"; return 0; fi
     done
     return 1
 }
@@ -833,9 +853,12 @@ long="" nocap=""
 [[ "${WITH_LOCK_NO_CAP:-}" != 1 ]] || nocap=1 uncapped=1
 [[ $max -ne 0 ]] || long=1
 hold_limit
-# end_wait removes the waiting marker of this call, its file in $longdir, and its ticket.
+turn_age="${WITH_LOCK_TURN:-1800}"
+[[ "$turn_age" =~ ^[0-9]+$ ]] || { echo "with-lock: WITH_LOCK_TURN is '$turn_age'; give whole seconds, or 0 for no turn" >&2; exit 2; }
+turn_age=$((10#$turn_age))
+# end_wait removes the waiting marker of this call, its file in $longdir, its turn file, and its ticket.
 longmark="" hwait="" cmdline="$*" child="" stopped="" private="${lock%/*}/$$.$start.dirigible-build.lock"
-end_wait() { rm -f ${marker:+"$marker"} ${longmark:+"$longmark"}; [[ -z "$ticket" ]] || rmdir "$ticket" 2>/dev/null; }
+end_wait() { rm -f "$turns/$$" ${marker:+"$marker"} ${longmark:+"$longmark"}; [[ -z "$ticket" ]] || rmdir "$ticket" 2>/dev/null; }
 # link_once <target> <name>: makes the symlink in one step. It exits 1 when an entry has that name (a
 # folder, a file, a link to nothing), and with another status when the link cannot be made. ln -s
 # and mv go inside a folder of that name.
@@ -924,11 +947,18 @@ if release_call "$@" || long_words "$@"; then
 fi
 # A release call takes its ticket after that wait, so an ordinary call runs during it.
 if release_call "$@" && mkdir -p "$first/$$" 2>/dev/null; then ticket="$first/$$"; fi
-capsaid=""
+capsaid="" turn=""
 while :; do
-    blocked=""
-    [[ -n "$uncapped" ]] || ! capped || blocked=1
-    if [[ -z "$blocked" ]] && { [[ -n "$ticket" ]] || ! ahead; } && ! lock_there; then
+    if [[ -z "$ticket$turn" && $turn_age -gt 0 && $(($(date +%s) - start)) -ge $turn_age ]] && write_stamped "$turns/$$" "$start"; then
+        turn=1
+        echo "with-lock: this call waited $turn_age s: it takes the lock before each call that started later, except a release call" >&2
+    fi
+    blocked="" cause=""
+    if [[ -z "$uncapped" ]]; then
+        nocap=""
+        if capped; then if [[ -n "$turn" ]]; then nocap=1; else blocked=1; fi; fi
+    fi
+    if [[ -z "$blocked" ]] && { [[ -n "$ticket" ]] || { ! ahead && ! turn_ahead; }; } && ! lock_there; then
         take_lock "$@"
         case $? in
             0) break ;;
@@ -949,8 +979,8 @@ while :; do
         held="$(cat "$lock/command" 2>/dev/null)"
         if lock_there; then
             echo "with-lock: $lock is held by pid ${pid:-unknown (no pid file)} ($held); retry each $retry s" >&2
-        elif [[ -z "$blocked" ]]; then
-            echo "with-lock: a push check, a land, or a DMG build takes $lock first; retry each $retry s" >&2
+        elif [[ -n "$cause" ]]; then
+            echo "with-lock: $cause takes $lock first; retry each $retry s" >&2
         fi
         told=1
         if mkdir -p "$waiting" 2>/dev/null && echo "$tree" > "$waiting/$$" 2>/dev/null; then marker="$waiting/$$"; fi

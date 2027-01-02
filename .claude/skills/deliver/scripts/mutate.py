@@ -4,6 +4,7 @@
 Usage: mutate.py [--expect <text>] [--timeout <seconds>] [--switch expr|stmt] <file> <old text> <new text> <log>
                  <build command> <test command> [<old text 2> <new text 2> ...] [--in=<file 2> <old> <new> ...]
        mutate.py --schema <folder> <n>...
+       mutate.py --regrade <log> --expect <text>
 
 One mutant: the script records the SHA-256 of <file>, replaces the one exact copy of <old text> with
 <new text> (and of each extra pair, in order: one mutant with several edits), runs <build command>, then <test command> (each with bash -o pipefail -c), writes the raw output
@@ -44,6 +45,12 @@ A failed restore exits 3. A control that needs two edits (a guard mutant and the
 that trips it) is one call with two pairs. An extra argument --in=<file> puts the pairs after it
 in <file>: one mutant in two files, with each file hashed and restored. Do not nest mutate.py in the test command: the outer
 result line then gives the verdict of the inner script, not of the mutant.
+
+--regrade: a log that ends in WRONG FAILURE because --expect had the wrong text needs no second
+build. When an issue of an --exact test of the log has <text> after its place (<file>:<line>:<column>:),
+the call adds the old text, the new text, and "# result: killed" to the log, prints that issue line,
+and exits 0. Read that line: it must be the assertion that the mutant breaks. The words "Expectation
+failed:" do not count. Each other log or text exits 2 and leaves the log as it is.
 
 --schema: the switch mutants of a batch in one build (mutation-pass.sh calls it). <folder>/<n> holds
 the arguments of mutant n, NUL-separated; the call reads only the files that it names. Each old
@@ -246,6 +253,12 @@ def swift_tests(folder):
     return texts, [lit for t in texts for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', t)]
 
 
+def exact_names(test_command):
+    """The test names after --exact in the test command."""
+    return [w.strip('\'"') for w in test_command.partition('--exact')[2].split()
+            if re.fullmatch(r'[\'"]?[A-Za-z_][A-Za-z0-9_]*[\'"]?', w)]
+
+
 def expect_refusal(text, test_command, tests_folder):
     """The reason why `text` can never print in a failure of the test command, or None.
 
@@ -260,13 +273,11 @@ def expect_refusal(text, test_command, tests_folder):
     bodies can print the text."""
     if ARROW in text or '--exact' not in test_command:
         return None
-    names = [w.strip('\'"') for w in test_command.split('--exact', 1)[1].split()
-             if re.fullmatch(r'[\'"]?[A-Za-z_][A-Za-z0-9_]*[\'"]?', w)]
     texts, literals = swift_tests(tests_folder)
     if any(text in literal for literal in literals):
         return None
     spanning = None
-    for name in names:
+    for name in exact_names(test_command):
         for source in texts:
             for declared in re.finditer(r'\bfunc\s+' + re.escape(name) + r'\s*\(', source):
                 brace = source.find('{', declared.end())
@@ -501,6 +512,39 @@ def one(args):
     sys.exit(code)
 
 
+# An issue up to its place, as Swift Testing prints it. A test with arguments prints their values before the place.
+ISSUE = re.compile(r'✘ Test (\w+)\([^)]*\) recorded an issue(?: with \d+ arguments? .*?)? at [^\s:]+:\d+:\d+: '
+                   r'(?:Expectation failed:)?', re.S)
+
+
+def regrade(args):
+    try:
+        if len(args) != 3 or args[1] != '--expect':
+            raise Refused('use: mutate.py --regrade <log> --expect <text>')
+        log, _, text = args
+        if not text.strip():
+            raise Refused('the expected text is empty')
+        with open(log, errors='replace') as done:
+            output, _, result = done.read().rpartition('\n# result: ')
+        if result.strip() != 'WRONG FAILURE':
+            raise Refused(f'the last result of {log} is not WRONG FAILURE')
+        test, old = (re.search(rf'^# {key}: (.*)', output, re.M) for key in ('test', 'expect'))
+        names = exact_names(test[1]) if test else []
+        # An issue goes on over more lines (a value, a message) up to the next line with a test symbol.
+        for event in re.split(r'^(?=[◇✔✘➜] )', output, flags=re.M):
+            issue = ISSUE.match(event)
+            if issue and issue[1] in names and text in event[issue.end():]:
+                break
+        else:
+            raise Refused(f'no issue of the --exact tests in {log} has {text!r}')
+        with open(log, 'a') as out:
+            out.write(f'# regrade, old text: {old[1]}\n# regrade, new text: {text!r}\n# result: killed\n')
+    except (OSError, Refused) as refused:
+        print(f'mutate: {refused}', file=sys.stderr)
+        sys.exit(2)
+    print(f'killed: {log}\n{event.splitlines()[0]}')
+
+
 def wrap(form, chain, old):
     """The switch text of one span: `chain` is the (n, new) pairs of the mutants on it."""
     if form == 'expr':
@@ -663,5 +707,7 @@ def schema(folder, names):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--schema']:
         schema(sys.argv[2] if len(sys.argv) > 2 else '', sys.argv[3:])
+    elif sys.argv[1:2] == ['--regrade']:
+        regrade(sys.argv[2:])
     else:
         one(sys.argv[1:])

@@ -304,7 +304,7 @@ if [[ "$(sed -E 's/not (killed|caught)//g' <<<"$text")" =~ (^|[^a-z])(killed|cau
         case "${word##*/}" in to | *..*) word="$folder/*.log" ;; esac
         while IFS= read -r control; do
             [[ -f "$control" && "$(sed -n '/^# result: /h; ${ x; p; }' "$control")" == '# result: WRONG FAILURE' ]] || continue
-            echo "the row calls a mutant killed or caught, and $control ends in WRONG FAILURE: run that mutant again with --expect set to the error text that the product guard printed. After the rerun, name only the new log in the evidence, and the old one in the why. A range counts each log of its folder: name each log instead" >&2
+            echo "the row calls a mutant killed or caught, and $control ends in WRONG FAILURE: when the log has the planned failure in other words, run mutate.py --regrade <log> --expect <printed text>, which builds nothing. Else run that mutant again with --expect set to the printed text. After a rerun, name only the new log in the evidence, and the old one in the why. A range counts each log of its folder: name each log instead" >&2
             exit 2
         done < <(compgen -G "$word")
     done < <(tr ',;() \t' '\n' <<<"$4")

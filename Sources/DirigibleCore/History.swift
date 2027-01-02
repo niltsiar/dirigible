@@ -102,7 +102,7 @@ public struct History: Hashable, Sendable {
     /// Adds the new captures and files of `finalized` to the session and to each undo and redo entry, with no new
     /// entry, so an undo keeps the pool entry of a file that is in the package. The recording of the session goes. The
     /// revision goes up by one.
-    public mutating func addPool(of finalized: Session) {
+    mutating func addPool(of finalized: Session) {
         let captures = finalized.captures.filter { session.captures[$0.key] == nil }
         let files = finalized.files.filter { session.files[$0.key] == nil }
         func added(_ entry: Entry) -> Entry {

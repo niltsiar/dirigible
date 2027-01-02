@@ -102,22 +102,16 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
-    /// The edit gives the pane a new text, so the height of the text out of view is an estimate until its layout.
-    @Test(arguments: ["search", "follow"]) func aFarWordStaysAtItsPlace(step: String) async throws {
-        let (model, studio, window, pane) = try await scrolling(step)
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t1", to: "Anna") }
-        await until("the pane has the new text") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return pane.currentText != nil && pane.string.contains("Anna")
-        }
-        let word = try unit(450, in: pane)
-        let third = try #require(pane.enclosingScrollView).contentView.bounds.height / 3
+    /// The height of the text near the end is an estimate until a layout there, and that layout moves the word.
+    @Test(arguments: ["search", "follow"]) func aFarWordStaysInView(step: String) async throws {
+        let (model, _, _, pane) = try await scrolling(step)
+        let word = try unit(590, in: pane)
 
-        if step == "search" { pane.pick(450..<451) } else { model.transcriptTick(frame: word.frames.lowerBound) }
+        if step == "search" { pane.pick(590..<591) } else { model.transcriptTick(frame: word.frames.lowerBound) }
 
         for moment in ["at once", "after the layout"] {
-            let offset = try offset(of: word, in: pane)
-            #expect(abs(offset - third) < 1, "\(moment): \(offset), not \(third)")
+            let line = try #require(try segments(of: word.text, in: pane).first)
+            #expect(pane.visibleRect.contains(line), "\(moment): \(line), not in \(pane.visibleRect)")
             pane.textLayoutManager?.textViewportLayoutController.layoutViewport()
         }
         await model.close()

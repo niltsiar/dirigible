@@ -7,6 +7,7 @@
 #   broken red '<suite>' <<'PLAN'
 #   <test name> <text of one planned failure, as scripts/red-log.py reads it>
 #   PLAN
+# Each green, broken, and step starts its line: a file that ran another count of steps than it has such lines is WRONG.
 # green                     the tests of a filter pass. It comes first: each planned failure must pass in its log.
 # broken <name> <filter>    the same with patches/<slice>-<name>.patch on. The tests fail as the plan on stdin says.
 #                           The patch of a red is the code before the slice: git diff <commit> <commit>^ -- Sources
@@ -35,6 +36,7 @@ fi
 
 slice="$(basename "$0" -locked.sh)"
 run="$(cd "$(dirname "$0")" && pwd)"
+file="$run/$(basename "$0")"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mkdir -p "$run/logs"
 status=/dev/null
@@ -48,7 +50,7 @@ clean() { [[ "$(git rev-parse HEAD)" == "$commit" && -z "$(git status --porcelai
 unpatch() { [[ -z "$patch" ]] || git apply -R "$patch"; patch=""; }
 
 finish() {
-    local code=$?
+    local code=$? listed ran="$steps"
     set +e
     unpatch
     if [[ -n "$back" ]]; then
@@ -60,13 +62,17 @@ finish() {
         fi
     fi
     [[ -z "$held" ]] || rm -f "$hold"
+    listed="$(grep -cE '^(WAIT_LIMIT=[^ ]+ )?(green|broken|step) ' "$file")"
     if [[ $code -ne 0 ]]; then
         say "$slice-stop: exit $code before the end: WRONG"
         wrong "$slice-stop"
+    elif [[ $steps -ne $listed ]]; then
+        wrong step-count
     elif [[ $steps -eq 0 ]]; then
         wrong no-step
     fi
-    say "$slice at ${commit:0:9}: $steps steps, $count WRONG${names:+:$names}"
+    [[ $steps -eq $listed ]] || ran="$steps of $listed"
+    say "$slice at ${commit:0:9}: $ran steps, $count WRONG${names:+:$names}"
     # A bare exit in this trap gives the status from before the trap.
     [[ $count -eq 0 ]] || exit 1
 }
@@ -110,7 +116,7 @@ step() {
             note="${note:+, failed ${note% }}"
         fi
     elif [[ -n "$patch" ]]; then
-        python3 scripts/red-log.py "$log" ${passed:+"$passed"} <<<"$text" 2>&1 | tee -a "$status" || compared=$?
+        python3 scripts/red-log.py "$log" "$passed" <<<"$text" 2>&1 | tee -a "$status" || compared=$?
         [[ $compared -eq 0 ]] || note=", red-log exit $compared"
     elif [[ "$(< "$log")" != *"$text"* ]]; then
         note=", the log does not have the planned text"
@@ -123,13 +129,15 @@ step() {
 
 passed=""
 green() {
+    local before=$count
     step green zero scripts/with-lock.sh make test-filter FILTER="$1"
-    passed="$run/logs/$slice-green.log"
+    [[ $count -gt $before ]] || passed="$run/logs/$slice-green.log"
 }
 
 broken() {
     local plan
     plan="$(cat)"
+    [[ -n "$passed" ]] || stop "$slice-$1 needs a green that passed before it"
     [[ -n "$plan" ]] || stop "$slice-$1 has no planned failure on stdin"
     clean || stop "the tree changed before $slice-$1"
     git apply "$run/patches/$slice-$1.patch" || stop "the patch of $slice-$1 does not apply"

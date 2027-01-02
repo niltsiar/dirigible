@@ -39,8 +39,6 @@ extension SessionWindow {
         if start.isBusy { beep() }
         guard case .started(let take) = start else { return }
         followRangeTake(studio, take: take, of: scope, from: selection)
-        // The pill makes its row higher, so the text gets its place first.
-        window?.contentView?.layoutSubtreeIfNeeded()
         transcriptFollow.pane?.showWords(in: scope.range, on: scope.tracks)
     }
 

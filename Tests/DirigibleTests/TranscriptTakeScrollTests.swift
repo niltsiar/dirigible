@@ -44,7 +44,6 @@ import Testing
         await until("the take ends") { studio.transport == .idle }
     }
 
-    /// The pill makes its row higher, so the word is in view before and after the layout with the pill.
     @Test func aTakeScrollsToItsFirstWord() async throws {
         let (model, studio, window, pane) = try await open()
         let word = try base.unit(590, in: pane)
@@ -75,7 +74,7 @@ import Testing
         await model.recordSelection()
 
         try #require(studio.session.recording != nil)
-        #expect(pane.scrollOrigin == origin)
+        #expect(abs(pane.scrollOrigin - origin) < 1, "a layout rounds the origin to a pixel")
         await cancel(model, studio)
         await model.close()
     }

@@ -58,7 +58,7 @@ Probes (MacBook Pro 2018, Intel, macOS 15.7.9, Swift 6.2.4, target macOS 14):
 
 **Pill of a take over a range (amended 2027-01-01).** The digits of the take banner are too small for a person who reads from a distance. So a take of the user over a range also shows its state and its seconds in a pill (`TakePill`), from the same `RangeTakeClock`. The pill is an outline with a pause symbol and "Wait" before the range, a red fill with a record symbol and "Read" in the range, and an outline with a check mark and "Done" after it. Thus the states differ in shape and word too, not in color only.
 
-- **It is in one place, where the person reads.** With the text of a transcript on the screen, it is at the trailing end of the Follow Playhead row, with digits of 24 pt, and the row is 36 pt high. Else it is over the track headers, with digits of 17 pt (0017). In both places it covers no word, no lane, and no ruler time. Where the word does not fit, the symbol and the digits stay.
+- **It is in one place, where the person reads.** With the text of a transcript on the screen, it is at the trailing end of the Follow Playhead row, with digits of 24 pt. The row is as high as the pill (30 pt) at all times, so the words to read do not move. Else it is over the track headers, with digits of 17 pt (0017). In both places it covers no word, no lane, and no ruler time. Where the word does not fit, the symbol and the digits stay.
 - **A tick runs only the content of the pill.** It has a `TimelineView` of its own, and no animation.
 - **VoiceOver skips it**, because the banner has the same facts.
 

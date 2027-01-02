@@ -1815,14 +1815,15 @@ fi
 # agent_id; the input of the lead does not. The wait has no limit with WITH_LOCK_MAX_WAIT set to
 # zeros, with each with-lock.sh release call that release_segments finds (a land, a push check, make
 # dmg, also in a shell -c body or a script file), and with mutation-pass.sh (it wraps itself) on the
-# masked text, so text in a quote of rg or echo is data. A bench and a flake loop pass: a slice runs
+# masked text, so text in a quote of rg or echo is data. Each WITH_LOCK_TURN value blocks too: a small
+# one passes the queue and the cap of two building trees. A bench and a flake loop pass: a slice runs
 # a bench in the foreground. Only the lead runs the hooks pass, detached, so a subagent call
 # of it (a hooks line of release_segments, also from a script file) blocks too. A detach.sh word at a
 # command start blocks too: the detached job outlives the agent and its clock. So the gate reads
 # agent_id for a detach.sh word, also with no with-lock.sh word. A delegate_task child has no
 # agent_id, so the hook reads its call as one of the lead.
 agent=""
-if [[ "$chained_data" == *WITH_LOCK_MAX_WAIT* || "$chained_data" == *with-lock.sh* || "$chained_data" == *mutation-pass.sh* || "$chained_data" == *detach.sh* || "$release_found" == *lock$'\t'* || -n "$hooks_found" ]]; then
+if [[ "$chained_data" == *WITH_LOCK_MAX_WAIT* || "$chained_data" == *WITH_LOCK_TURN* || "$chained_data" == *with-lock.sh* || "$chained_data" == *mutation-pass.sh* || "$chained_data" == *detach.sh* || "$release_found" == *lock$'\t'* || -n "$hooks_found" ]]; then
   agent="$(plutil -extract agent_id raw -o - "$input" 2>/dev/null)" || agent=""
 fi
 if [[ -n "$agent" ]]; then
@@ -1832,6 +1833,9 @@ if [[ -n "$agent" ]]; then
   agent_start="(^|[;|&(]|"$'\n'") ?$agent_pre"
   if [[ "$chained_data" =~ ${agent_start}WITH_LOCK_MAX_WAIT=[\"\']?0+[\"\']?([^0-9A-Za-z_.\"\'-]|$) ]]; then
     block "sets WITH_LOCK_MAX_WAIT=0 in a subagent" "$agent_way"
+  fi
+  if [[ "$chained_data" =~ ${agent_start}WITH_LOCK_TURN= ]]; then
+    block "sets WITH_LOCK_TURN in a subagent: a small value passes the queue and the cap of two building trees" "Run the command with no WITH_LOCK_TURN."
   fi
   agent_masked="$release_masked"
   [[ -n "$agent_masked" ]] || agent_masked="$(mask_quoted_data <<< "$chained")" || exit 2

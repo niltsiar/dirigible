@@ -155,11 +155,21 @@ g checkout -q work
 # A second script in the tree, and a stop by TERM to the process group, as detach.sh gives it.
 slice S1 "$green" "$red"
 slice S2 "$green"
-set -m
-HOLD="$tmp/hold" bash "$run/S1-locked.sh" > "$tmp/held.out" 2>&1 &
-held=$!
-set +m
-for ((i = 0; i < 300; i++)); do [[ ! -e "$tmp/hold" ]] || break; sleep 0.1; done
+await_hold() { for ((i = 0; i < 300; i++)); do [[ ! -e "$tmp/hold" ]] || break; sleep 0.1; done; }
+# hold_s1: S1 in a process group of its own, in its first test run until the file hold is gone.
+hold_s1() {
+  rm -f "$tmp/hold"
+  set -m
+  HOLD="$tmp/hold" bash "$run/S1-locked.sh" > "$tmp/held.out" 2>&1 &
+  held=$!
+  set +m
+  await_hold
+}
+kill_s1() {
+  kill -KILL -- "-$held"
+  wait "$held" 2> /dev/null
+}
+hold_s1
 echo kept > "$run/logs/S2-status.txt"
 out="$(bash "$run/S2-locked.sh" 2>&1)"
 code=$?
@@ -171,9 +181,32 @@ wait "$held"
 code=$?
 [[ $code -ne 0 && "$(tail -1 "$tmp/held.out")" == *'1 WRONG: S1-stop' ]] || fail "TERM: exit $code: $(cat "$tmp/held.out")"
 after 'TERM'
-rm -f "$tmp/hold"
-echo "$held $(date) $run/S1-locked.sh" > "$tree/.git/proof-steps.pid"
-proves 'the mark of a script that a KILL ended' 0 '1 steps, 0 WRONG' '' "$green"
+
+# A KILL during the green, and then during the red: the next good run ends on the branch of the killed one.
+slice S1 "$green" "$red"
+hold_s1
+kill_s1
+[[ "$(g rev-parse --abbrev-ref HEAD)" == HEAD ]] || fail 'the killed run left the tree on its branch: the case proves nothing'
+proves 'a run after a KILL in the green' 0 '1 steps, 0 WRONG' '' "$green"
+slice S1 "$green" "$red"
+hold_s1
+rm "$tmp/hold"
+await_hold
+kill_s1
+out="$(bash "$run/S1-locked.sh" 2>&1)"
+code=$?
+[[ $code -ne 0 && "$out" == *'not clean'*"a stopped run left $run/patches/S1-red.patch on"*'1 WRONG: S1-stop' && "$(g diff)" == *+long* ]] ||
+  fail "a patch that a KILL left: exit $code: $out"
+g apply -R "$run/patches/S1-red.patch"
+proves 'a run after the patch of a KILL is off' 0 '1 steps, 0 WRONG' '' "$green"
+# A tree that a person put on a branch after the KILL stays on that branch.
+slice S1 "$green"
+hold_s1
+kill_s1
+g checkout -q -b other
+bash "$run/S1-locked.sh" > "$tmp/held.out" 2>&1
+[[ "$(g symbolic-ref --short HEAD 2>&1)" == other ]] || fail "a tree on another branch after a KILL: $(cat "$tmp/held.out")"
+g checkout -q work
 
 # More files in one call.
 slice S1 "$green"

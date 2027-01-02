@@ -15,7 +15,8 @@
 # step <name> zero <command>...           another command, with scripts/with-lock.sh before it when it builds.
 # step <name> fails '<text>' <command>... a command that must fail, with this text in its log.
 # The output goes to logs/<slice>-<name>.log, and the result lines to stdout and logs/<slice>-status.txt.
-# The tree must be clean. At the end it is on its branch again, unless it has a change that no step owns.
+# The tree must be clean. At the end it is on its branch again, unless it has a change that no step owns. After a KILL,
+# the next good run puts it there: the mark file in the git folder holds the script, the branch, and the patch that is on.
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
 # files that are WRONG. scripts/proof-steps.test.sh tests it.
 set -euo pipefail
@@ -41,19 +42,29 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mkdir -p "$run/logs"
 status=/dev/null
 hold="$(git rev-parse --absolute-git-dir)/proof-steps.pid"
-commit="$1" back="" held="" patch="" steps=0 count=0 names=""
+commit="$1" back="" held="" moved="" patch="" left="" steps=0 count=0 names=""
 
 say() { echo "$1" | tee -a "$status"; }
 wrong() { count=$((count + 1)); names+=" $1"; }
 stop() { say "$slice: $1"; exit 1; }
 clean() { [[ "$(git rev-parse HEAD)" == "$commit" && -z "$(git status --porcelain)" ]]; }
-unpatch() { [[ -z "$patch" ]] || git apply -R "$patch"; patch=""; }
+here() { git symbolic-ref -q --short HEAD || git rev-parse HEAD; }
+# The start time tells a live script from another process with its old pid.
+started() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2> /dev/null; }
+# A second script can read the mark at each moment, so a whole file takes its place.
+mark() {
+    printf '%s\n' "$$ $(started $$) $0" "$back" "${patch:-$left}" > "$hold.$$"
+    "$@" "$hold.$$" "$hold"
+}
+unpatch() {
+    [[ -z "$patch" ]] || { git apply -R "$patch" && patch="" && mark mv -f; }
+}
 
 finish() {
     local code=$? listed ran="$steps"
     set +e
     unpatch
-    if [[ -n "$back" ]]; then
+    if [[ -n "$moved" ]]; then
         if clean; then
             git checkout -q "$back" || code=1
         else
@@ -61,7 +72,9 @@ finish() {
             [[ $code -ne 0 ]] || code=1
         fi
     fi
-    [[ -z "$held" ]] || rm -f "$hold"
+    # A tree that is not on its branch keeps the mark, so the next run knows the branch.
+    [[ -z "$held" || "$(here)" != "$back" ]] || rm -f "$hold"
+    rm -f "$hold.$$"
     listed="$(grep -cE '^(WAIT_LIMIT=[^ ]+ )?(green|broken|step) ' "$file")"
     if [[ $code -ne 0 ]]; then
         say "$slice-stop: exit $code before the end: WRONG"
@@ -79,20 +92,22 @@ finish() {
 trap finish EXIT
 trap 'exit 143' TERM INT HUP
 
-# The start time tells a live script from another process with its old pid.
-started() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2> /dev/null; }
-if ! (set -C; echo "$$ $(started $$) $0" > "$hold") 2> /dev/null; then
-    owner="$(cat "$hold")"
+back="$(here)" owner="" branch=""
+if ! mark ln 2> /dev/null; then
+    { read -r owner; read -r branch; read -r left; } < "$hold" || true
     pid="${owner%% *}"
     [[ "$owner" != "$pid $(started "$pid") "* ]] || stop "${owner##*/} holds this tree (pid $pid)"
-    echo "$$ $(started $$) $0" > "$hold"
+    git symbolic-ref -q HEAD > /dev/null || back="${branch:-$back}"
+    mark mv -f
 fi
 held=1
 status="$run/logs/$slice-status.txt"
 : > "$status"
-[[ -z "$(git status --porcelain)" ]] || stop "the tree is not clean: $(git status --porcelain | head -5)"
+[[ -z "$(git status --porcelain)" ]] ||
+    stop "the tree is not clean: $(git status --porcelain | head -5)${left:+; a stopped run left $left on}"
+left=""
 commit="$(git rev-parse --verify "$1^{commit}")"
-back="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)"
+moved=1
 git checkout -q --detach "$commit"
 
 step() {
@@ -140,8 +155,9 @@ broken() {
     [[ -n "$passed" ]] || stop "$slice-$1 needs a green that passed before it"
     [[ -n "$plan" ]] || stop "$slice-$1 has no planned failure on stdin"
     clean || stop "the tree changed before $slice-$1"
-    git apply "$run/patches/$slice-$1.patch" || stop "the patch of $slice-$1 does not apply"
     patch="$run/patches/$slice-$1.patch"
+    mark mv -f
+    git apply "$patch" || { patch=""; stop "the patch of $slice-$1 does not apply"; }
     step "$1" fails "$plan" scripts/with-lock.sh make WAIT_LIMIT="${WAIT_LIMIT:-60}" test-filter FILTER="$2"
     unpatch
 }

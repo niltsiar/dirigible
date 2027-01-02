@@ -16,7 +16,7 @@
 # its evidence then names a file of the logs/ folder of the run (logs/<file>, or a path that ends
 # in /<run name>/logs/<file>) that exists. Name the rule by its key (INR-030/claim), not by those
 # words. Each logs/<file> and controls/<file> that the evidence names exists (missing_log below).
-# A row that cites a step that is WRONG in a status file of scripts/proof-steps.sh has the word WRONG.
+# A row that cites a WRONG step or a WRONG run of scripts/proof-steps.sh has the word WRONG (wrong_step below).
 # Each phase 4 row of a run folder with a plan.md needs a
 # passing scripts/check-plan.sh (CHECK_PLAN_AT_PHASE4=1): a Criteria: field for each plan gate
 # change, and a criterion change row for each of its IDs, while such a row can still come before
@@ -243,12 +243,15 @@ if [[ -n "$word" ]]; then
     echo "the evidence names $word, and the run folder has no such file: save the log there, or correct its name. For a log of another run, name that run in the evidence. For a log that is to come, write it in the why, or as $word after <slice ID>" >&2
     exit 2
 fi
-# wrong_step <run folder> <evidence>: the first WRONG step of a status file that the evidence names, or whose log it names.
+# wrong_step <run folder> <evidence>: the first WRONG step that the evidence names: in a status file, or by the log of the
+# step. Else the names in the last line of a log or a status file that counts a WRONG step or file.
 wrong_step() {
     local word step files found
     while IFS= read -r word; do
         word="$(log_word "$1" "$word")"
         [[ "$word" == logs/* && -f "$1/$word" ]] || continue
+        found="$(tail -1 "$1/$word" | LC_ALL=C sed -nE 's/.* [0-9]+ (steps|files), [1-9][0-9]* WRONG: //p')"
+        [[ -z "$found" ]] || { echo "$found is WRONG in $word"; return; }
         step="" files=("$1/$word")
         if [[ "$word" == *.log ]]; then
             step="$(basename "$word" .log):" files=("$1"/logs/*-status.txt)

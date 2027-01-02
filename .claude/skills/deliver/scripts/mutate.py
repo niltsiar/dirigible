@@ -239,7 +239,7 @@ def spans_comparison(text, condition):
         spans = False
         for start, end, left in operators:
             last = len(condition[:start].rstrip()) - 1
-            literal = not re.search(r'[A-Za-z_]', left) or re.match(r'[."\d\[]', left)
+            literal = not logic and (not re.search(r'[A-Za-z_]', left) or re.match(r'[."\d\[]', left))
             wrapper = at == last and condition[at] == ')'
             spans = spans or (not literal and not wrapper and at <= last and at + len(text) >= end)
         flags.append(spans)
@@ -273,9 +273,9 @@ def expect_refusal(text, test_command, tests_folder):
     test can hold the same text alone); that condition has no try, await, or top-level ?? or ?, and not
     both && and ||; the text spans the last top-level && or || (Swift Testing prints each side as
     written), or a top-level comparison operator of a condition with none, and the end of its left
-    operand, which is not a literal, and does not start at the paren that closes that operand (the
-    wrapper prints before the operator); no string literal under the tests folder holds the text (a
-    message prints as written); and no other condition of those bodies can print the text."""
+    operand (of a comparison, no literal), and does not start at the paren that closes that operand
+    (the wrapper prints before the operator); no string literal under the tests folder holds the text
+    (a message prints as written); and no other condition of those bodies can print the text."""
     if ARROW in text or '--exact' not in test_command:
         return None
     texts, literals = swift_tests(tests_folder)

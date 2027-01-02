@@ -233,6 +233,7 @@ cat > "$tmp/Tests/Suite/CutTests.swift" <<'SWIFT'
     @Test func anAndCondition() { #expect(x == 1 && y == 2) }
     @Test func anOrCondition() { #expect(x == 1 || y == 2) }
     @Test func aThreePartAnd() { #expect(x == 1 && y == 2 && z == 3) }
+    @Test func aLiteralBesideAnd() { #expect(0 < n && n < 5) }
     @Test func anAndBesideOr() { #expect(x == 1 && y == 2 || z == 3) }
     @Test func aTryCondition() { #expect(try await load() == 3) }
     @Test func aLiteralLeft() { #expect([] == rows(model)) }
@@ -274,6 +275,7 @@ refuses 'a comparison with a comma in its operand' 'f(a, b) == c' aNestedComma
 refuses 'a text over &&' 'x == 1 && y == 2' anAndCondition
 refuses 'a text over ||' 'x == 1 || y == 2' anOrCondition
 refuses 'a text over the last && of three parts' 'y == 2 && z == 3' aThreePartAnd
+refuses 'a text over && after a literal' '0 < n && n < 5' aLiteralBesideAnd
 arrow=$'\xe2\x86\x92'
 fail_with() { echo "echo 'boom'; exit 1 # --exact $1"; }
 allows 'a printed operand with its value' "(rows(model) $arrow " "$(fail_with aUserCutShowsNoRow)"

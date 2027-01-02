@@ -179,7 +179,7 @@ code=$?
 kill -TERM -- "-$held"
 wait "$held"
 code=$?
-[[ $code -ne 0 && "$(tail -1 "$tmp/held.out")" == *'1 WRONG: S1-stop' ]] || fail "TERM: exit $code: $(cat "$tmp/held.out")"
+[[ $code -ne 0 && "$(cat "$tmp/held.out")" == *'S1-green: exit 143 before its end: WRONG'*'0 of 2 steps, 1 WRONG: S1-green' ]] || fail "TERM: exit $code: $(cat "$tmp/held.out")"
 after 'TERM'
 
 # A KILL during the green, and then during the red: the next good run ends on the branch of the killed one.

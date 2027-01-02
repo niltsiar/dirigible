@@ -42,7 +42,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mkdir -p "$run/logs"
 status=/dev/null
 hold="$(git rev-parse --absolute-git-dir)/proof-steps.pid"
-commit="$1" back="" held="" moved="" patch="" left="" steps=0 count=0 names=""
+commit="$1" back="" held="" moved="" patch="" left="" current="" steps=0 count=0 names=""
 
 say() { echo "$1" | tee -a "$status"; }
 wrong() { count=$((count + 1)); names+=" $1"; }
@@ -77,8 +77,9 @@ finish() {
     rm -f "$hold.$$"
     listed="$(grep -cE '^(WAIT_LIMIT=[^ ]+ )?(green|broken|step) ' "$file")"
     if [[ $code -ne 0 ]]; then
-        say "$slice-stop: exit $code before the end: WRONG"
-        wrong "$slice-stop"
+        current="${current:-$slice-stop}"
+        say "$current: exit $code before its end: WRONG"
+        wrong "$current"
     elif [[ $steps -ne $listed ]]; then
         wrong step-count
     elif [[ $steps -eq 0 ]]; then
@@ -123,6 +124,7 @@ step() {
         *) stop "$name: the wanted result is zero or fails, not $want" ;;
     esac
     [[ -n "$patch" ]] || clean || stop "the tree changed before $name"
+    current="$name"
     "$@" < /dev/null > "$log" 2>&1 || code=$?
     if [[ $want == zero ]]; then
         if [[ $code -ne 0 ]]; then
@@ -140,6 +142,7 @@ step() {
     steps=$((steps + 1))
     [[ $result == ok ]] || wrong "$name"
     say "$name: exit $code, want $want$note: $result"
+    current=""
 }
 
 passed=""

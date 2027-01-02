@@ -368,12 +368,21 @@ done
 # A row that cites a step that is WRONG in a status file of scripts/proof-steps.sh has the word WRONG.
 printf '%s\n' 'S8-red: exit 2, want nonzero: ok' 'S8-green: exit 2, want zero, failed fit: WRONG' 'S8 at abc: 2 steps, 1 WRONG: S8-green' > "$run/logs/S8-status.txt"
 printf '%s\n' 'S9-green: exit 0, want zero: ok' 'S9 at abc: 1 steps, 0 WRONG' > "$run/logs/S9-status.txt"
-touch "$run/logs/S8-red.log" "$run/logs/S8-green.log" "$run/logs/S8-green-2.log"
+printf '%s\n' 'S7 at abc: 0 steps, 1 WRONG: no-step' > "$run/logs/S7-status.txt"
+printf '%s\n' 'S6-red: exit 143 before its end: WRONG' 'S6 at abc: 1 of 2 steps, 1 WRONG: S6-red' | tee "$run/logs/S6-status.txt" > "$run/logs/S6-locked.log"
+printf '%s\n' 'S8 at abc: 2 steps, 1 WRONG: S8-green' 'proof-steps: 2 files, 1 WRONG: S8-locked.sh' > "$run/logs/chain.log"
+printf '%s\n' 'S8 at abc: 2 steps, 0 WRONG' 'proof-steps: 2 files, 0 WRONG' > "$run/logs/chain-ok.log"
+printf '%s\n' 'proof-steps: 2 files, 1 WRONG: S8-locked.sh' 'the text above is a case of a test' > "$run/logs/quote.log"
+touch "$run/logs/S6-red.log" "$run/logs/S8-red.log" "$run/logs/S8-green.log" "$run/logs/S8-green-2.log"
 for evidence in logs/S8-green.log 'logs/S8-red.log, logs/S8-green.log:12.' logs/S8-status.txt "($run/logs/S8-status.txt)"; do
   refused "a WRONG step in the evidence '$evidence'" 'S8-green is WRONG in' 4 'S8 proven: the green passes' why "$evidence" pass
 done
+refused 'the log of more files with a WRONG one' 'S8-locked.sh is WRONG in logs/chain.log' 4 'S8 proven' why logs/chain.log pass
+refused 'the log of a stopped run' 'S6-red is WRONG in logs/S6-locked.log' 4 'S6 proven' why logs/S6-locked.log pass
+refused 'the cut log of a stopped step' 'S6-red is WRONG in logs/S6-status.txt' 4 'S6 proven' why logs/S6-red.log pass
+refused 'a status file with no step' 'no-step is WRONG in logs/S7-status.txt' 4 'S7 proven' why logs/S7-status.txt pass
 appended 'a row that says WRONG' 4 'S8 not proven: S8-green is WRONG' why logs/S8-green.log 'runs again'
-for evidence in logs/S8-red.log logs/S8-green-2.log logs/S9-status.txt; do
+for evidence in logs/S8-red.log logs/S8-green-2.log logs/S9-status.txt logs/chain-ok.log logs/quote.log; do
   appended "an ok step in the evidence '$evidence'" 4 'S8 proven' why "$evidence" pass
 done
 

@@ -80,7 +80,7 @@ proves 'a green, a red, and a step that fails as planned' 0 '3 steps, 0 WRONG' '
 [[ "$(cat "$run/logs/S1-status.txt")" == *$'\nS1-refusal: exit 1, want fails: ok\nS1 at '* && -s "$run/logs/S1-red.log" ]] ||
   fail "the status file and the log: $(cat "$run/logs/S1-status.txt")"
 grep -qxF 'bound [60]' "$run/logs/S1-red.log" || fail "the hang bound of a red: $(head -1 "$run/logs/S1-red.log")"
-proves 'a red with its own hang bound' 0 '1 steps, 0 WRONG' '' "WAIT_LIMIT=300 $red"
+proves 'a red with its own hang bound' 0 '2 steps, 0 WRONG' '' "$green" "WAIT_LIMIT=300 $red"
 grep -qxF 'bound [300]' "$run/logs/S1-red.log" || fail "the given hang bound of a red: $(head -1 "$run/logs/S1-red.log")"
 proves 'the steps run at the commit of the slice' 0 '1 steps, 0 WRONG' '' 'step content zero grep -qx short core.txt'
 proves 'a zero step that fails' 1 '2 steps, 1 WRONG: S1-check' 'S1-check: exit 1, want zero: WRONG' 'step check zero false' "$green"
@@ -92,8 +92,8 @@ for code in 2 64 75 124 126 127 128 137; do
 done
 proves 'a control that breaks no test' 1 '2 steps, 1 WRONG: S1-same' 'S1-same: exit 0, want fails, red-log exit 1: WRONG' \
   "$green" "broken same 'FitTests' <<<'fit length → 9'"
-proves 'a planned failure that is not in the log' 1 '1 steps, 1 WRONG: S1-red' 'does not have the planned failure: fit length → 5' \
-  "broken red 'FitTests' <<<'fit length → 5'"
+proves 'a planned failure that is not in the log' 1 '2 steps, 1 WRONG: S1-red' 'does not have the planned failure: fit length → 5' \
+  "$green" "broken red 'FitTests' <<<'fit length → 5'"
 proves 'two wrong steps' 1 '2 steps, 2 WRONG: S1-a S1-b' '' 'step a zero false' 'step b fails x true'
 
 # The cut logs of two real green runs. Each test of the slice passed, and a test of another suite failed.
@@ -123,24 +123,32 @@ FAKE_LOG="$tmp/two-runs.log" proves 'a real green run with two failed processes'
 
 # An early stop.
 proves 'no step' 1 '0 steps, 1 WRONG: no-step' '' ':'
-proves 'an exit of 0 before the end of a red' 1 '1 steps, 1 WRONG: S1-stop' 'S1-stop: exit 1' "$green" 'exit 1' "$red"
-proves 'a patch that does not apply' 1 '1 steps, 1 WRONG: S1-stop' 'patch' "$green" "broken stale 'FitTests' <<<fit" "$red"
-proves 'a red with no plan' 1 '0 steps, 1 WRONG: S1-stop' 'no planned failure' "broken red 'FitTests' < /dev/null"
-proves 'a wanted result that is no word' 1 '0 steps, 1 WRONG: S1-stop' 'the wanted result is zero or fails, not nonzero' 'step check nonzero false'
+proves 'an exit of 0 before the last step' 1 '1 of 2 steps, 1 WRONG: step-count' '' "$green" 'exit 0' "$red"
+proves 'an exit of 0 before the only step' 1 '0 of 1 steps, 1 WRONG: step-count' '' 'exit 0' "$green"
+proves 'an exit of 0 before a red with a hang bound' 1 '1 of 2 steps, 1 WRONG: step-count' '' "$green" 'exit 0' "WAIT_LIMIT=300 $red"
+proves 'an exit of 1 before the last step' 1 '1 of 2 steps, 1 WRONG: S1-stop' 'S1-stop: exit 1' "$green" 'exit 1' "$red"
+proves 'a step in a subshell' 1 '1 of 2 steps, 1 WRONG: step-count' 'S1-check: exit 1, want zero: WRONG' "$green" 'step check zero false | cat'
+proves 'a red with no green' 1 '0 of 1 steps, 1 WRONG: S1-stop' 'S1-red needs a green that passed before it' "$red"
+proves 'a red before its green' 1 '0 of 2 steps, 1 WRONG: S1-stop' 'S1-red needs a green that passed before it' "$red" "$green"
+FAKE_LOG="$tmp/one-run.log" proves 'a red after a green that failed' 1 '1 of 2 steps, 2 WRONG: S1-green S1-stop' \
+  'S1-red needs a green that passed before it' "$green" "$red"
+proves 'a patch that does not apply' 1 '1 of 3 steps, 1 WRONG: S1-stop' 'patch' "$green" "broken stale 'FitTests' <<<fit" "$red"
+proves 'a red with no plan' 1 '1 of 2 steps, 1 WRONG: S1-stop' 'no planned failure' "$green" "broken red 'FitTests' < /dev/null"
+proves 'a wanted result that is no word' 1 '0 of 1 steps, 1 WRONG: S1-stop' 'the wanted result is zero or fails, not nonzero' 'step check nonzero false'
 for text in "''" "' '"; do
-  proves "the planned text $text" 1 '0 steps, 1 WRONG: S1-stop' 'S1-check has no planned text' "step check fails $text false"
+  proves "the planned text $text" 1 '0 of 1 steps, 1 WRONG: S1-stop' 'S1-check has no planned text' "step check fails $text false"
 done
 
 # The tree.
 slice S1 'step stray zero touch stray' "$green"
 out="$(bash "$run/S1-locked.sh" 2>&1)"
 code=$?
-[[ $code -ne 0 && "$out" == *'the tree changed before S1-green'*'?? stray'*'1 steps, 1 WRONG: S1-stop' && -e "$tree/stray" ]] ||
+[[ $code -ne 0 && "$out" == *'the tree changed before S1-green'*'?? stray'*'1 of 2 steps, 1 WRONG: S1-stop' && -e "$tree/stray" ]] ||
   fail "a file that a step leaves: exit $code: $out"
 slice S1 "$green"
 out="$(bash "$run/S1-locked.sh" 2>&1)"
 code=$?
-[[ $code -ne 0 && "$out" == *'not clean'*'0 steps, 1 WRONG: S1-stop' && "$(g rev-parse HEAD)" == "$commit" ]] || fail "a tree that is not clean: exit $code: $out"
+[[ $code -ne 0 && "$out" == *'not clean'*'0 of 1 steps, 1 WRONG: S1-stop' && "$(g rev-parse HEAD)" == "$commit" ]] || fail "a tree that is not clean: exit $code: $out"
 rm "$tree/stray"
 g checkout -q work
 
@@ -156,7 +164,7 @@ echo kept > "$run/logs/S2-status.txt"
 out="$(bash "$run/S2-locked.sh" 2>&1)"
 code=$?
 [[ "$(cat "$run/logs/S2-status.txt")" == kept ]] || fail 'a refused script emptied a status file'
-[[ $code -ne 0 && "$out" == *"S1-locked.sh holds this tree"*'0 steps, 1 WRONG: S2-stop' ]] || fail "a second script: exit $code: $out"
+[[ $code -ne 0 && "$out" == *"S1-locked.sh holds this tree"*'0 of 1 steps, 1 WRONG: S2-stop' ]] || fail "a second script: exit $code: $out"
 [[ "$(g rev-parse HEAD)" == "$commit" ]] || fail 'the second script moved the tree of the first one'
 kill -TERM -- "-$held"
 wait "$held"

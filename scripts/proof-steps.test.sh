@@ -1,6 +1,7 @@
 #!/bin/bash
 # Check proof-steps.sh in a small git repo with a fake with-lock.sh and a fake test run: each wrong exit, missing
-# failure, early stop, and changed tree gives WRONG in the last line and a nonzero exit. Run by `make test-hooks`.
+# failure, early stop, and changed tree gives WRONG in the last line and a nonzero exit. A second repo has the real
+# with-lock.sh: it runs no command in a tree that a proof script holds. Run by `make test-hooks`.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
@@ -223,5 +224,102 @@ printf '#!/bin/bash\nfalse\ncat /dev/null\n' > "$run/S4-locked.sh"
 out="$("$tree/scripts/proof-steps.sh" "$run/S1-locked.sh" "$run/S4-locked.sh" 2>&1)"
 code=$?
 [[ $code -eq 2 && "$out" == *'S4-locked.sh does not source'* && "$out" != *'S1 at'* ]] || fail "a file with no helper: exit $code: $out"
+
+# The real with-lock.sh, in a repo with a second worktree. The step of R1 makes a call and then runs until the file go.
+real="$tmp/real" side="$tmp/side"
+mkdir -p "$real/scripts"
+cp "$here/proof-steps.sh" "$here/with-lock.sh" "$here/lock-words.sh" "$real/scripts/"
+git init -q "$real"
+git -C "$real" add . && git -C "$real" commit -q -m base && git -C "$real" worktree add -q "$side" 2> /dev/null
+cat > "$run/R1-locked.sh" <<EOF
+source '$real/scripts/proof-steps.sh' $(git -C "$real" rev-parse HEAD)
+step own zero bash -c 'scripts/with-lock.sh touch "$tmp/up" && until [[ -e "$tmp/go" ]]; do sleep 0.1; done'
+EOF
+printf 'touch "%s"\n' "$tmp/ran" > "$tmp/touch.sh"
+printf '#!/bin/bash\ntouch "%s"\nuntil [[ -e "%s" ]]; do sleep 0.1; done\n' "$tmp/up" "$tmp/go" > "$tmp/bench.sh"
+chmod +x "$tmp/bench.sh"
+export WITH_LOCK_RETRY=0.1
+# call <tree> <word>...: one call in the tree; out and code hold the result.
+call() {
+  rm -f "$tmp/ran"
+  out="$(cd "$1" && WITH_LOCK_MAX_WAIT=5 "$1/scripts/with-lock.sh" "${@:2}" 2>&1)"
+  code=$?
+}
+# up <pid> <test>...: waits until the test passes, or the process <pid> ends.
+up() { for ((i = 0; i < 300; i++)); do ! "${@:2}" && kill -0 "$1" 2> /dev/null || break; sleep 0.1; done; }
+gone() { ! kill -0 "$1" 2> /dev/null; }
+bash "$run/R1-locked.sh" > "$tmp/real.out" 2>&1 &
+prover=$!
+up $prover test -e "$tmp/up"
+[[ -e "$tmp/up" ]] || fail "a call that the proof script started: $(cat "$tmp/real.out" "$run/logs/R1-own.log")"
+call "$real" bash "$tmp/touch.sh"
+[[ $code -eq 2 && ! -e "$tmp/ran" && "$out" == *"the proof script R1-locked.sh (pid $prover) holds $real "* ]] || fail "a build in the tree of a proof script: exit $code: $out"
+WITH_LOCK_RUN_ONLY=1 call "$real" bash "$tmp/touch.sh"
+[[ $code -eq 2 && ! -e "$tmp/ran" && "$out" == *"R1-locked.sh (pid $prover)"* ]] || fail "a lock-free call in the tree of a proof script: exit $code: $out"
+call "$side" bash "$tmp/touch.sh"
+[[ $code -eq 0 && -e "$tmp/ran" ]] || fail "a build in another tree: exit $code: $out"
+call "$real" --builders
+[[ $code -eq 0 && "$out" != *'proof script'* ]] || fail "--builders in the tree of a proof script: exit $code: $out"
+call "$real" --long-holder
+[[ $code -eq 1 && -z "$out" ]] || fail "--long-holder in the tree of a proof script: exit $code: $out"
+touch "$tmp/go"
+wait $prover
+code=$?
+[[ $code -eq 0 && "$(tail -1 "$tmp/real.out")" == *': 1 steps, 0 WRONG' ]] || fail "the proof script beside refused builds: exit $code: $(cat "$tmp/real.out")"
+
+# mark <pid> <start time>: the mark of a proof script in the first tree.
+mark() { printf '%s\n' "$1 $2 $run/R9-locked.sh" work '' > "$tmp/mark" && mv -f "$tmp/mark" "$real/.git/proof-steps.pid"; }
+/usr/bin/true &
+dead_pid=$!
+wait $dead_pid
+sleep 3600 &
+owner=$!
+for pid in $dead_pid $owner; do
+  mark $pid 'Thu Jan  1 00:00:00 1970'
+  call "$real" bash "$tmp/touch.sh"
+  [[ $code -eq 0 && -e "$tmp/ran" ]] || fail "the mark of a dead pid or a reused pid ($pid of $dead_pid $owner): exit $code: $out"
+done
+stamp="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p $owner)"
+# lock_side: the second tree holds the lock until the file go. The command name makes a lock-free call wait too.
+lock_side() {
+  rm -f "$tmp/up" "$tmp/go" "$tmp/ran" "$real/.git/proof-steps.pid"
+  (cd "$side" && exec scripts/with-lock.sh "$tmp/bench.sh") > "$tmp/side.out" 2>&1 &
+  builder=$!
+  up $builder test -e "$tmp/up"
+}
+# waits <retry> <run only>: a call in the first tree that waits for that lock.
+waits() {
+  (cd "$real" && exec env WITH_LOCK_TURN=1 WITH_LOCK_RETRY=$1 WITH_LOCK_RUN_ONLY=$2 scripts/with-lock.sh bash "$tmp/touch.sh") > "$tmp/waits.out" 2>&1 &
+  waiter=$!
+  up $waiter grep -q 'held by pid' "$tmp/waits.out"
+}
+# A call that has its turn waits for a live holder, and the mark comes: the call stops at its next poll.
+lock_side
+waits 0.1 0
+turn="$real/.git/dirigible-build-turns/$waiter"
+up $waiter test -e "$turn"
+[[ -e "$turn" ]] || fail "a call that waits behind a build: no turn file: $(cat "$tmp/waits.out")"
+mark $owner "$stamp"
+up $waiter gone $waiter
+gone $waiter || { fail 'a call that waits for the lock goes on waiting in the tree of a proof script'; kill $waiter; }
+wait $waiter
+code=$?
+[[ $code -eq 2 && ! -e "$tmp/ran" && ! -e "$turn" && "$(cat "$tmp/waits.out")" == *"R9-locked.sh (pid $owner)"* ]] || fail "a call that waits when the proof script starts: exit $code: $(cat "$tmp/waits.out")"
+gone $builder && fail "the holder ended before the call that waits for it: $(cat "$tmp/side.out")"
+touch "$tmp/go"
+wait $builder || fail "the holder beside a refused call: exit $?: $(cat "$tmp/side.out")"
+# The mark comes and the holder ends inside one pause of the call: no poll sees the wait again, and the command does not run.
+for run_only in 1 0; do
+  lock_side
+  waits 2 $run_only
+  mark $owner "$stamp"
+  touch "$tmp/go"
+  wait $builder
+  wait $waiter
+  code=$?
+  [[ $code -eq 2 && ! -e "$tmp/ran" && "$(cat "$tmp/waits.out")" == *"R9-locked.sh (pid $owner)"* ]] ||
+    fail "a proof script starts in the last pause of a call (run only $run_only): exit $code: $(cat "$tmp/waits.out")"
+done
+kill $owner
 
 [[ $failures -eq 0 ]] && echo 'proof-steps tests: all passed' || exit 1

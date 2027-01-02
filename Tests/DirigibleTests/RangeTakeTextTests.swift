@@ -1,6 +1,8 @@
+import AppKit
 import DirigibleCore
 import DirigibleTimeline
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -38,10 +40,33 @@ import Testing
             clock.state(at: now.advanced(by: .seconds(tick.timeIntervalSince(date) - early)))
         }
         #expect(ticks.first == date)
-        #expect(ticks.map { state($0) } == [.wait(3), .wait(2), .wait(1), .read(2), .read(1), .done])
+        #expect(ticks.map { state($0) } == [.wait(3), .wait(2), .wait(1), .read(2), .read(1), .done, .done])
         for (last, tick) in zip(ticks, ticks.dropFirst()) {
             #expect(state(tick, early: 0.1) == state(last), "the tick is late")
         }
+    }
+
+    /// The only later tick of the row is the one at the end of the range.
+    @Test func theRowDrawsTheEndOfTheRange() async throws {
+        let base = try RecordSelectionTests()
+        let (model, _, window, _) = try await base.open()
+        model.bannerTick = 2
+        let clock = RangeTakeClock(start: .now, length: .seconds(2), preRoll: 0)
+        window.contentView?.addSubview(
+            NSHostingView(rootView: RangeTakeRow(model: model, clock: clock, take: 1, detail: nil)))
+        func draws(_ count: Int) async {
+            await until("draw \(count) of the row") {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return model.bannerRuns >= count
+            }
+        }
+
+        await draws(1)
+        try #require(clock.state() == .read(2) || clock.state() == .read(1))
+        await draws(2)
+
+        #expect(clock.state() == .done)
+        await model.close()
     }
 
     @Test func onlyATakeOverARangeCounts() async throws {

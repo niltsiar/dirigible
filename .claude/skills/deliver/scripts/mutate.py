@@ -50,8 +50,9 @@ result line then gives the verdict of the inner script, not of the mutant.
 --regrade: a log that ends in WRONG FAILURE because --expect had the wrong text needs no second
 build. When an issue of an --exact test of the log has <text> after its place (<file>:<line>:<column>:),
 the call adds the old text, the new text, and "# result: killed" to the log, prints that issue line,
-and exits 0. Read that line: it must be the assertion that the mutant breaks. The words "Expectation
-failed:" do not count. Each other log or text exits 2 and leaves the log as it is.
+and exits 0. Read that line: it must be the assertion that the mutant breaks. <text> can also be in a
+detail line of the issue (the lines right after it that start with ↳ or ±), which the call then prints
+too. The words "Expectation failed:" do not count. Each other log or text exits 2 and leaves the log as it is.
 
 --schema: the switch mutants of a batch in one build (mutation-pass.sh calls it). <folder>/<n> holds
 the arguments of mutant n, NUL-separated; the call reads only the files that it names. Each old
@@ -518,7 +519,7 @@ def one(args):
 
 # An issue up to its place, as Swift Testing prints it. A test with arguments prints their values before the place.
 ISSUE = re.compile(r'✘ Test (\w+)\([^)]*\) recorded an issue(?: with \d+ arguments? .*?)? at [^\s:]+:\d+:\d+: '
-                   r'(?:Expectation failed:)?', re.S)
+                   r'(?:Expectation failed:)?')
 
 
 def regrade(args):
@@ -534,10 +535,12 @@ def regrade(args):
             raise Refused(f'the last result of {log} is not WRONG FAILURE')
         test, old = (re.search(rf'^# {key}: (.*)', output, re.M) for key in ('test', 'expect'))
         names = exact_names(test[1]) if test else []
-        # An issue goes on over more lines (a value, a message) up to the next line with a test symbol.
-        for event in re.split(r'^(?=[◇✔✘➜] )', output, flags=re.M):
-            issue = ISSUE.match(event)
-            if issue and issue[1] in names and text in event[issue.end():]:
+        head = None  # The issue line of a named test, while its detail lines go on.
+        for line in output.split('\n'):
+            issue = ISSUE.match(line)
+            if issue or not line.startswith(('↳ ', '± ')):
+                head = line if issue and issue[1] in names else None
+            if head and text in line[issue.end() if issue else 0:]:
                 break
         else:
             raise Refused(f'no issue of the --exact tests in {log} has {text!r}')
@@ -546,7 +549,7 @@ def regrade(args):
     except (OSError, Refused) as refused:
         print(f'mutate: {refused}', file=sys.stderr)
         sys.exit(2)
-    print(f'killed: {log}\n{event.splitlines()[0]}')
+    print('\n'.join([f'killed: {log}', head] + [line] * (line != head)))
 
 
 def wrap(form, chain, old):

@@ -77,13 +77,19 @@ import Testing
             let scroll = try #require(pane.enclosingScrollView)
             return scroll.convert(scroll.bounds, to: nil)
         }
+        // The text of two people has a row under it, and the row comes after the text.
+        await until("the row under the text shows") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return base.words.row(window) != nil
+        }
         let before = try frame()
 
         model.timeline.selection = RecordSelectionTests.second
         await model.recordSelection()
         await wait(model, [.transcript], "the take starts")
 
-        #expect(try frame() == before)
+        let during = try frame()
+        #expect(during == before)
         await model.stop()
         await until("the take ends") { studio.transport == .idle }
         await model.close()

@@ -32,7 +32,8 @@ extension TranscriptSelectionTests {
         return RowWindow(model: model, studio: studio, window: window, pane: pane, heard: heard)
     }
 
-    private func row(_ window: NSWindow) -> NSTextField? {
+    /// The row under the text, after the window lays it out.
+    func row(_ window: NSWindow) -> NSTextField? {
         func find(_ view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.accessibilityIdentifier() == "transcript.lost" { return field }
             return view.subviews.lazy.compactMap(find).first

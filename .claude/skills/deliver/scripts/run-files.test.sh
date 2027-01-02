@@ -365,6 +365,18 @@ for free in logs/s1-red.log:3 logs/ "$run/logs" 'logs/s*.log' 'logs/m1..m5' 'log
   appended "the evidence '$free'" 6 d w "$free" done
 done
 
+# A row that cites a step that is WRONG in a status file of scripts/proof-steps.sh has the word WRONG.
+printf '%s\n' 'S8-red: exit 2, want nonzero: ok' 'S8-green: exit 2, want zero, failed fit: WRONG' 'S8 at abc: 2 steps, 1 WRONG: S8-green' > "$run/logs/S8-status.txt"
+printf '%s\n' 'S9-green: exit 0, want zero: ok' 'S9 at abc: 1 steps, 0 WRONG' > "$run/logs/S9-status.txt"
+touch "$run/logs/S8-red.log" "$run/logs/S8-green.log" "$run/logs/S8-green-2.log"
+for evidence in logs/S8-green.log 'logs/S8-red.log, logs/S8-green.log:12.' logs/S8-status.txt "($run/logs/S8-status.txt)"; do
+  refused "a WRONG step in the evidence '$evidence'" 'S8-green is WRONG in' 4 'S8 proven: the green passes' why "$evidence" pass
+done
+appended 'a row that says WRONG' 4 'S8 not proven: S8-green is WRONG' why logs/S8-green.log 'runs again'
+for evidence in logs/S8-red.log logs/S8-green-2.log logs/S9-status.txt; do
+  appended "an ok step in the evidence '$evidence'" 4 'S8 proven' why "$evidence" pass
+done
+
 # A row that calls a mutant killed or caught names no control log whose last result is WRONG FAILURE,
 # in this run or another one. The rerun, a row with no such claim, and another log pass.
 mkdir -p "$run/controls" "$tmp/other-run/controls"

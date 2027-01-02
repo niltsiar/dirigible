@@ -120,6 +120,8 @@ regrades 'the printed text' 'studio.rangeReports == [] → false' StudioPreRollT
 keeps 'a log that is killed' 'studio.rangeReports == [] → false' 'the last result of'
 regrade_log 'WRONG FAILURE'
 regrades 'a message line' 'the clip of the cancel' CutTests.swift:9:9
+[[ "$("$mutate" --regrade "$relog.before" --expect 'the clip of the cancel' 2>&1 | tail -1)" == '↳ the clip of the cancel' ]] ||
+  { echo 'FAIL: regrade, a message line: the output does not end in that line'; failures=$((failures + 1)); }
 regrade_log 'BUILD FAILED'
 keeps 'a log of a failed build' 'studio.rangeReports == [] → false' 'the last result of'
 regrade_log 'WRONG FAILURE'
@@ -145,6 +147,19 @@ regrades 'a test with an argument' '(atBound → [' SecondCopyWriterTests.swift:
 printf '%s\n' '# test: scripts/test-filter.sh --exact aTrap' "# expect: 'x == 1'" '◇ Test aTrap() started.' \
   'Fatal error: out of range' '# result: WRONG FAILURE' > "$relog"
 keeps 'a log with no issue line' 'Fatal error: out of range' "$no_issue"
+# The lines after the details of an issue are no part of it: a trap of the same test, its report, and the error of make.
+cat > "$relog" <<'LOG'
+# test: scripts/test-filter.sh --exact aTrap
+# expect: 'x == 1'
+✘ Test aTrap() recorded an issue at CutTests.swift:9:9: Expectation failed: (x → 2) == 1
+± inserted [2]
+Fatal error: out of range
+↳ the thread of the trap
+make: *** [test-filter] Error 1
+# result: WRONG FAILURE
+LOG
+for text in 'Fatal error: out of range' 'the thread of the trap' 'Error 1'; do keeps "the text '$text' after an issue" "$text" "$no_issue"; done
+regrades 'a detail line of a test with a trap' 'inserted [2]' CutTests.swift:9:9
 
 # --timeout: a test that runs past the limit is killed with its process group and counts as a kill.
 check() {

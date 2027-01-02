@@ -231,7 +231,7 @@ starter="$tree"
 chain() {
   local file files=()
   for file in "$@"; do files+=("$run/$file-locked.sh"); done
-  rm -f "$run/logs/tip-green.log"
+  rm -f "$run"/logs/S?-tip-green.log
   out="$("$starter/scripts/proof-steps.sh" "${files[@]}" 2>&1)"
   code=$?
 }
@@ -239,18 +239,36 @@ cp "$run/patches/S1-red.patch" "$run/patches/S2-red.patch"
 slice S1 "$green" "$red"
 slice S2 "green 'OtherTests FitTests'" "$red"
 chain S1 S2
-[[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' && "$out" == *'tip-green: exit 0, want zero: ok'*'S1-red: exit 2, want fails: ok'*'S2-red: exit 2, want fails: ok'* ]] ||
+[[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' && "$out" == *'S1-tip-green: exit 0, want zero: ok'*'S1-red: exit 2, want fails: ok'*'S2-red: exit 2, want fails: ok'* ]] ||
   fail "a chain with a good tip: exit $code: $out"
-grep -qxF "WAIT_LIMIT=60 green 'FitTests OtherTests'" "$run/tip-locked.sh" || fail "the suites of the tip run: $(cat "$run/tip-locked.sh")"
+grep -qxF "WAIT_LIMIT=60 green 'FitTests OtherTests'" "$run/S1-tip-locked.sh" || fail "the suites of the tip run: $(cat "$run/S1-tip-locked.sh")"
 after 'a chain with a good tip'
+chain S1 S2 S1-tip
+[[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' ]] || fail "a chain with the tip file of an earlier one: exit $code: $out"
+chain S1-tip
+[[ $code -eq 2 && "$out" == usage:* ]] || fail "only the tip file of an earlier chain: exit $code: $out"
 # The bound of a green line goes to its own run, and the largest one of the files to the tip run.
 slice S1 "WAIT_LIMIT=90 $green"
 slice S2 "WAIT_LIMIT=300 green 'OtherTests'"
 chain S1 S2
-[[ $code -eq 0 && "$(grep -h bound "$run/logs/tip-green.log" "$run/logs/S1-green.log" "$run/logs/S2-green.log" | paste -sd' ' -)" == 'bound [300] bound [90] bound [300]' ]] ||
-  fail "a chain with a hang bound before a green: exit $code, $(grep -h bound "$run/logs/tip-green.log" "$run/logs/S1-green.log" | paste -sd' ' -): $out"
+[[ $code -eq 0 && "$(grep -h bound "$run/logs/S1-tip-green.log" "$run/logs/S1-green.log" "$run/logs/S2-green.log" | paste -sd' ' -)" == 'bound [300] bound [90] bound [300]' ]] ||
+  fail "a chain with a hang bound before a green: exit $code, $(grep -h bound "$run/logs/S1-tip-green.log" "$run/logs/S1-green.log" | paste -sd' ' -): $out"
 slice S1 "$green" "$red"
 slice S2 "green 'OtherTests FitTests'" "$red"
+# A second chain with the same first file and more suites comes while the first one is in its tip run.
+slice S3 "green 'OneMoreSuiteWithALongName'"
+rm -f "$tmp/hold"
+HOLD="$tmp/hold" "$tree/scripts/proof-steps.sh" "$run/S1-locked.sh" "$run/S2-locked.sh" > "$tmp/held.out" 2>&1 &
+held=$!
+await_hold
+chain S1 S2 S3
+[[ $code -eq 1 && "$out" == *'S1-tip-locked.sh holds this tree'* && "$(tail -1 <<<"$out")" == *' 1 WRONG: S1-tip-locked.sh' ]] || fail "a second chain of one run folder: exit $code: $out"
+for ((i = 0; i < 600; i++)); do rm -f "$tmp/hold"; ! grep -q '^proof-steps: ' "$tmp/held.out" || break; sleep 0.1; done
+wait $held
+code=$?
+[[ $code -eq 0 && "$(tail -1 "$tmp/held.out")" == 'proof-steps: 2 files, 0 WRONG' && "$(tail -1 "$run/logs/S1-tip-run.log")" == 'S1-tip at '*': 1 steps, 0 WRONG' ]] ||
+  fail "a chain while a second one of its run folder starts: exit $code: $(cat "$tmp/held.out")"
+after 'a second chain of one run folder'
 # The script of another checkout starts the chain: each run is in the tree of the source lines.
 starter="$tmp/other"
 mkdir -p "$starter/scripts"
@@ -266,19 +284,19 @@ g commit -q -a -m fault
 chain S1 S2
 [[ $code -ne 0 && "$out" == *'these tests fail: fit. No slice file ran. Fix the test'* && "$out" != *'S1-green'* && "$out" != *'S2-green'* ]] ||
   fail "a chain with a fault at the tip: exit $code: $out"
-[[ "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: tip-locked.sh' ]] || fail "the last line of a chain with a fault at the tip: $out"
+[[ "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: S1-tip-locked.sh' ]] || fail "the last line of a chain with a fault at the tip: $out"
 g checkout -q work
 after 'a chain with a fault at the tip'
 touch "$tree/stray"
 chain S1 S2
 rm "$tree/stray"
-[[ $code -ne 0 && "$out" == *'no slice file ran: tip at '*' 1 WRONG: tip-stop'* && "$out" != *'Fix the test'* && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: tip-locked.sh' ]] ||
+[[ $code -ne 0 && "$out" == *'no slice file ran: S1-tip at '*' 1 WRONG: S1-tip-stop'* && "$out" != *'Fix the test'* && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: S1-tip-locked.sh' ]] ||
   fail "a tip run that stops with no failed test: exit $code: $out"
 chain S1
-[[ $code -eq 0 && ! -e "$run/logs/tip-green.log" ]] || fail "one file alone: exit $code: $out"
+[[ $code -eq 0 && ! -e "$run/logs/S1-tip-green.log" ]] || fail "one file alone: exit $code: $out"
 slice S3 'step check zero true'
 chain S3 S3
-[[ $code -eq 0 && ! -e "$run/logs/tip-green.log" ]] || fail "files with no green line: exit $code: $out"
+[[ $code -eq 0 && ! -e "$run/logs/S3-tip-green.log" ]] || fail "files with no green line: exit $code: $out"
 # refused_chain <name> <text> <file>...: exit 2 with the text, and no run.
 refused_chain() {
   chain "${@:3}"
@@ -290,11 +308,14 @@ slice S2 'suites=FitTests' 'green "$suites"'
 refused_chain 'a green line with a variable' 'S2-locked.sh has a green line' S1 S2
 tree="$tmp/other" slice S2 "$green"
 refused_chain 'files of two trees' "S2-locked.sh runs in $tmp/other" S1 S2
-refused_chain 'a file with the name of the tip run' 'tip-locked.sh has the name of the tip run' S1 tip
+slice S2 "$green"
+slice S1-tip 'step own zero true'
+refused_chain 'a slice file with the name of the tip file' 'S1-tip-locked.sh is no file of a chain' S1 S2
+grep -q '^step own' "$run/S1-tip-locked.sh" || fail "a slice file with the name of the tip file: $(cat "$run/S1-tip-locked.sh")"
+rm "$run/S1-tip-locked.sh"
 # After a KILL the tip is the branch of the mark, not the commit that the killed script left.
 hold_s1
 kill_s1
-slice S2 "$green"
 chain S1 S2
 [[ $code -eq 0 && "$out" == *"tip at $(g rev-parse work | cut -c1-9): 1 steps, 0 WRONG"* ]] || fail "a chain after a KILL: exit $code: $out"
 after 'a chain after a KILL'

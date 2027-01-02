@@ -38,6 +38,7 @@ variable. A missing or repeated <old text>, an extra old text with no new text, 
 that the test cannot print exits 2 before any change. Swift Testing prints each operand of the
 outermost comparison of an #expect with its value, for example (rows(model) → [...]) == [], so a
 text that spans an operand and its operator never prints: copy the text from the failure output.
+It prints each side of the last top-level && or || in the same way, so a text over that operator never prints.
 The refusal applies only to the #expect and #require conditions of the --exact names of the test
 command, found under Tests/, and only when the text is in no string literal under Tests/ and no
 condition of those bodies can print it (a copy that starts at the paren after the left operand prints).
@@ -209,19 +210,22 @@ def conditions(body):
 
 def spans_comparison(text, condition):
     """One flag for each copy of `text` in `condition`: True when the copy spans a top-level comparison
-    and the end of its left operand, so the failure output never prints it. The paren that closes the
-    left operand is the wrapper that Swift Testing prints before the operator: a copy that starts there
-    prints."""
+    (or the last top-level && or ||) and the end of its left operand, so the failure output never prints it.
+    A condition with both && and || is not judged. The paren that closes the left operand is the wrapper
+    that Swift Testing prints before the operator: a copy that starts there prints."""
     top = set(top_level(condition))
     outside = ''.join(c if i in top else ' ' for i, c in enumerate(condition))
     copies, at = [], condition.find(text)
     while at != -1:
         copies.append(at)
         at = condition.find(text, at + 1)
-    if re.search(r'\b(try|await)\b', condition) or re.search(r'&&|\|\||\?\?| \? ', outside):
+    logic = list(re.finditer(r'&&|\|\|', outside))
+    if (re.search(r'\b(try|await)\b', condition) or re.search(r'\?\?| \? ', outside)
+            or len({operator[0] for operator in logic}) > 1):
         return [False] * len(copies)
-    operators, i = [], 0
-    while i < len(condition):
+    operators = [(*operator.span(), condition[:operator.start()].strip()) for operator in logic[-1:]]
+    i = 0
+    while i < len(condition) and not logic:
         for operator in COMPARISONS:
             if i in top and condition.startswith(operator, i):
                 start = i + operator.index(operator.strip())
@@ -265,12 +269,12 @@ def expect_refusal(text, test_command, tests_folder):
     Swift Testing splits only the outermost operator of a condition and prints each operand with its
     value, so a text refuses only when all of these hold: it has no arrow; it is in a condition of an
     #expect or #require in the bodies of the --exact names of the command (with no --exact a sibling
-    test can hold the same text alone); that condition has no try, await, or top-level &&, ||, ??, or
-    ? (Swift Testing prints an operand of && as written); the text spans a top-level comparison
-    operator and the end of its left operand, which is not a literal, and does not start at the paren
-    that closes that operand (the wrapper prints before the operator); no string literal under the
-    tests folder holds the text (a message prints as written); and no other condition of those
-    bodies can print the text."""
+    test can hold the same text alone); that condition has no try, await, or top-level ?? or ?, and not
+    both && and ||; the text spans the last top-level && or || (Swift Testing prints each side as
+    written), or a top-level comparison operator of a condition with none, and the end of its left
+    operand, which is not a literal, and does not start at the paren that closes that operand (the
+    wrapper prints before the operator); no string literal under the tests folder holds the text (a
+    message prints as written); and no other condition of those bodies can print the text."""
     if ARROW in text or '--exact' not in test_command:
         return None
     texts, literals = swift_tests(tests_folder)

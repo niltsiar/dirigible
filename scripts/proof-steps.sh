@@ -13,7 +13,8 @@
 #                           The patch of a red is the code before the slice: git diff <commit> <commit>^ -- Sources
 #                           WAIT_LIMIT=<s> before it gives the hang bound of its waits, else 60 s.
 # step <name> zero <command>...           another command, with scripts/with-lock.sh before it when it builds.
-# step <name> fails '<text>' <command>... a command that must fail, with this text in its log.
+# step <name> fails '<text>' <command>... a command that must fail, with this text in its log. The red of a script test:
+#                                         step red fails '<text>' scripts/at-commit.sh <commit>^ <test> -- hooks <test>
 # The output goes to logs/<slice>-<name>.log, and the result lines to stdout and logs/<slice>-status.txt.
 # The tree must be clean. At the end it is on its branch again, unless it has a change that no step owns. After a KILL,
 # the next good run puts it there: the mark file in the git folder holds the script, the branch, and the patch that is on.

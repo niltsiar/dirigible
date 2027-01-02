@@ -624,7 +624,7 @@ stop75() {
         echo "with-lock: second exit 75 of this command in this tree since $since; do not run it a third time" >&2
     fi
     if [[ -z "$logged" || -n "$since" ]]; then
-        echo "with-lock: an agent writes its remaining locked steps as one bash file in the run folder and returns its path to the lead; the file sources scripts/proof-steps.sh, whose header gives its form, runs each locked step as scripts/with-lock.sh <command>, and has no DIRIGIBLE_LOCKED_SCRIPT line" >&2
+        echo "with-lock: an agent writes its remaining locked steps as one bash file in the run folder and returns its path to the lead; commit the work first: the file sources scripts/proof-steps.sh, whose header gives its form, runs each locked step as scripts/with-lock.sh <command>, and has no DIRIGIBLE_LOCKED_SCRIPT line" >&2
         echo "with-lock: the lead runs that file as scripts/detach.sh <log> bash <file>, and its own command as scripts/detach.sh <log> scripts/with-lock.sh <command>, with a Monitor on the wait line that detach.sh prints (AGENTS.md, Commands)" >&2
     fi
     exit 75

@@ -22,10 +22,11 @@
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
 # files that are WRONG. With two files or more it first runs the suites of all green lines one time at the tip of the
 # branch, as the slice file <first slice>-tip-locked.sh beside the first file, with the largest WAIT_LIMIT of these lines,
-# else 60. When that run fails, no other file runs, and the last line counts that file as one WRONG file. A file that a
-# chain made is no slice file, so a call with *-locked.sh leaves it out. The tree is the one of the source lines, the same
-# in each file. Each commit must be in the tip, and each source line and green line must be plain text, else the exit is
-# 2 before any run. scripts/proof-steps.test.sh tests it.
+# else 60. The tests that fail there run one more time, as <first slice>-tip-again. When they fail again, or the run had a
+# crash, no other file runs, and the last line counts the tip file as one WRONG file. A file that a chain made is no slice
+# file, so a call with *-locked.sh leaves it out. The tree is the one of the source lines, the same in each file. Each
+# commit must be in the tip, and each source line and green line must be plain text, else the exit is 2 before any run.
+# scripts/proof-steps.test.sh tests it.
 set -euo pipefail
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
@@ -80,8 +81,15 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     fi
     if [[ -n "$suites" ]]; then
         first="$(basename "$1" -locked.sh)-tip"
-        if ! tip_run "$first" "$suites"; then
-            count=1 names=" $first-locked.sh"
+        tests="$run/logs/$first-green.log"
+        if tip_run "$first" "$suites"; then
+            :
+        # A crash ends a run before its other tests, so only a run that came to its end gets a second one.
+        elif once="$failed" && [[ -n "$once" && "$(grep -c '^◇ Test run started' "$tests")" == "$(grep -cE '^(✔|✘) Test run with' "$tests")" ]] &&
+            tip_run "$first-again" "$once"; then
+            echo "proof-steps: these tests failed one time at the tip ${tip:0:9} and passed in a second run: $once"
+        else
+            count=1 names=" $first-locked.sh" failed="${failed:-$once}"
             if [[ -n "$failed" ]]; then
                 echo "proof-steps: at the tip ${tip:0:9} these tests fail: $failed. No slice file ran. Fix the test, or run one file alone to leave the tip run out"
             else

@@ -19,15 +19,15 @@ cp "$here/proof-steps.sh" "$here/red-log.py" "$tree/scripts/"
 printf '#!/bin/bash\nexec "$@"\n' > "$tree/scripts/with-lock.sh"
 chmod +x "$tree/scripts/with-lock.sh"
 printf 'test-filter:\n\t@echo "bound [$(if $(filter command line,$(origin WAIT_LIMIT)),$(WAIT_LIMIT))]"; bash fake-tests.sh\n' > "$tree/Makefile"
-# The fake run: the tests fit and other. fit fails when core.txt says so. FAKE_LOG replaces the run with a failed one,
-# and HOLD names a file: the run goes on when it is gone. As the real make, it takes WAIT_LIMIT only from the command line.
+# The fake run: the tests fit and other. fit fails when core.txt says so, and one time when the file ONCE is there.
+# FAKE_LOG replaces the run with a failed one, and HOLD names a file: the run goes on when it is gone. As the real make, it takes WAIT_LIMIT only from the command line.
 cat > "$tree/fake-tests.sh" <<'EOF'
 touch "${HOLD:-/dev/null}"
 while [[ -n "${HOLD:-}" && -e "$HOLD" ]]; do sleep 0.1; done
 [[ -z "${FAKE_LOG:-}" ]] || { cat "$FAKE_LOG"; exit 1; }
 echo '◇ Test run started.'
 echo '✔ Test other() passed after 0.1 seconds.'
-if grep -q long core.txt; then
+if grep -q long core.txt || rm "${ONCE:-/no/file}" 2> /dev/null; then
   echo '✘ Test fit() recorded an issue at FitTests.swift:20:5: Expectation failed: (length → 9) == 3'
   echo '✘ Test run with 2 tests in 1 suite failed after 0.1 seconds with 1 issue.'
   exit 1
@@ -243,6 +243,16 @@ chain S1 S2
   fail "a chain with a good tip: exit $code: $out"
 grep -qxF "WAIT_LIMIT=60 green 'FitTests OtherTests'" "$run/S1-tip-locked.sh" || fail "the suites of the tip run: $(cat "$run/S1-tip-locked.sh")"
 after 'a chain with a good tip'
+# A test that fails one time at the tip does not stop the chain. A run with a crash has no second run.
+touch "$tmp/once"
+ONCE="$tmp/once" chain S1 S2
+[[ $code -eq 0 && "$out" == *'failed fit: WRONG'*'S1-tip-again-green: exit 0, want zero: ok'*'passed in a second run: fit'*'S1-green: exit 0'*'proof-steps: 2 files, 0 WRONG' ]] ||
+  fail "a test that fails one time at the tip: exit $code: $out"
+grep -qxF "WAIT_LIMIT=60 green 'fit'" "$run/S1-tip-again-locked.sh" || fail "the second run at the tip: $(cat "$run/S1-tip-again-locked.sh")"
+after 'a test that fails one time at the tip'
+head -2 "$tmp/two-runs.log" > "$tmp/crash.log"
+FAKE_LOG="$tmp/crash.log" chain S1 S2
+[[ $code -ne 0 && "$out" == *'these tests fail: aMainActorHold'* && "$out" != *S1-tip-again* ]] || fail "a crash at the tip: exit $code: $out"
 chain S1 S2 S1-tip
 [[ $code -eq 0 && "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 0 WRONG' ]] || fail "a chain with the tip file of an earlier one: exit $code: $out"
 chain S1-tip
@@ -282,7 +292,7 @@ g checkout -q -b fault
 echo long > "$tree/core.txt"
 g commit -q -a -m fault
 chain S1 S2
-[[ $code -ne 0 && "$out" == *'these tests fail: fit. No slice file ran. Fix the test'* && "$out" != *'S1-green'* && "$out" != *'S2-green'* ]] ||
+[[ $code -ne 0 && "$out" == *'S1-tip-again-green: exit 2'*'these tests fail: fit. No slice file ran. Fix the test'* && "$out" != *'S1-green'* && "$out" != *'S2-green'* ]] ||
   fail "a chain with a fault at the tip: exit $code: $out"
 [[ "$(tail -1 <<<"$out")" == 'proof-steps: 2 files, 1 WRONG: S1-tip-locked.sh' ]] || fail "the last line of a chain with a fault at the tip: $out"
 g checkout -q work

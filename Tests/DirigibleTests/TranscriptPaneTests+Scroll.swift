@@ -102,9 +102,14 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
-    /// The layout before the draw corrects the height of the text that was not in view.
+    /// The edit gives the pane a new text, so the height of the text out of view is an estimate until its layout.
     @Test(arguments: ["search", "follow"]) func aFarWordStaysAtItsPlace(step: String) async throws {
-        let (model, _, _, pane) = try await scrolling(step)
+        let (model, studio, window, pane) = try await scrolling(step)
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t1", to: "Anna") }
+        await until("the pane has the new text") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return pane.currentText != nil && pane.string.contains("Anna")
+        }
         let word = try unit(450, in: pane)
         let third = try #require(pane.enclosingScrollView).contentView.bounds.height / 3
 

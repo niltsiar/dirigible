@@ -21,25 +21,42 @@
 # the next good run puts it there: the mark file in the git folder holds the script, the branch, and the patch that is on.
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
 # files that are WRONG. With two files or more it first runs the suites of all green lines one time at the tip of the
-# branch, as the slice file tip-locked.sh beside the first file, with the largest WAIT_LIMIT of these lines, else 60. When
-# that run fails, no other file runs, and the last line counts tip-locked.sh as one WRONG file. The tree is the one of
-# the source lines, the same in each file. Each commit must be in the tip, and each source line and green line must be
-# plain text, else the exit is 2 before any run. scripts/proof-steps.test.sh tests it.
+# branch, as the slice file <first slice>-tip-locked.sh beside the first file, with the largest WAIT_LIMIT of these lines,
+# else 60. When that run fails, no other file runs, and the last line counts that file as one WRONG file. A file that a
+# chain made is no slice file, so a call with *-locked.sh leaves it out. The tree is the one of the source lines, the same
+# in each file. Each commit must be in the tip, and each source line and green line must be plain text, else the exit is
+# 2 before any run. scripts/proof-steps.test.sh tests it.
 set -euo pipefail
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    [[ $# -gt 0 ]] || { echo "usage: scripts/proof-steps.sh <slice file>..." >&2; exit 2; }
+    made='# A chain of proof-steps.sh made this file.' files=()
     for file; do
         grep -q '^source .*/proof-steps\.sh' "$file" || { echo "proof-steps: $file does not source scripts/proof-steps.sh" >&2; exit 2; }
+        grep -qxF "$made" "$file" || files+=("$file")
     done
+    [[ ${#files[@]} -gt 0 ]] || { echo "usage: scripts/proof-steps.sh <slice file>..." >&2; exit 2; }
+    set -- "${files[@]}"
     refuse() { echo "proof-steps: $1" >&2; exit 2; }
+    # tip_run <slice> <suites>: runs the suites at the tip as the file of that slice. It sets log to the output and failed
+    # to the names of the failed tests. Another chain can run these files now, so a whole file takes the place of each.
+    tip_run() {
+        local file="$run/$1-locked.sh" code=0
+        log="$run/logs/$1-run.log"
+        [[ ! -e "$file" ]] || grep -qxF "$made" "$file" || refuse "$file is no file of a chain, and the tip run needs its name"
+        mkdir -p "$run/logs"
+        printf '%s\n' '#!/bin/bash' "$made" "source '$tree/scripts/proof-steps.sh' $tip" "WAIT_LIMIT=${limit:-60} green '$2'" > "$file.$$"
+        mv -f "$file.$$" "$file"
+        bash "$file" | tee "$log.$$" || code=1
+        mv -f "$log.$$" "$log"
+        failed="$(sed -n "s/^$1-green: .*, failed \(.*\): WRONG\$/\1/p" "$log")"
+        return $code
+    }
     count=0 names="" suites=""
     if [[ $# -gt 1 ]]; then
         run="$(cd "$(dirname "$1")" && pwd)" tree="" tip=HEAD limit=""
         from="^source +['\"]?(.+)/scripts/proof-steps\.sh['\"]? +([^ ]+) *\$"
         plain="^(WAIT_LIMIT=([1-9][0-9]*) )?green +['\"]?([A-Za-z0-9_./ ]+)['\"]? *\$"
         for file; do
-            [[ "${file##*/}" != tip-locked.sh ]] || refuse "$file has the name of the tip run"
             [[ "$(grep -m1 '^source .*/proof-steps\.sh' "$file")" =~ $from ]] || refuse "$file has a source line with no plain tree and commit"
             commit="${BASH_REMATCH[2]}"
             own="$(cd "${BASH_REMATCH[1]}" 2> /dev/null && pwd -P)" || refuse "$file names a tree that is not there: ${BASH_REMATCH[1]}"
@@ -62,15 +79,13 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         done
     fi
     if [[ -n "$suites" ]]; then
-        printf '%s\n' '#!/bin/bash' "source '$tree/scripts/proof-steps.sh' $tip" "WAIT_LIMIT=${limit:-60} green '$suites'" > "$run/tip-locked.sh"
-        mkdir -p "$run/logs"
-        if ! bash "$run/tip-locked.sh" | tee "$run/logs/tip-run.log"; then
-            count=1 names=" tip-locked.sh"
-            failed="$(sed -n 's/^tip-green: .*, failed \(.*\): WRONG$/\1/p' "$run/logs/tip-run.log")"
+        first="$(basename "$1" -locked.sh)-tip"
+        if ! tip_run "$first" "$suites"; then
+            count=1 names=" $first-locked.sh"
             if [[ -n "$failed" ]]; then
                 echo "proof-steps: at the tip ${tip:0:9} these tests fail: $failed. No slice file ran. Fix the test, or run one file alone to leave the tip run out"
             else
-                echo "proof-steps: the tip run did not pass, and no slice file ran: $(tail -1 "$run/logs/tip-run.log")"
+                echo "proof-steps: the tip run did not pass, and no slice file ran: $(tail -1 "$log")"
             fi
         fi
     fi

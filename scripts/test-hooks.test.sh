@@ -32,7 +32,7 @@ printf '#!/bin/bash\necho "swift-driver version: 1 Apple Swift version ${FAKE_SW
 printf '#!/bin/bash\necho "Xcode 26.3"\n' > "$tmp/bin/xcodebuild"
 printf '#!/bin/bash\necho "jq-${FAKE_JQ}"\n' > "$tmp/bin/jq"
 printf '#!/bin/bash\necho "ProductVersion: 15.6"\n' > "$tmp/bin/sw_vers"
-printf '#!/bin/bash\n[[ "$*" == +%%F ]] || { echo "fake date: $*" >&2; exit 2; }\necho "$FAKE_DATE"\n' > "$tmp/bin/date"
+printf '#!/bin/bash\n[[ "$*" == +%%F ]] || exec /bin/date "$@"\necho "$FAKE_DATE"\n' > "$tmp/bin/date"
 printf '#!/bin/bash\n[[ "$*" == "-n hw.ncpu" ]] || { echo "fake sysctl: $*" >&2; exit 2; }\necho "$FAKE_NCPU"\n' > "$tmp/bin/sysctl"
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH"
@@ -476,16 +476,16 @@ run
     || fail "outside read: the dirty run passed or wrote a stamp: code $code, stamps $(stamps): $(out)"
 
 # A run removes each key tree folder over one hour old that a killed run left, and keeps a newer
-# one. A stamp append keeps only the lines of today.
+# one. A stamp write keeps the lines of today and of the day before.
 new_repo
 mkdir "$repo/.git/dirigible-hooks-tree.old" "$repo/.git/dirigible-hooks-tree.new"
 touch -t "$(/bin/date -v-2H +%Y%m%d%H%M)" "$repo/.git/dirigible-hooks-tree.old"
-printf 'k0 s0 2026-10-11\nk1 s1 2026-10-12\n' > "$stamp"
+printf 'k0 s0 2026-10-10\nk1 s1 2026-10-11\nk2 s2 2026-10-12\n' > "$stamp"
 run
 [[ $code -eq 0 && ! -e "$repo/.git/dirigible-hooks-tree.old" && -d "$repo/.git/dirigible-hooks-tree.new" ]] \
     || fail "sweep: code $code, folders [$(ls -d "$repo/.git/dirigible-hooks-tree."* 2>/dev/null | xargs)]: $(out)"
-[[ "$(cut -d' ' -f1,3 "$stamp" | head -1)" == 'k1 2026-10-12' && $(stamps) -eq 2 ]] && ! grep -q '^k0 ' "$stamp" \
-    || fail "stamp of today only: [$(tr '\n' '|' < "$stamp")]"
+[[ "$(cut -d' ' -f1,3 "$stamp" | head -2 | tr '\n' ' ')" == 'k1 2026-10-11 k2 2026-10-12 ' && $(stamps) -eq 3 ]] \
+    || fail "the stamps of two days: [$(tr '\n' '|' < "$stamp")]"
 rm -rf "$repo/.git/dirigible-hooks-tree.new"
 
 # The sweep keeps an old key tree folder whose pid file names a live process (a long run of another
@@ -972,6 +972,12 @@ echo y >> "$repo/docs/d.md"; commit docs-only
 expect_stamped 'a change of an excluded path' 0 '^test-hooks: stamp [0-9a-f]{64}$'
 change_test
 expect_stamped 'a change of a key path' 1 '^test-hooks: no stamp for [0-9a-f]{64}$'
+# The pass of another tree on the next day keeps the stamp, so a push check of the first tree still finds it.
+FAKE_DATE=2026-10-13
+run
+[[ $code -eq 0 && $(ran) -eq 4 ]] || fail "(stamped) the pass of the next day: code $code, ran $(ran): $(out)"
+git -C "$repo" checkout -q HEAD~1
+expect_stamped 'the first tree after a pass of another tree on the next day' 0 '^test-hooks: stamp [0-9a-f]{64}$' DIRIGIBLE_HOOKS_DATE=2026-10-12
 
 # C14: a push check that starts before midnight reuses the pass that its guard checked. The carried
 # date DIRIGIBLE_HOOKS_DATE is the date of the key; with no carried date, the clock decides.

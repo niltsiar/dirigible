@@ -4,7 +4,7 @@
 # gate (a Swift file with more wall-clock lines than at the reference and over its cap in
 # scripts/check-waits.counts; mode warn or fail) and the refusal of a rise of the isIntermittent, `"quarantine:`, or `.disabled(` lines in the
 # Tests/ total, each in a git repo with a commit; the reference is HEAD, or the merge base with BASE. Check the refusal of a
-# test file whose app has a default folder and no closeAsQuit(). Run by `make test-hooks`.
+# test file whose app has a default folder and no closeAsQuit(), and of a compare with the clock of now. Run by `make test-hooks`.
 set -uo pipefail
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE BASE
 check="$(cd "$(dirname "$0")" && pwd)/check-waits.sh"
@@ -75,6 +75,24 @@ tree; start 'await app.closeAsQuit()' Tests/B/b.swift; expect pass 'an app with 
 tree; start 'extension StartWindowTests {' Tests/B/b.swift; expect pass 'a default folder in the start window suite'
 tree; start 'app.stop()' Sources/A/a.swift; expect pass 'a default folder outside Tests/'
 
+# A compare with the clock of now.
+testline() { printf '        %s\n' "$1" > "$tmp/Tests/B/b.swift"; }
+now='Tests/B/b.swift:1: a compare with the clock of now; compare with a time that the test holds'
+for op in '<' '<=' '>' '>='; do
+  for line in "#expect(clock.start $op .now)" "#expect(.now $op clock.start)"; do tree; testline "$line"; expect fail "$line" "$now"; done
+done
+for line in 'if last > .now() { return }' 'try #require(ContinuousClock.now > start)'; do tree; testline "$line"; expect fail "$line" "$now"; done
+for read in ContinuousClock.now SuspendingClock.now clock.now 'Date()' Date.now 'DispatchTime.now()' 'hostNanos()'; do
+  for line in "#expect(start <= $read)" "#expect($read > start, \"late\")"; do tree; testline "$line"; expect fail "$line" "$now"; done
+done
+for line in '#expect(clock.start > range.end)' '#expect(place > .nowhere)' 'while ContinuousClock.now < end {' 'while clock.now < end {' \
+  '#expect(ContinuousClock.now - called >= .seconds(1), "the tap does not wait for the microphone")' '#expect(end - clock.now < limit)' \
+  'await #expect(throws: StudioError.busy) { try await studio.revert(to: Backup(saved: Date())) }' '#expect(age(Date()) < limit)'; do
+  tree; testline "$line"; expect pass "$line"
+done
+tree; raw Tests/B/b.swift; allow 'Tests/B/b.swift\tthe wait of the test\n'; expect pass 'a wait with a limit from now'
+tree; echo '#expect(clock.start > .now)' > "$tmp/Sources/A/a.swift"; expect pass 'a compare with now outside Tests/'
+
 # The count gate and the isIntermittent gate need git: repo [<counts file text>] makes a repo in $tmp
 # with one commit: the folders of tree(), a counts file (default mode fail), Tests/B/b.swift with one
 # wall-clock line, and Tests/B/i.swift with one isIntermittent line that has its FLAKE marker.
@@ -141,6 +159,7 @@ repo $'mode fail\nTests/B/b.swift\t3\ta reason'; expect fail 'a cap over the cou
 repo $'mode warn\nTests/B/b.swift\t3\ta reason'; expect pass 'a stale cap in mode warn' "warning: $stale"
 repo $'mode fail\nTests/B/b.swift\t1\ta reason'; expect pass 'a cap equal to the count of its file'
 # The mode.
+repo 'mode warn'; testline '#expect(clock.start > .now)'; expect fail 'a compare with now in mode warn' "$now"
 repo 'mode warn'; more; expect pass 'a rise in mode warn' "warning: Tests/B/b.swift: 2 $rise"
 repo $'# the format\n\nmode warn'; more; expect pass 'a comment and a blank line before the mode' "warning: Tests/B/b.swift: 2 $rise"
 repo; rm "$tmp/scripts/check-waits.counts"; more; expect fail 'no counts file is mode fail' "Tests/B/b.swift: 2 $rise"

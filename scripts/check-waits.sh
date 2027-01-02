@@ -10,6 +10,10 @@
 # one line: a call split over two lines passes. A Swift file under Tests/ with `defaultFolder:` and no
 # `closeAsQuit()` also fails: its app can leave a start window open, which takes the key window of
 # another test. A file that declares or extends StartWindowTests passes.
+# A line under Tests/ that compares (<, <=, >, >=) with a bare `.now` fails, and so does an #expect or #require line
+# where a read of the clock (`now_read` below) is itself one side of the compare: its result changes with the load.
+# An elapsed time (`ContinuousClock.now - start`) and a deadline loop (`while clock.now < end`) pass, and so does an
+# assert over two lines.
 # In a git work tree, two more gates compare the Swift files with the reference: HEAD (the empty
 # tree before the first commit), or, with BASE set, the merge base of BASE and HEAD, the commit
 # that the rest of the push check compares with. No BASE and no merge base exits 2. With no BASE and no
@@ -92,6 +96,18 @@ while IFS= read -r hit; do
   file="${hit%%:*}"
   grep -qxF "$file" <<<"$entries" || problems+="$file:$(cut -d: -f2 <<<"$hit"): a raw .wait(timeout: with no allow entry; hold product work with Gate"$'\n'
 done <<<"$hits"
+
+now_read='([A-Za-z0-9_]+\.)*((ContinuousClock|SuspendingClock|clock|Date)\.now|Date\(\)|DispatchTime\.now\(\)|hostNanos\(\))'
+now_assert='#(expect|require)\('
+# The fixed strings first: the patterns alone take seconds over all of Tests/.
+now_lines="$(tests_grep -nF -e .now -e 'Date()' -e 'hostNanos()' | nomatch grep grep -E \
+  -e '[<>]=?[[:space:]]*\.now([^A-Za-z0-9_]|$)' -e '[[:space:]({,!:]\.now(\(\))?[[:space:]]*[<>]' \
+  -e "$now_assert"'.*[<>]=?[[:space:]]*'"$now_read"'[[:space:]]*([),&|]|$)' \
+  -e "$now_assert"'(.*[(,&|])?[[:space:]]*'"$now_read"'[[:space:]]*[<>]' | sort)"
+while IFS= read -r hit; do
+  [[ -n "$hit" ]] || continue
+  problems+="${hit%%:*}:$(cut -d: -f2 <<<"$hit"): a compare with the clock of now; compare with a time that the test holds"$'\n'
+done <<<"$now_lines"
 
 quarantined="$(tests_grep -nF '"quarantine:' | sort)"
 while IFS= read -r hit; do

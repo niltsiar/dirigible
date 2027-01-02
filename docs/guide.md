@@ -80,7 +80,7 @@ The start window and **File > Open Recent** list the 10 sessions that you opened
 5. On the **Guest** track, click **Choose Input...**. Under the name of the USB microphone, choose **Channel 1**.
 6. Make sure that the arm button of each track is on. The arm button is the first button of the track header. When it is on, it is red with a white dot.
 
-A track records only when its arm button is on. Click the button to turn it on or off. Dirigible turns it on when you choose an input. On a short track, the input menu is a microphone symbol. One channel gives a mono track. A pair of channels, for example **Channels 1 and 2**, gives a stereo track. Two tracks can have the same input channel, but two armed tracks cannot record it: **Record** then fails with the message "Tracks "A" and "B" use the same input channel." (with the names of the two tracks).
+A track records only when its arm button is on, except with **Record over Selection** ([Record a sentence again](#record-a-sentence-again)). Click the button to turn it on or off. Dirigible turns it on when you choose an input. On a short track, the input menu is a microphone symbol. One channel gives a mono track. A pair of channels, for example **Channels 1 and 2**, gives a stereo track. Two tracks can have the same input channel, but two armed tracks cannot record it: **Record** then fails with the message "Tracks "A" and "B" use the same input channel." (with the names of the two tracks).
 
 To keep a second copy of each take on another disk, set it before you record: see [Keep a second copy of each take](#keep-a-second-copy-of-each-take).
 

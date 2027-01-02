@@ -25,7 +25,7 @@ extension TranscriptTextView {
         setSelectedRange(NSRange(location: noticeLength + range.lowerBound, length: range.count))
         picking = false
         guard let start = segmentFrames(of: range).first, !visibleRect.contains(start) else { return }
-        scrollToThird(start)
+        scrollToThird(range)
     }
 
     /// The first and the last word of a selection, or the word at or after a caret, and its start.

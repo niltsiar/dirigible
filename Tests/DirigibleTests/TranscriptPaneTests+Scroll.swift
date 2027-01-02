@@ -102,6 +102,22 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
+    /// The layout before the draw corrects the height of the text that was not in view.
+    @Test(arguments: ["search", "follow"]) func aFarWordStaysAtItsPlace(step: String) async throws {
+        let (model, _, _, pane) = try await scrolling(step)
+        let word = try unit(450, in: pane)
+        let third = try #require(pane.enclosingScrollView).contentView.bounds.height / 3
+
+        if step == "search" { pane.pick(450..<451) } else { model.transcriptTick(frame: word.frames.lowerBound) }
+
+        for moment in ["at once", "after the layout"] {
+            let offset = try offset(of: word, in: pane)
+            #expect(abs(offset - third) < 1, "\(moment): \(offset), not \(third)")
+            pane.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        }
+        await model.close()
+    }
+
     /// Between two words, and after the last one, no word is current.
     @Test func aNewPaneWithNoCurrentWordKeepsTheScroll() async throws {
         let (model, studio, window, pane) = try await scrolling("gap")

@@ -9,6 +9,7 @@
 #   PLAN
 # Each green, broken, and step starts its line: a file that ran another count of steps than it has such lines is WRONG.
 # green                     the tests of a filter pass. It comes first: each planned failure must pass in its log.
+#                           WAIT_LIMIT=<s> before it gives the hang bound of its waits, else the one of test-filter.sh.
 # broken <name> <filter>    the same with patches/<slice>-<name>.patch on. The tests fail as the plan on stdin says.
 #                           The patch of a red is the code before the slice: git diff <commit> <commit>^ -- Sources
 #                           WAIT_LIMIT=<s> before it gives the hang bound of its waits, else 60 s.
@@ -20,9 +21,10 @@
 # the next good run puts it there: the mark file in the git folder holds the script, the branch, and the patch that is on.
 # For the files of more slices: scripts/proof-steps.sh <slice file>... It runs each file, and its last line names the
 # files that are WRONG. With two files or more it first runs the suites of all green lines one time at the tip of the
-# branch, as the slice file tip-locked.sh beside the first file. When that run fails, no other file runs, and the last
-# line counts tip-locked.sh as one WRONG file. Each commit must be in the tip, and each green line must have its suites
-# as plain text, else the exit is 2 before any run. scripts/proof-steps.test.sh tests it.
+# branch, as the slice file tip-locked.sh beside the first file, with the largest WAIT_LIMIT of these lines, else 60. When
+# that run fails, no other file runs, and the last line counts tip-locked.sh as one WRONG file. The tree is the one of
+# the source lines, the same in each file. Each commit must be in the tip, and each source line and green line must be
+# plain text, else the exit is 2 before any run. scripts/proof-steps.test.sh tests it.
 set -euo pipefail
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
@@ -33,26 +35,34 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     refuse() { echo "proof-steps: $1" >&2; exit 2; }
     count=0 names="" suites=""
     if [[ $# -gt 1 ]]; then
-        tree="$(cd "$(dirname "$0")/.." && pwd)" run="$(cd "$(dirname "$1")" && pwd)" tip=HEAD
-        # After a KILL of an earlier script the tree is detached, and line 2 of the mark has its branch.
-        mark="$(git -C "$tree" rev-parse --absolute-git-dir)/proof-steps.pid"
-        git -C "$tree" symbolic-ref -q HEAD > /dev/null || [[ ! -f "$mark" ]] || tip="$(sed -n 2p "$mark")"
-        tip="$(git -C "$tree" rev-parse --verify "$tip^{commit}")" || refuse "no commit at the tip of the branch"
-        plain="^green +['\"]?([A-Za-z0-9_./ ]+)['\"]? *\$"
+        run="$(cd "$(dirname "$1")" && pwd)" tree="" tip=HEAD limit=""
+        from="^source +['\"]?(.+)/scripts/proof-steps\.sh['\"]? +([^ ]+) *\$"
+        plain="^(WAIT_LIMIT=([1-9][0-9]*) )?green +['\"]?([A-Za-z0-9_./ ]+)['\"]? *\$"
         for file; do
             [[ "${file##*/}" != tip-locked.sh ]] || refuse "$file has the name of the tip run"
-            commit="$(sed -nE "s/^source .*\/proof-steps\.sh['\"]? +([^ ]+) *\$/\1/p" "$file")"
+            [[ "$(grep -m1 '^source .*/proof-steps\.sh' "$file")" =~ $from ]] || refuse "$file has a source line with no plain tree and commit"
+            commit="${BASH_REMATCH[2]}"
+            own="$(cd "${BASH_REMATCH[1]}" 2> /dev/null && pwd -P)" || refuse "$file names a tree that is not there: ${BASH_REMATCH[1]}"
+            if [[ -z "$tree" ]]; then
+                tree="$own"
+                # After a KILL of an earlier script the tree is detached, and line 2 of the mark has its branch.
+                mark="$(git -C "$tree" rev-parse --absolute-git-dir)/proof-steps.pid"
+                git -C "$tree" symbolic-ref -q HEAD > /dev/null || [[ ! -f "$mark" ]] || tip="$(sed -n 2p "$mark")"
+                tip="$(git -C "$tree" rev-parse --verify "$tip^{commit}")" || refuse "no commit at the tip of the branch"
+            fi
+            [[ "$own" == "$tree" ]] || refuse "$file runs in $own, and ${1##*/} in $tree"
             git -C "$tree" merge-base --is-ancestor "$commit" "$tip" 2> /dev/null || refuse "the commit of $file ($commit) is not in the tip ${tip:0:9}"
             while IFS= read -r line; do
                 [[ "$line" =~ $plain ]] || refuse "$file has a green line with no plain suite names: $line"
-                for suite in ${BASH_REMATCH[1]}; do
+                [[ "${BASH_REMATCH[2]:-0}" -le "${limit:-0}" ]] || limit="${BASH_REMATCH[2]}"
+                for suite in ${BASH_REMATCH[3]}; do
                     [[ " $suites " == *" $suite "* ]] || suites+="${suites:+ }$suite"
                 done
             done < <(grep -E '^(WAIT_LIMIT=[^ ]+ )?green ' "$file")
         done
     fi
     if [[ -n "$suites" ]]; then
-        printf '%s\n' '#!/bin/bash' "source '$tree/scripts/proof-steps.sh' $tip" "green '$suites'" > "$run/tip-locked.sh"
+        printf '%s\n' '#!/bin/bash' "source '$tree/scripts/proof-steps.sh' $tip" "WAIT_LIMIT=${limit:-60} green '$suites'" > "$run/tip-locked.sh"
         mkdir -p "$run/logs"
         if ! bash "$run/tip-locked.sh" | tee "$run/logs/tip-run.log"; then
             count=1 names=" tip-locked.sh"
@@ -187,7 +197,7 @@ step() {
 passed=""
 green() {
     local before=$count
-    step green zero scripts/with-lock.sh make test-filter FILTER="$1"
+    step green zero scripts/with-lock.sh make ${WAIT_LIMIT:+WAIT_LIMIT="$WAIT_LIMIT"} test-filter FILTER="$1"
     [[ $count -gt $before ]] || passed="$run/logs/$slice-green.log"
 }
 

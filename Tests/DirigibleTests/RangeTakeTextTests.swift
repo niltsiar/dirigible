@@ -75,9 +75,11 @@ import Testing
         base.words.app.preRollSeconds = 2
         model.timeline.selection = RecordSelectionTests.second
 
+        let press = ContinuousClock.now
         await model.recordSelection()
         let clock = try #require(model.rangeTakeClock)
-        #expect(clock.length == .seconds(2) && clock.preRoll == 2 && clock.start > .now)
+        #expect(clock.length == .seconds(2) && clock.preRoll == 2)
+        #expect(clock.start >= press.advanced(by: .seconds(2)), "the range starts after the whole pre-roll")
         await model.stop()
         await until("the take ends") { studio.transport == .idle }
         #expect(model.rangeTakeClock == nil)

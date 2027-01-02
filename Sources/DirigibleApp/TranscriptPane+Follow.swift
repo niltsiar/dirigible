@@ -45,15 +45,24 @@ extension TranscriptTextView {
     }
 
     private func scrollToMarked() {
-        guard let target = marked.lazy.compactMap({ self.segmentFrames(of: $0).first }).first else { return }
+        guard let target = marked.first(where: { !segmentFrames(of: $0).isEmpty }) else { return }
         scrollToThird(target)
     }
 
-    /// Scrolls `target` (view coordinates) to about one third from the top.
-    func scrollToThird(_ target: CGRect) {
+    /// Scrolls the first line of `range` to about one third from the top. TextKit estimates the height of text that it
+    /// did not lay out, and the layout at the new place corrects it, so this scrolls again until the place stays.
+    func scrollToThird(_ range: Range<Int>) {
         guard let clip = enclosingScrollView?.contentView else { return }
-        let most = max(0, frame.height - clip.bounds.height)
-        moveScroll(to: min(max(0, target.minY - clip.bounds.height / 3), most))
+        var last: Double?
+        for _ in 0..<5 {
+            guard let line = segmentFrames(of: range).first else { return }
+            let most = max(0, frame.height - clip.bounds.height)
+            let origin = min(max(0, line.minY - clip.bounds.height / 3), most)
+            guard origin != last else { return }
+            moveScroll(to: origin)
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
+            last = origin
+        }
     }
 
     /// Scrolls the first word of `range` on `tracks` to about one third from the top. A word in view stays in its place.
@@ -62,7 +71,7 @@ extension TranscriptTextView {
         guard let first = words.min(by: { $0.frames.lowerBound < $1.frames.lowerBound }),
             let target = segmentFrames(of: first.text).first, !visibleRect.contains(target)
         else { return }
-        scrollToThird(target)
+        scrollToThird(first.text)
     }
 
     private func moveScroll(to origin: CGFloat) {

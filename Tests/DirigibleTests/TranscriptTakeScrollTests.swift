@@ -65,7 +65,7 @@ import Testing
     /// The word is in view one or more lines under the place that a scroll gives it.
     @Test func aWordInViewDoesNotMove() async throws {
         let (model, studio, _, pane) = try await open()
-        pane.scrollToThird(try #require(pane.segmentFrames(of: try base.unit(300, in: pane).text).first))
+        pane.scrollToThird(try base.unit(300, in: pane).text)
         let (origin, word) = (pane.scrollOrigin, try base.unit(312, in: pane))
         let third = try #require(pane.enclosingScrollView).contentView.bounds.height / 3
         try #require(try shows(word, in: pane) && base.offset(of: word, in: pane) > third + 5)

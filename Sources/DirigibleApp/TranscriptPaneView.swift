@@ -30,14 +30,16 @@ struct TranscriptPane: View {
         }
     }
 
-    /// The pill of a take over a range is at the trailing end, so it covers no word.
+    /// The pill of a take over a range is at the trailing end, so it covers no word. The row always has the height of
+    /// the pill, so the words to read do not move when the pill comes.
     private var followRow: some View {
         HStack(spacing: 0) {
             followToggle
             if let clock = model.takePillClock(in: .transcript) {
-                TakePill(model: model, clock: clock, place: .transcript).padding(.trailing, 8).frame(height: 36)
+                TakePill(model: model, clock: clock, place: .transcript).padding(.trailing, 8)
             }
         }
+        .frame(height: TakePill.Place.transcript.height)
     }
 
     /// The state of the follow at all times (P18), apart from View > Automatic Scroll.

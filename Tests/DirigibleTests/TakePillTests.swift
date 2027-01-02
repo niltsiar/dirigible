@@ -68,6 +68,27 @@ import Testing
         await model.close()
     }
 
+    @Test func thePillMovesNoText() async throws {
+        let (model, studio, window, _) = try await base.open()
+        model.showTranscript()
+        let pane = try await base.words.base.waitForPane(window)
+        func frame() throws -> NSRect {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let scroll = try #require(pane.enclosingScrollView)
+            return scroll.convert(scroll.bounds, to: nil)
+        }
+        let before = try frame()
+
+        model.timeline.selection = RecordSelectionTests.second
+        await model.recordSelection()
+        await wait(model, [.transcript], "the take starts")
+
+        #expect(try frame() == before)
+        await model.stop()
+        await until("the take ends") { studio.transport == .idle }
+        await model.close()
+    }
+
     @Test func aTranscriptTabWithNoTextHasNoPill() async throws {
         let panes = base.words.base
         let (model, studio, _, _) = try await panes.open(try await panes.package(spoken: false), shown: true)

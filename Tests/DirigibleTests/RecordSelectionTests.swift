@@ -22,7 +22,8 @@ import os
 
     init() throws { words = try TranscriptSelectionTests() }
 
-    /// The window, with Host and Guest armed.
+    /// The window, with Host and Guest armed. A take ends only with a stop of the test, and its sound starts at the
+    /// start of the take, so a slow run changes no range and no sound.
     func open() async throws -> (SessionWindow, Studio, NSWindow, TimelineScrollView) {
         let url = words.base.folder.url.appending(path: "record.dirigible")
         let host = TranscriptSelectionTests.host
@@ -46,12 +47,16 @@ import os
         }.value
         let opened = try await words.base.open(url)
         opened.1.environment = hal.environment
+        opened.1.environment.takeStop = { _, _ in _ = try? await Task.sleep(for: .seconds(86_400)) }
+        let studio = opened.1
+        hal.soundStart.withLock { $0 = { [weak studio] in studio?.session.recording?.takeStartHostTimeNanos } }
         opened.0.armed = ["t1", "t2"]
         return opened
     }
 
-    /// Runs the command, and stops the take that it started before T. Nil when no take started.
+    /// Runs the command with the longest pre-roll, and stops the take that it started before T. Nil when no take started.
     func press(_ model: SessionWindow, _ studio: Studio) async -> Recording? {
+        words.app.preRollSeconds = 10
         await model.recordSelection()
         guard case .recording = studio.transport else { return nil }
         let recording = studio.session.recording
